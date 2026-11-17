@@ -103,7 +103,7 @@ export function initialTabs(): Record<string, Tab[]> {
   const m = baseTabs();
   for (const [pid, f] of Object.entries(RT)) m[pid] = (m[pid] ?? []).map((t, i) => { const r = t.type === "preview" ? undefined : f(i, t); const root = projects.find((x) => x.id === pid)?.path;
     // tmux/Herdr report each pane's working directory.
-    return r ? { ...t, runtime: r, panes: t.panes.map((pn) => ({ ...pn, cwd: pn.cwd ?? root })) } : t; });
+    return r ? { ...t, runtime: r, panes: t.panes.map((pn) => ({ ...pn, cwd: pn.cwd ?? root ?? "" })) } : t; });
   return m;
 }
 function baseTabs(): Record<string, Tab[]> {
