@@ -3,6 +3,8 @@ import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSe
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
 import type { Edit, FNode } from "./files-logic";
 import { trees as fileTreesData } from "./files-data";
+import { EMPTY_PREFS, applyCheck, bindingOf, comboFromEvent, finishUpdate, readPrefs, resetGroup as resetPrefGroup, setValue, clearOverride, override as overridePref, value as prefValue, type AppUpdate, type Dep, type GroupId, type Prefs, type Val } from "./settings-logic";
+import { initialDeps, DEP_SCENARIOS, type DepScenario } from "./settings-data";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialJobs, initialTunnels, initialVaults, initialIdentities, initialHostIdentity, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
@@ -15,7 +17,8 @@ export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "
 export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share"; paneId: string }
   | { kind: "session-info"; tabId: string } | { kind: "assign"; key: string }
-  | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string } | null;
+  | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string }
+  | { kind: "settings"; group?: GroupId; hostId?: string } | null;
 
 export type ThemePref = "system" | "dark" | "light";
 export type Platform = "windows" | "mac";
@@ -29,23 +32,22 @@ export const SHORTCUTS = {
   newTerminal: { windows: "Ctrl+Shift+T", mac: "⌘T" },
   split: { windows: "Ctrl+\\", mac: "⌘\\" },
   nav: { windows: "Ctrl+B", mac: "⌘B" },
+  settings: { windows: "Ctrl+,", mac: "⌘," },
 } as const;
 export type ShortcutId = keyof typeof SHORTCUTS;
-export const shortcutLabel = (id: ShortcutId, p: Platform) => SHORTCUTS[id][p];
-export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, p: Platform): ShortcutId | null {
-  const mod = p === "mac" ? e.metaKey : e.ctrlKey; if (!mod) return null;
-  const k = e.key.toLowerCase();
-  if (k === "k") return "palette";
-  if (k === "s" && !e.shiftKey) return "save";
-  if (k === "t" && (p === "mac" ? !e.shiftKey : e.shiftKey)) return "newTerminal";
-  if (e.key === "\\") return "split";
-  if (k === "b") return "nav";
-  return null;
+/** Bindings the user recorded in Settings. Set by the store so labels everywhere read the same keys the app matches. */
+let activePrefs: Prefs = EMPTY_PREFS;
+export const setActivePrefs = (p: Prefs) => { activePrefs = p; };
+export const shortcutLabel = (id: ShortcutId, p: Platform, prefs: Prefs = activePrefs) => bindingOf(prefs, id, p);
+export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey?: boolean }, p: Platform, prefs: Prefs = activePrefs): ShortcutId | null {
+  const c = comboFromEvent({ ...e, altKey: !!e.altKey }, p); if (!c) return null;
+  return (Object.keys(SHORTCUTS) as ShortcutId[]).find((id) => bindingOf(prefs, id, p) === c) ?? null;
 }
 
 const KEY = "tau.v2";
 const THEME_KEY = "tau.v2.theme";
 const SETTINGS_KEY = "tau.v2.settings";
+export const PREFS_KEY = "tau.v2.prefs";
 export const CONFIRMED_KEY = "tau.v2.confirmed";
 export const REGIONS_KEY = "tau.v2.regions";
 /** Agents region share of the sidebar (%), Hosts gets the rest. */
@@ -131,7 +133,9 @@ function useTauState() {
   const [onboarding, setOnboarding] = useState<{ address: string } | null>(null);
   const [life, setLife] = useState<WindowLife>("open");
   const [frameMax, setFrameMax] = useState(true);
-  const [theme, setThemeState] = useState<ThemePref>("system");
+  const [prefs, setPrefsState] = useState<Prefs>(EMPTY_PREFS);
+  const prefsLoaded = useRef(false);
+  const theme = prefValue<ThemePref>(prefs, "appearance.theme");
   const [osDark, setOsDark] = useState(true);
   const [platform, setPlatform] = useState<Platform>("windows");
   const [tools, setTools] = useState<ToolSection | null>(null);
@@ -158,7 +162,6 @@ function useTauState() {
   const filesLoaded = useRef(false);
   useEffect(() => { try { const v = JSON.parse(localStorage.getItem(FILES_KEY) ?? "{}"); if (v && typeof v === "object") setTreeOpen(v); } catch { /* ignore */ } filesLoaded.current = true; }, []);
   useEffect(() => { if (filesLoaded.current) try { localStorage.setItem(FILES_KEY, JSON.stringify(treeOpen)); } catch { /* ignore */ } }, [treeOpen]);
-  const [showHidden, setShowHidden] = useState(false);
   const [folderState, setFolderState] = useState<Record<string, "loading" | "ok">>({});
   const [edits, setEdits] = useState<Record<string, Edit>>({});
   const [savedText, setSavedText] = useState<Record<string, string>>({});
@@ -179,13 +182,37 @@ function useTauState() {
   const [navOpen, setNavOpen] = useState(true);
   const [ports, setPorts] = useState<Port[]>(basePorts);
   const [shells, setShells] = useState<Record<string, string>>(() => Object.fromEntries(baseHosts.map((h) => [h.id, h.defaultShell])));
-  const [settings, setSettingsState] = useState<Settings>(defaultSettings);
   const [hintDismissed, setHintDismissed] = useState(false);
   const [firstLaunch, setFirstLaunch] = useState(false);
   const [booted, setBooted] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
 
+  // Settings: one Prefs object (app values + host overrides), read after hydration, persisted after that.
+  useEffect(() => { setPrefsState(readStoredPrefs()); prefsLoaded.current = true; }, []);
+  useEffect(() => { setActivePrefs(prefs); if (prefsLoaded.current) try { localStorage.setItem(PREFS_KEY, JSON.stringify(prefs)); } catch { /* ignore */ } }, [prefs]);
+  const setPref = useCallback((id: string, v: Val, hostId?: string) => setPrefsState((p) => setValue(p, id, v, hostId)), []);
+  const setPrefs = useCallback((fn: (p: Prefs) => Prefs) => setPrefsState(fn), []);
+  const resetPrefGroupIn = useCallback((g: GroupId, hostId?: string) => setPrefsState((p) => resetPrefGroup(p, g, hostId)), []);
+  const overrideIn = useCallback((id: string, hostId: string) => setPrefsState((p) => overridePref(p, id, hostId)), []);
+  const clearOverrideIn = useCallback((id: string, hostId: string) => setPrefsState((p) => clearOverride(p, id, hostId)), []);
+  const setTheme = useCallback((x: ThemePref) => setPref("appearance.theme", x), [setPref]);
+  const showHidden = prefValue<boolean>(prefs, "files.hidden");
+  const setShowHidden = useCallback((v: boolean | ((b: boolean) => boolean)) => setPrefsState((p) => setValue(p, "files.hidden", typeof v === "function" ? v(prefValue<boolean>(p, "files.hidden")) : v)), []);
+  // Live appearance: fonts, sizes, density, motion and terminal look apply as soon as they change.
+  useEffect(() => {
+    const r = document.documentElement; const v = (id: string) => String(prefValue(prefs, id));
+    const fallbackUi = '"IBM Plex Sans",ui-sans-serif,system-ui,"Segoe UI",sans-serif'; const fallbackMono = '"JetBrains Mono",ui-monospace,Consolas,monospace';
+    r.style.setProperty("--font-sans", v("appearance.uiFont") === "system-ui" ? "system-ui,sans-serif" : `"${v("appearance.uiFont")}",${fallbackUi}`);
+    r.style.setProperty("--font-mono", `"${v("terminal.font")}",${fallbackMono}`);
+    r.style.setProperty("--term-size", `${v("terminal.size")}px`); r.style.setProperty("--term-lh", v("terminal.lineHeight"));
+    r.dataset["uiSize"] = v("appearance.uiSize"); r.dataset["density"] = v("appearance.density"); r.dataset["motion"] = v("appearance.motion");
+    r.dataset["termScheme"] = v("terminal.scheme"); r.dataset["ligatures"] = v("terminal.ligatures");
+  }, [prefs]);
+  const [depScenario, setDepScenario] = useState<DepScenario>("success");
+  const [deps, setDeps] = useState<Dep[]>(initialDeps);
+  const [appUpdate, setAppUpdate] = useState<AppUpdate>({ phase: "idle", current: "0.14.2", progress: 0 });
+  const openSettings = useCallback((group?: GroupId, hostId?: string) => { setPalette(false); setLauncher(false); setOverlay({ kind: "settings", ...(group ? { group } : {}), ...(hostId ? { hostId } : {}) }); }, []);
   const toast = useCallback((m: string) => { setToastMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setToastMsg(null), 3500); }, []);
 
   const project = projects.find((p) => p.id === projectId) ?? projects[0]!;
@@ -293,13 +320,14 @@ function useTauState() {
   }, [addTab, projectId, project.path, host]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openRouteTab = useCallback((type: "preview" | "settings", pid: string = projectId) => {
+    if (type === "settings") { const hid = projects.find((x) => x.id === pid)?.hostId; openSettings("terminal", hid); return ""; }
     if (pid !== projectId) { setProjectId(pid); setTools(null); }
     const existing = (tabs[pid] ?? []).find((t) => t.type === type);
     const id = existing ? existing.id : addTab(pid, { type, name: type === "preview" ? "Web preview" : "Host settings", layout: "rows", panes: [] });
     if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setDoc(null); setLauncher(false); }
     if (type === "preview") { const pt = ports.find((x) => x.projectId === pid && x.preview); if (pt) setTunnels((ts) => { const tn = ts.find((x) => x.portId === pt.id); return tn ? addTunnelUser(ts, tn.id, id) : ts; }); }
     return id;
-  }, [tabs, projectId, selectTab, addTab, ports]);
+  }, [tabs, projectId, addTab, ports, projects, openSettings]);
 
   /** ⌘T: always a new local terminal — in the current local project, else Home. */
   const newLocalTerminal = useCallback(() => {
@@ -401,6 +429,61 @@ function useTauState() {
     }, 1100);
   }, [hosts, projects, confirmed, scanning, toast]);
 
+  /** Persistent runtime sessions on a host, from the shared inventory and attached tabs. */
+  const runtimeSessions = useCallback((hostId: string, name: Dep["name"]) => {
+    const kind = name === "tmux" ? "tmux" : "herdr";
+    const pids = projects.filter((p) => p.hostId === hostId).map((p) => p.id);
+    const n = discovered.filter((d) => d.hostId === hostId && d.runtime === kind).length + pids.flatMap((pid) => tabs[pid] ?? []).filter((t) => t.runtime?.kind === kind && !t.discoveredKey).length;
+    return depScenario === "sessions" ? Math.max(n, 2) : n;
+  }, [projects, discovered, tabs, depScenario]);
+  const patchDep = useCallback((hostId: string, name: Dep["name"], fn: (d: Dep) => Dep) => setDeps((ds) => ds.map((d) => (d.hostId === hostId && d.name === name ? fn(d) : d))), []);
+  /** Check one dependency on one host. A failed check keeps the last known version and reads "Check failed". */
+  const checkDep = useCallback((hostId: string, name: Dep["name"]) => {
+    const h = hosts.find((x) => x.id === hostId); if (!h) return;
+    patchDep(hostId, name, (d) => ({ ...d, phase: "checking" }));
+    setTimeout(() => {
+      const offline = h.status !== "connected" || depScenario === "offline";
+      patchDep(hostId, name, (d) => {
+        if (offline) return applyCheck(d, { kind: "failed", error: h.status !== "connected" ? `${h.name} is ${h.status === "offline" ? "disconnected" : "reconnecting"}; last known ${d.installed ? `${d.name} ${d.installed}` : "state"} kept` : `ssh: connect to host ${h.addr || h.name} port 22: Connection timed out` }, hhmm());
+        const next = applyCheck({ ...d, ...(d.state === "unknown" && d.source === "manual" ? {} : {}) }, depScenario === "no-update" ? { kind: "ok", ...(d.installed ? { available: d.installed } : {}) } : { kind: "ok", ...(d.source === "manual" && d.installed ? { available: d.installed } : {}) }, hhmm());
+        return depScenario === "permission" && next.permission.needs === "sudo" ? { ...next, permission: { ...next.permission, ok: false, note: `${h.user} is not in the sudoers file on ${h.name}; ask an admin or run the command yourself` } } : depScenario === "permission" ? { ...next, permission: { ...next.permission, ok: false, note: `~/.local/bin is not writable by ${h.user} on ${h.name}` } } : next;
+      });
+      toast(offline ? `${name} on ${h.name}: check failed · last known state kept` : `${name} on ${h.name}: checked`);
+    }, 900);
+  }, [hosts, depScenario, patchDep, toast]);
+  /** Install or update after an explicit click. Never restarts the runtime server; writes the verified version into the shared inventory. */
+  const updateDep = useCallback((hostId: string, name: Dep["name"], cmd: string) => {
+    const h = hosts.find((x) => x.id === hostId); const dep = deps.find((d) => d.hostId === hostId && d.name === name); if (!h || !dep) return;
+    const target = dep.available ?? "latest";
+    patchDep(hostId, name, (d) => { const { error: _e, ...r } = d; return { ...r, phase: "updating", log: [`$ ${cmd}`, `Connecting to ${h.name} as ${h.user}…`] }; });
+    const say = (line: string, ms: number) => setTimeout(() => patchDep(hostId, name, (d) => ({ ...d, log: [...d.log, line] })), ms);
+    say(name === "tmux" ? "Reading package lists... Done" : "Downloading herdr-core " + target + " (linux-x64, 8.4 MB)", 500);
+    say(name === "tmux" ? `Unpacking tmux (${target}) over (${dep.installed ?? "none"}) ...` : "Verifying checksum… ok", 1100);
+    setTimeout(() => {
+      if (depScenario === "failed") {
+        patchDep(hostId, name, (d) => finishUpdate(d, { ok: false, error: name === "tmux" ? `E: Failed to fetch http://ports.ubuntu.com/pool/main/t/tmux/tmux_${target}_arm64.deb  404  Not Found [IP: 185.125.190.36 80]` : "error: download interrupted (curl: (56) Recv failure: Connection reset by peer)" }));
+        toast(`${name} on ${h.name}: update failed · nothing changed`); return;
+      }
+      patchDep(hostId, name, (d) => finishUpdate(d, { ok: true, version: target }));
+      setInventory((m) => { const inv = m[hostId] ?? { hostId, runtimes: [], scannedAt: hhmm() }; return { ...m, [hostId]: { ...inv, runtimes: [...inv.runtimes.filter((r) => r.name !== name), { name, version: target }], scannedAt: hhmm() } }; });
+      if (h.runtime === "ssh") updateHost(hostId, { runtime: name === "tmux" ? "tmux" : "herdr" });
+      toast(`${name} ${target} verified on ${h.name} · new sessions can use it`);
+    }, 1700);
+  }, [hosts, deps, depScenario, patchDep, toast, updateHost]);
+  const checkApp = useCallback(() => {
+    setAppUpdate((u) => { const { error: _e, ...r } = u; return { ...r, phase: "checking" }; });
+    setTimeout(() => setAppUpdate((u) => depScenario === "offline" ? { ...u, phase: "offline" } : depScenario === "no-update" ? { ...u, phase: "up-to-date" } : { ...u, phase: "available", latest: "0.15.0", progress: 0 }), 900);
+  }, [depScenario]);
+  const downloadApp = useCallback(() => {
+    setAppUpdate((u) => ({ ...u, phase: "downloading", progress: 0 }));
+    let pct = 0; const iv = setInterval(() => {
+      pct += 20;
+      if (depScenario === "failed" && pct >= 60) { clearInterval(iv); setAppUpdate((u) => ({ ...u, phase: "failed", progress: pct, error: "Signature check failed for tauminus_0.15.0_x64-setup.nsis.zip (checksum mismatch)" })); return; }
+      if (pct >= 100) { clearInterval(iv); setAppUpdate((u) => ({ ...u, phase: "ready", progress: 100 })); return; }
+      setAppUpdate((u) => ({ ...u, progress: pct }));
+    }, 350);
+  }, [depScenario]);
+
   /** Attach a discovered session into a project as a terminal tab; windows become panes. Confirms the mapping. Re-attaching selects the existing tab. */
   const attachDiscovered = useCallback((key: string, projectId: string, proj?: Project) => {
     const s = discovered.find((x) => sessionKey(x) === key); const p = proj ?? projects.find((x) => x.id === projectId); if (!s || !p || p.hostId !== s.hostId) return;
@@ -479,9 +562,7 @@ function useTauState() {
     setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, localPids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "muted" as const, t: p.kind === "agent" ? "Agent stopped when tauminus quit · start it again from New tab" : "Previous shell ended when tauminus quit · new shell started" }] })) })) : ts])));
     setLife("open");
   }, [projects]);
-  const setTheme = useCallback((x: ThemePref) => { setThemeState(x); try { localStorage.setItem(THEME_KEY, x); } catch { /* ignore */ } }, []);
   useEffect(() => {
-    try { const v = localStorage.getItem(THEME_KEY); if (v === "dark" || v === "light" || v === "system") setThemeState(v); } catch { /* ignore */ }
     if (typeof window === "undefined" || !window.matchMedia) return;
     const mq = window.matchMedia("(prefers-color-scheme: dark)");
     setOsDark(mq.matches);
@@ -491,11 +572,13 @@ function useTauState() {
   const resolvedTheme = resolveTheme(theme, osDark);
   useEffect(() => { document.documentElement.dataset["theme"] = resolvedTheme; document.documentElement.style.colorScheme = resolvedTheme; }, [resolvedTheme]);
 
-  const setSettings = useCallback((s: Settings) => { setSettingsState(s); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ } }, []);
+  const settings: Settings = { startup: prefValue<Startup>(prefs, "workspace.startup"), showStart: prefValue<boolean>(prefs, "workspace.showStart") };
+  /** Restart into the downloaded version. Only after the user confirmed the affected list; local sessions end. */
+  const restartApp = useCallback(() => { setAppUpdate((u) => ({ phase: "up-to-date", current: u.latest ?? u.current, progress: 0 })); setOverlay(null); launchApp(); toast("Restarted into Tauminus 0.15.0 · local shells started again"); }, [launchApp, toast]);
+  const setSettings = useCallback((x: Settings) => setPrefsState((p) => setValue(setValue(p, "workspace.startup", x.startup), "workspace.showStart", x.showStart !== false)), []);
 
   /** Desktop launch. Restores the saved workspace or opens the system shell in the home folder. */
   const boot = useCallback((s: Settings) => {
-    setSettingsState(s);
     let saved: Saved | null = null;
     try { saved = JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { saved = null; }
     const action = startupAction(s.startup, !!saved?.tabs);
@@ -529,6 +612,7 @@ function useTauState() {
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };
 }
@@ -539,4 +623,16 @@ export type Tau = ReturnType<typeof useTauState>;
 const Ctx = createContext<Tau | null>(null);
 export function TauProvider({ children }: { children: ReactNode }) { const v = useTauState(); return <Ctx.Provider value={v}>{children}</Ctx.Provider>; }
 export function useTau() { const v = useContext(Ctx); if (!v) throw new Error("useTau outside TauProvider"); return v; }
-export const readSettings = (): Settings => { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return defaultSettings; } };
+/** Stored settings, migrating the round 1–9 theme and launch keys into the one Prefs object. */
+export function readStoredPrefs(): Prefs {
+  try {
+    const raw = localStorage.getItem(PREFS_KEY); if (raw) return readPrefs(raw);
+    let p: Prefs = EMPTY_PREFS;
+    const th = localStorage.getItem(THEME_KEY); if (th === "dark" || th === "light" || th === "system") p = setValue(p, "appearance.theme", th);
+    const legacy = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Settings | null;
+    if (legacy?.startup) p = setValue(p, "workspace.startup", legacy.startup);
+    if (legacy && typeof legacy.showStart === "boolean") p = setValue(p, "workspace.showStart", legacy.showStart);
+    return p;
+  } catch { return EMPTY_PREFS; }
+}
+export const readSettings = (): Settings => { const p = readStoredPrefs(); return { startup: prefValue<Startup>(p, "workspace.startup"), showStart: prefValue<boolean>(p, "workspace.showStart") }; };

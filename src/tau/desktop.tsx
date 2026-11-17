@@ -3,6 +3,7 @@ import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, P
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { StartScreen } from "./start";
+import { value as prefValue } from "./settings-logic";
 import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { HostTools, RunningWork } from "./tools";
 import { Palette } from "./palette";
@@ -213,11 +214,12 @@ function Body({ plusRef, sheetNav, setSheetNav, sheetInsp, setSheetInsp, onMode 
 
 function WindowControls() {
   const t = useTau(); const mac = t.platform === "mac";
+  const toTray = prefValue(t.prefs, "workspace.minimize") === "tray"; const quit = prefValue(t.prefs, "workspace.closeButton") === "quit";
   return (
     <div className={cx("td-wc", mac ? "mac" : "win")} role="group" aria-label="Window">
-      <button aria-label="Minimize" onClick={() => t.setLife("minimized")}><Minus /></button>
+      <button aria-label={toTray ? "Minimize to tray" : "Minimize"} onClick={() => t.setLife(toTray ? "tray" : "minimized")}><Minus /></button>
       <button aria-label={t.frameMax ? "Restore down" : "Maximize"} onClick={() => t.setFrameMax(!t.frameMax)}>{t.frameMax ? <Copy style={{ transform: "scaleX(-1)" }} /> : <Square />}</button>
-      <button className="td-wc-close" aria-label="Close to tray" onClick={() => t.setLife("tray")}><X /></button>
+      <button className="td-wc-close" aria-label={quit ? "Quit Tauminus" : "Close to tray"} onClick={() => (quit ? t.setOverlay({ kind: "quit" }) : t.setLife("tray"))}><X /></button>
     </div>
   );
 }
@@ -232,6 +234,7 @@ function AppWindow() {
       else if (id === "newTerminal") { e.preventDefault(); t.newLocalTerminal(); }
       else if (id === "split") { e.preventDefault(); t.toggleSplit(); }
       else if (id === "nav") { e.preventDefault(); t.setNavOpen(!t.navOpen); }
+      else if (id === "settings") { e.preventDefault(); t.openSettings(); }
       else if (e.key === "Escape") { t.setLauncher(false); }
     };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);

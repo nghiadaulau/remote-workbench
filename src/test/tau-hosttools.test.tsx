@@ -16,7 +16,7 @@ const ctx = (): CommandCtx => ({
 describe("palette synonyms", () => {
   const cases: [string, string][] = [
     ["add host", "tools.addhost"], ["new host", "tools.addhost"], ["connect", "tools.addhost"], ["ssh", "tools.addhost"],
-    ["settings", "set.host"], ["preferences", "set.host"], ["split", "proj.split"], ["pane", "proj.split"],
+    ["settings", "set.open"], ["preferences", "set.open"], ["split", "proj.split"], ["pane", "proj.split"],
     ["reset layout", "nav.reset-layout"], ["tmux", "tools.rescan.dev-box"], ["sftp", "tools.sftp"], ["tunnel", "tools.tunnels"], ["snippets", "tools.termtools"],
   ];
   for (const [q, id] of cases) it(`"${q}" returns ${id} first`, () => {

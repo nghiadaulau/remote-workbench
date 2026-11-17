@@ -14,6 +14,7 @@ export interface CommandCtx {
   /** Every open tab across projects, so recent tabs can be reopened from the palette. */
   openTabs?: { id: string; name: string; projectId: string; target: string }[];
   resetLayout?: () => void; openStart?: () => void;
+  openSettings?: (group?: import("./settings-logic").GroupId, hostId?: string) => void;
   /** Agent sessions on every host; going to one never starts a new agent. */
   rescan?: (hostId: string) => void; scanning?: Record<string, boolean>;
   sessions?: { id: string; name: string; agent: string; target: string; status: string; disabled?: string }[]; goSession?: (id: string) => void;
@@ -52,7 +53,13 @@ export function buildCommands(c: CommandCtx): Command[] {
     { id: "tools.keys", group: "Host tools", label: "Keys & vaults", keywords: "keys key identity vault unlock fingerprint credentials", icon: KeyRound, run: () => c.openTools("Keys & vaults") },
     { id: "tools.termtools", group: "Host tools", label: "Snippets and session logs", keywords: "snippets snippet logs log history terminal tools", icon: Wrench, run: () => c.openTools("Terminal tools") },
     { id: "tools.tunnels", group: "Host tools", label: "Tunnels", keywords: "tunnels port forward forwarding ports socks", icon: Network, run: () => c.openTools("Tunnels") },
-    { id: "set.host", group: "Settings", label: "Host settings", target: c.host.name, keywords: "settings preferences options config configure", icon: Settings2, run: () => c.openRouteTab("settings") },
+    { id: "set.open", group: "Settings", label: "Settings", target: "App", shortcut: shortcutLabel("settings", c.platform), keywords: "settings preferences options config configure", icon: Settings2, run: () => (c.openSettings ? c.openSettings() : c.openRouteTab("settings")) },
+    { id: "set.host", group: "Settings", label: "Host settings", target: c.host.name, keywords: "default shell host config", icon: Settings2, run: () => (c.openSettings ? c.openSettings("terminal", c.host.id) : c.openRouteTab("settings")) },
+    ...(c.openSettings ? [
+      { id: "set.updates", group: "Settings" as const, label: "Check for updates", target: "This computer and host dependencies", keywords: "update upgrade version tmux herdr dependencies", icon: RefreshCw, run: () => c.openSettings!("updates") },
+      { id: "set.shortcuts", group: "Settings" as const, label: "Keyboard shortcuts", keywords: "keys bindings hotkeys keymap", icon: Settings2, run: () => c.openSettings!("shortcuts") },
+      { id: "set.terminal", group: "Settings" as const, label: "Terminal font and colours", keywords: "font size colour color scheme cursor", icon: Settings2, run: () => c.openSettings!("terminal") },
+    ] : []),
     { id: "set.theme.dark", group: "Settings", label: "Theme: Dark", icon: Moon, ...(c.theme === "dark" ? { disabled: "Already active" } : {}), run: () => c.setTheme("dark") },
     { id: "set.theme.light", group: "Settings", label: "Theme: Light", icon: Sun, ...(c.theme === "light" ? { disabled: "Already active" } : {}), run: () => c.setTheme("light") },
     { id: "set.theme.system", group: "Settings", label: "Theme: System", icon: Laptop, ...(c.theme === "system" ? { disabled: "Already active" } : {}), run: () => c.setTheme("system") },

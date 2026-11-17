@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Wrench } from "lucide-react";
+import { Settings2, Wrench } from "lucide-react";
 import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "lucide-react";
 import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
@@ -53,8 +53,9 @@ export function Mobile() {
   else if (v === "Sharing") body = <div className="td-mobile-content"><h3>Share session</h3><div className="td-port"><div>{pane?.title ?? "Terminal"} · {t.project.name}</div><div className="td-muted td-small" style={{ marginTop: 8 }}>You have input control.</div></div><button className="td-primary" onClick={() => t.toast("Demo invite copied · view-only · 1 hour")}>Create view-only invite</button></div>;
   else body = (
     <div className="td-mobile-content"><h3>Workspace tools</h3>
-      {([["Needs you", MessageSquareDot, `Needs input · ${t.needsInput}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
+      {([["Needs you", MessageSquareDot, `Needs input · ${t.needsInput}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Hosts", Server, "Hosts"], ] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
       <button className="td-agent-result" onClick={() => t.setTools("Hosts")}><Wrench /> Host tools</button>
+      <button className="td-agent-result" onClick={() => t.openSettings()}><Settings2 /> Settings</button>
       <button className="td-agent-result" onClick={() => t.setTools("Keys & vaults")}><KeyRound /> Keys &amp; vaults</button>
       {pane && <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })}><Users /> Share session</button>}
       <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add SSH host</button>

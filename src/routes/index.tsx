@@ -1,11 +1,12 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ChevronLeft, FlaskConical, Laptop2, Monitor, Moon, Smartphone, Sun } from "lucide-react";
+import { ChevronLeft, FlaskConical, Laptop2, Monitor, Moon, NotebookText, Smartphone, Sun } from "lucide-react";
 import { TauProvider, readSettings, useTau, type Platform, type ThemePref } from "@/tau/store";
 import { Desktop } from "@/tau/desktop";
 import { Mobile } from "@/tau/mobile";
 import { cx } from "@/tau/parts";
 import { SCENARIOS, type Scenario } from "@/tau/addhost-logic";
+import { DEP_SCENARIOS, type DepScenario } from "@/tau/settings-data";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -40,12 +41,28 @@ function ReviewLayer() {
           <span className="td-review-group"><label className="td-review-select"><span>Add host scenario</span><select aria-label="Add host scenario" value={t.scenario} onChange={(e) => t.setScenario(e.target.value as Scenario)}>{SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <button className="td-review-btn" onClick={() => t.setOverlay({ kind: "addhost" })}>Open Add host</button></span>
           <ShareEvents />
-          <span className="td-review-slot" title="Prototype notes">Simulated: Git stage &amp; commit, file writes · vault passphrase “wrong” shows the error</span>
+          <span className="td-review-group"><label className="td-review-select"><span>Updates scenario</span><select aria-label="Updates scenario" value={t.depScenario} onChange={(e) => t.setDepScenario(e.target.value as DepScenario)}>{DEP_SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <button className="td-review-btn" onClick={() => t.openSettings("updates")}>Open Updates</button></span>
+          <Notes />
           <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
         </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
       </div>
     </div>
   );
+}
+
+/** Prototype notes: what is simulated. A popover so the strip stays one line. */
+function Notes() {
+  const [open, setOpen] = useState(false);
+  return (<span className="td-review-notes">
+    <button className="td-review-btn" aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}><NotebookText /> Notes</button>
+    {open && <div className="td-review-pop" role="dialog" aria-label="Prototype notes"><ul>
+      <li>Simulated: Git stage &amp; commit, file writes, installs and downloads.</li>
+      <li>Keys &amp; vaults: any passphrase unlocks; “wrong” shows the error.</li>
+      <li>Updates scenario sets the result of Check, Install/Update and app download.</li>
+      <li>Fonts marked “not installed” show the fallback on purpose.</li>
+    </ul></div>}
+  </span>);
 }
 
 /** Prototype-only: fire collaboration events on the first active share so each state can be reviewed. */

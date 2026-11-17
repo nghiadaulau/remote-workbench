@@ -7,6 +7,8 @@ import { Dialog } from "./dialog";
 import { ShareDialog, ShareMarks } from "./share";
 import { ChangesPanel, DiffView, DocumentView, FileTree } from "./files-ui";
 import { AddHostDialog } from "./addhost";
+import { SettingsDialog } from "./settings";
+import { value as prefValue } from "./settings-logic";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
 import { Boxes, Info, Radar, ScanSearch } from "lucide-react";
@@ -210,6 +212,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
   const tree = useRef<HTMLDivElement>(null);
   const groups = t.hosts.filter((h) => t.projects.some((p) => p.hostId === h.id));
   const regionOpen = t.isOpen("r:hosts");
+  const showAgents = prefValue<boolean>(t.prefs, "workspace.agentsRegion");
   useEffect(() => {
     if (!t.reveal) return;
     const id = requestAnimationFrame(() => tree.current?.querySelector(`[data-tab-id="${t.reveal!.tabId}"]`)?.scrollIntoView({ block: "nearest" }));
@@ -247,16 +250,17 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
         })}
       </div>}
     </section>
-    {regionOpen && t.isOpen("r:agents") && <RegionDivider />}
+    {showAgents && regionOpen && t.isOpen("r:agents") && <RegionDivider />}
+    {showAgents && 
     <section className={cx("td-region td-region-agents", t.isOpen("r:agents") && "open")} aria-label="Agents" style={regionOpen && t.isOpen("r:agents") ? { flex: `0 0 ${t.regionPct}%`, height: "auto" } : undefined}>
       <div className="td-region-head">
         <button className="td-region-toggle" aria-expanded={t.isOpen("r:agents")} onClick={() => t.toggleNode("r:agents")}><ChevronRight className={cx("td-region-chev", t.isOpen("r:agents") && "open")} />Agents<span className="td-count">{t.sessions.length}</span>{t.needsInput > 0 && <NeedsInput count={t.needsInput} />}</button>
       </div>
       {t.isOpen("r:agents") && <div className="td-region-scroll">{<AgentsList {...(onPick ? { onPick } : {})} />}</div>}
-    </section>
+    </section>}
     <div className="td-sidebar-bottom">
       <button onClick={() => { t.setTools("Hosts"); onPick?.(); }}><Wrench /> Host tools</button>
-      <button data-tip={`Host settings for ${t.host.name}`} onClick={() => { t.openRouteTab("settings"); onPick?.(); }}><Settings2 /><span className="td-trunc">Host settings</span></button>
+      <button data-kbd={shortcutLabel("settings", t.platform)} onClick={() => { t.openSettings(); onPick?.(); }}><Settings2 /><span className="td-trunc">Settings</span></button>
       <button onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add host</button>
       <SidebarMore />
     </div>
@@ -278,7 +282,7 @@ export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLa
     setFly({ hostId: id, top: r.top - base.top });
   };
   return (<>
-    <div className="td-rail" role="navigation" aria-label="Hosts (collapsed)">
+    <div className={cx("td-rail", !prefValue<boolean>(t.prefs, "workspace.railLabels") && "no-labels")} role="navigation" aria-label="Hosts (collapsed)">
       <button aria-label={expandLabel} data-kbd={shortcutLabel("nav", t.platform)} onClick={onExpand}><PanelLeftOpen /></button>
       <button aria-label="Find host, project or tab" onClick={() => t.openPalette("projects")}><Search /></button>
       <div className="td-rail-sep" />
@@ -302,7 +306,7 @@ export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLa
       }}><span className="td-rail-ico"><Bot /></span><span className="td-rail-name" aria-hidden>Agents</span>{total > 0 && <span className="td-rail-badge" aria-hidden>{total}</span>}</button>
       <div className="td-rail-bottom">
         <button aria-label="Host tools" onClick={() => t.setTools("Hosts")}><Wrench /></button>
-        <button aria-label={`Host settings · ${t.host.name}`} onClick={() => t.openRouteTab("settings")}><Settings2 /></button>
+        <button aria-label="Settings" data-kbd={shortcutLabel("settings", t.platform)} onClick={() => t.openSettings()}><Settings2 /></button>
         <button aria-label="Add host" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /></button>
       </div>
     </div>
@@ -401,7 +405,7 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
       {showMissing && missing.map((a) => <div key={a} className="td-launch-item is-missing"><Bot /><span>{a}</span><small>Not installed</small><button role="menuitem" className="td-link" onClick={() => { t.openRouteTab("settings"); done(); }} aria-label={`Setup instructions for ${a} on ${h.name}`}>Setup</button></div>)}
       <div className="td-launch-label" role="presentation">Preview &amp; settings</div>
       <button role="menuitem" className="td-launch-item" onClick={() => { t.openRouteTab("preview"); done(); }}><Globe /><span>Web preview</span><small>{t.project.name}</small></button>
-      <button role="menuitem" className="td-launch-item" onClick={() => { t.openRouteTab("settings"); done(); }}><Settings2 /><span>Host settings</span><small>{h.name}</small></button>
+      <button role="menuitem" className="td-launch-item" onClick={() => { done(); t.openSettings("terminal", h.id); }}><Settings2 /><span>Host settings</span><small>{h.name}</small></button>
     </div>
   );
 }
@@ -550,23 +554,11 @@ export function PreviewView() {
 }
 
 /* ---------- Host & terminal settings tab ---------- */
+/** Saved "Host settings" tabs from earlier versions point to the one Settings dialog (host scope). */
 export function HostSettings() {
-  const t = useTau(); const h = t.host;
-  return (
-    <div className="td-host-settings">
-      <h3>Host &amp; terminal settings</h3><p className="td-muted">{h.name} · {h.os}</p>
-      <label className="td-shell-label">Default terminal<select value={t.shells[h.id]} onChange={(e) => { t.setShell(h.id, e.target.value); t.toast(`Default terminal saved for ${h.name}`); }}>{h.shells.map((s) => <option key={s} value={s}>{s}{s === "pwsh" ? " · PowerShell" : ""}</option>)}</select></label>
-      <p className="td-small td-muted">Used for new terminals on this host. Existing sessions keep their shell.</p>
-      <h4>Detected coding agents</h4>
-      {AGENTS.map((a) => <div key={a} className="td-detected-row"><span>{a}</span><small className={h.agents.includes(a) ? "td-green" : "td-muted"}>{h.agents.includes(a) ? "Available" : <>Not installed · install the <code>{AGENT_CMD[a]}</code> CLI on {h.name}, then run preflight again</>}</small></div>)}
-      <button className="td-primary" style={{ marginTop: 16 }} onClick={() => t.toast(`Preflight refreshed · shells and agents checked on ${h.name}`)}><RefreshCw /> Run preflight again</button>
-      {h.kind !== "local" && <button style={{ marginTop: 16, marginLeft: 8, border: "1px solid var(--tm-line)" }} onClick={() => (h.status === "connected" ? t.disconnect(h.id) : t.reconnect(h.id))}>{h.status === "connected" ? "Disconnect" : "Reconnect"}</button>}
-      <h4>App</h4>
-      <label className="td-shell-label">On launch<select value={t.settings.startup} onChange={(e) => { t.setSettings({ startup: e.target.value as Startup }); t.toast("Launch preference saved"); }}>
-        <option value="restore">Restore last terminal workspace</option><option value="new">New local terminal</option><option value="tools">Host tools</option></select></label>
-      <p className="td-small td-muted">Without a saved workspace, Tauminus opens {shellLabel(t.shells[LOCAL_ID] ?? "pwsh")} in your home folder on this computer.</p>
-    </div>
-  );
+  const t = useTau();
+  return (<div className="td-preview-state"><Settings2 /><strong>Host settings live in Settings</strong><span>Default shell, connection and agent settings for {t.host.name} are in Settings with the host scope selected.</span>
+    <button className="td-primary" onClick={() => t.openSettings("terminal", t.host.id)}>Open Settings · {t.host.name}</button></div>);
 }
 
 /* ---------- Overlays ---------- */
@@ -587,6 +579,7 @@ export function Overlays() {
   const close = () => { t.setOverlay(null); setTyped(""); };
   if (o.kind === "attention") return <Dialog size="md" title="Needs input" description={`${t.needsInput} waiting for a reply across all hosts`} onClose={close}><AttentionItems /></Dialog>;
   if (o.kind === "addhost") return <AddHostDialog onClose={close} />;
+  if (o.kind === "settings") return <SettingsDialog group={o.group} hostId={o.hostId} onClose={close} />;
   if (o.kind === "quit") {
     const localTabs = t.projects.filter((p) => p.hostId === LOCAL_ID).flatMap((p) => t.tabs[p.id] ?? []).filter((x) => x.type === "terminal" || x.type === "agent");
     const forwards = t.ports.filter((p) => p.on).length;
