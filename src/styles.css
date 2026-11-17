@@ -8,6 +8,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./tau/tau.css";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -153,3 +154,11 @@
     color: var(--color-foreground);
   }
 }
+
+@keyframes tau-in { from { opacity: 0; transform: translateY(4px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes tau-pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+@keyframes tau-blink { 0%,49% { opacity: 1; } 50%,100% { opacity: 0; } }
+@utility anim-in { animation: tau-in 160ms cubic-bezier(.2,.8,.2,1) both; }
+@utility live { animation: tau-pulse 1.8s ease-in-out infinite; }
+@utility caret { animation: tau-blink 1.1s steps(1) infinite; }
+html, body { background: #16191d; }
