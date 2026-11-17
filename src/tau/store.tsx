@@ -1,0 +1,267 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { AGENT_CMD, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
+
+export type InspectorTab = "Files" | "Changes" | "Ports";
+export type Startup = "restore" | "new" | "tools";
+export interface Settings { startup: Startup }
+export const defaultSettings: Settings = { startup: "restore" };
+export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Terminal tools";
+export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you";
+export type Overlay =
+  | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share" }
+  | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string } | null;
+
+const KEY = "tau.v2";
+const SETTINGS_KEY = "tau.v2.settings";
+
+/** Desktop startup rule: restore when possible, else a fresh local shell. Host tools only when chosen. */
+export function startupAction(setting: Startup, hasSaved: boolean): "restore" | "new" | "tools" {
+  if (setting === "tools") return "tools";
+  if (setting === "restore" && hasSaved) return "restore";
+  return "new";
+}
+
+const DESTRUCTIVE = /\b(rm\s+-rf?|drop\s+(table|database)|reboot|shutdown|systemctl\s+(restart|stop)|kubectl\s+delete|git\s+push\s+(-f|--force)|truncate)\b/i;
+export const isDestructive = (cmd: string) => DESTRUCTIVE.test(cmd);
+
+export interface Attention { id: string; kind: "input" | "offline"; text: string; sub: string; hostId: string; projectId: string; tabId?: string; paneId?: string }
+
+interface Saved { projectId: string; tabs: Record<string, Tab[]>; selected: Record<string, string>; inspector: InspectorTab; inspectorOpen: boolean; shells: Record<string, string>; extraHosts: Host[]; extraProjects: Project[]; hintDismissed: boolean }
+
+function simulate(cmd: string, host: Host, project: Project, shell: string): Line[] | "clear" {
+  const c = cmd.trim();
+  const out = (t: string, k: Line["k"] = "out"): Line => ({ k, t });
+  if (!c) return [];
+  if (c === "clear" || c === "cls") return "clear";
+  if (c === "help") return [out("Simulated shell. Try: ls, pwd, git status, pnpm test, whoami, date, echo …", "muted")];
+  if (c === "pwd") return [out(project.path)];
+  if (c === "whoami") return [out(host.user)];
+  if (c === "date") return [out(new Date().toUTCString())];
+  if (c.startsWith("echo ")) return [out(c.slice(5))];
+  if (c === "ls" || c === "dir" || c === "ls -la") return [out(project.id === HOME_PROJECT ? "Desktop  Documents  Downloads  work" : "src  tests  package.json  README.md  AGENTS.md")];
+  if (c.startsWith("git status")) {
+    const ch = changes[project.id] ?? [];
+    if (!project.branch) return [out("fatal: not a git repository (or any of the parent directories): .git", "err")];
+    return ch.length ? [out(`On branch ${project.branch}`), ...ch.map((x) => out(`  ${x.status === "A" ? "new file" : x.status === "D" ? "deleted" : "modified"}:   ${x.file}`, x.status === "D" ? "err" : "out"))] : [out(`On branch ${project.branch}`), out("nothing to commit, working tree clean", "muted")];
+  }
+  if (/^(pnpm|npm|yarn) (run )?test/.test(c)) return [out("✓ session.test.ts (12 tests)", "ok"), out("✓ refresh.test.ts (8 tests)", "ok"), out("Tests  20 passed · 1.38s")];
+  if (DESTRUCTIVE.test(c)) return [out(`${c.split(" ")[0]}: completed (simulated)`, "muted")];
+  const bin = c.split(" ")[0]!;
+  if (AGENT_CMD[bin] || Object.values(AGENT_CMD).includes(bin)) return [out(`Use New tab → Start an agent to launch ${bin} as its own session.`, "muted")];
+  return [out(`${shell === "pwsh" ? `${bin}: The term '${bin}' is not recognized.` : `${bin}: command not found`}`, "err")];
+}
+
+function useTauState() {
+  const [hosts, setHosts] = useState<Host[]>(baseHosts);
+  const [projects, setProjects] = useState<Project[]>(baseProjects);
+  const [tabs, setTabs] = useState<Record<string, Tab[]>>(initialTabs);
+  const [selected, setSelected] = useState<Record<string, string>>({});
+  const [projectId, setProjectId] = useState<string>(HOME_PROJECT);
+  const [focused, setFocused] = useState<Record<string, string>>({});
+  const [maximized, setMaximized] = useState<string | null>(null);
+  const [doc, setDoc] = useState<{ mode: "file" | "diff"; file: string } | null>(null);
+  const [launcher, setLauncher] = useState(false);
+  const [overlay, setOverlay] = useState<Overlay>(null);
+  const [onboarding, setOnboarding] = useState<{ address: string } | null>(null);
+  const [tray, setTray] = useState(false);
+  const [tools, setTools] = useState<ToolSection | null>(null);
+  const [palette, setPalette] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
+  const [mobileView, setMobileView] = useState<MobileView>("Terminal");
+  const [inspector, setInspector] = useState<InspectorTab>("Changes");
+  const [inspectorOpen, setInspectorOpen] = useState(true);
+  const [navOpen, setNavOpen] = useState(true);
+  const [ports, setPorts] = useState<Port[]>(basePorts);
+  const [shells, setShells] = useState<Record<string, string>>(() => Object.fromEntries(baseHosts.map((h) => [h.id, h.defaultShell])));
+  const [settings, setSettingsState] = useState<Settings>(defaultSettings);
+  const [hintDismissed, setHintDismissed] = useState(false);
+  const [firstLaunch, setFirstLaunch] = useState(false);
+  const [booted, setBooted] = useState(false);
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+
+  const toast = useCallback((m: string) => { setToastMsg(m); clearTimeout(timer.current); timer.current = setTimeout(() => setToastMsg(null), 3500); }, []);
+
+  const project = projects.find((p) => p.id === projectId) ?? projects[0]!;
+  const host = hosts.find((h) => h.id === project.hostId) ?? hosts[0]!;
+  const projectTabs = tabs[project.id] ?? [];
+  const tab = projectTabs.find((t) => t.id === selected[project.id]) ?? projectTabs[0];
+  const focusedPaneId = tab ? (focused[tab.id] ?? tab.panes[0]?.id) : undefined;
+
+  const attention = useMemo<Attention[]>(() => {
+    const list: Attention[] = [];
+    for (const [pid, ts] of Object.entries(tabs)) {
+      const p = projects.find((x) => x.id === pid); if (!p) continue;
+      const h = hosts.find((x) => x.id === p.hostId)!;
+      for (const t of ts) for (const pane of t.panes) if (pane.question) list.push({ id: pane.id, kind: "input", text: pane.question.text, sub: `${pane.title} · ${h.name}`, hostId: h.id, projectId: pid, tabId: t.id, paneId: pane.id });
+    }
+    for (const h of hosts) if (h.status === "offline") { const p = projects.find((x) => x.hostId === h.id); if (p) list.push({ id: `off-${h.id}`, kind: "offline", text: `${h.name} disconnected`, sub: `${h.runtime} session kept running · reconnect`, hostId: h.id, projectId: p.id }); }
+    return list;
+  }, [tabs, hosts, projects]);
+
+  const openProject = useCallback((pid: string, tabId?: string, paneId?: string) => {
+    setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null);
+    if (tabId) setSelected((s) => ({ ...s, [pid]: tabId }));
+    if (tabId && paneId) setFocused((f) => ({ ...f, [tabId]: paneId }));
+  }, []);
+
+  const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setDoc(null); setLauncher(false); }, [projectId]);
+
+  const addTab = useCallback((pid: string, t: Omit<Tab, "id" | "projectId">) => {
+    const nt: Tab = { ...t, id: uid("t"), projectId: pid };
+    setTabs((m) => ({ ...m, [pid]: [...(m[pid] ?? []), nt] }));
+    setSelected((s) => ({ ...s, [pid]: nt.id }));
+    setLauncher(false); setDoc(null);
+    return nt.id;
+  }, []);
+
+  const newShellTab = useCallback((shell?: string, pid = projectId) => {
+    const p = projects.find((x) => x.id === pid)!; const sh = shell ?? shells[p.hostId] ?? "bash";
+    return addTab(pid, { type: "terminal", name: shellLabel(sh) === "PowerShell" ? "pwsh" : sh, layout: "rows", panes: [shellPane(p.hostId, p.path, sh, [{ k: "muted", t: `${hosts.find((h) => h.id === p.hostId)!.name} · ${p.path} · ${sh}` }])] });
+  }, [addTab, projectId, projects, shells, hosts]);
+
+  const newAgentTab = useCallback((agent: string) => addTab(projectId, { type: "agent", name: agent, layout: "rows", panes: [agentPane(agent, project.path)] }), [addTab, projectId, project.path]);
+
+  const openRouteTab = useCallback((type: "preview" | "settings") => {
+    const existing = (tabs[projectId] ?? []).find((t) => t.type === type);
+    if (existing) { selectTab(existing.id); setLauncher(false); return existing.id; }
+    return addTab(projectId, { type, name: type === "preview" ? "Web preview" : "Host settings", layout: "rows", panes: [] });
+  }, [tabs, projectId, selectTab, addTab]);
+
+  /** ⌘T: always a new local terminal — in the current local project, else Home. */
+  const newLocalTerminal = useCallback(() => {
+    const pid = project.hostId === LOCAL_ID ? project.id : HOME_PROJECT;
+    setProjectId(pid); setTools(null);
+    return newShellTab(shells[LOCAL_ID], pid);
+  }, [project, newShellTab, shells]);
+
+  const closeTab = useCallback((tabId: string, mode: "detach" | "end") => {
+    const t = Object.values(tabs).flat().find((x) => x.id === tabId); if (!t) return;
+    setTabs((m) => ({ ...m, [t.projectId]: (m[t.projectId] ?? []).filter((x) => x.id !== tabId) }));
+    setSelected((s) => { const rest = (tabs[t.projectId] ?? []).filter((x) => x.id !== tabId); return { ...s, [t.projectId]: rest[rest.length - 1]?.id ?? "" }; });
+    setOverlay(null);
+    toast(t.type === "preview" ? "Preview closed · dev server and tunnel keep running" : mode === "detach" ? `${t.name} detached · session keeps running on the host` : `${t.name} ended`);
+  }, [tabs, toast]);
+
+  const mapPane = useCallback((paneId: string, fn: (p: Pane) => Pane) => setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, ts.map((t) => ({ ...t, panes: t.panes.map((p) => (p.id === paneId ? fn(p) : p)) }))]))), []);
+  const findPane = useCallback((paneId: string) => { for (const ts of Object.values(tabs)) for (const t of ts) { const p = t.panes.find((x) => x.id === paneId); if (p) return { tab: t, pane: p }; } return null; }, [tabs]);
+
+  const toggleSplit = useCallback(() => {
+    if (!tab || tab.type === "preview" || tab.type === "settings") { toast("Split is available in terminal and agent tabs"); return; }
+    if (tab.panes.length === 1) {
+      const np = shellPane(host.id, project.path, shells[host.id] ?? "bash", [{ k: "muted", t: `${host.name} · ${project.path}` }]);
+      setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: "cols", panes: [...t.panes, np] } : t)) }));
+      setFocused((f) => ({ ...f, [tab.id]: np.id }));
+    } else setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: t.layout === "rows" ? "cols" : "rows" } : t)) }));
+    setMaximized(null);
+  }, [tab, host, project, shells, toast]);
+
+  const closePane = useCallback((paneId: string) => {
+    if (!tab) return;
+    setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, panes: t.panes.filter((p) => p.id !== paneId) } : t)) }));
+    setFocused((f) => ({ ...f, [tab.id]: tab.panes.find((p) => p.id !== paneId)?.id ?? "" }));
+    setMaximized(null);
+  }, [tab, project.id]);
+
+  const focusPane = useCallback((tabId: string, paneId: string) => setFocused((f) => ({ ...f, [tabId]: paneId })), []);
+
+  /** Returns "confirm" when a destructive command targets a production host. */
+  const runCommand = useCallback((paneId: string, cmd: string, confirmed = false): "ok" | "confirm" => {
+    const found = findPane(paneId); if (!found) return "ok";
+    const p = projects.find((x) => x.id === found.tab.projectId)!; const h = hosts.find((x) => x.id === p.hostId)!;
+    if (h.status !== "connected") { toast(`${h.name} is not connected`); return "ok"; }
+    if (h.env === "production" && isDestructive(cmd) && !confirmed) { setOverlay({ kind: "confirm", paneId, cmd }); return "confirm"; }
+    const sh = found.pane.shell ?? "bash";
+    const res = simulate(cmd, h, p, sh);
+    const pr: Line = { k: "prompt", t: `${promptFor(h.id, p.path, sh)} ${cmd}` };
+    mapPane(paneId, (x) => ({ ...x, lines: res === "clear" ? [] : [...x.lines, pr, ...res] }));
+    if (confirmed) setOverlay(null);
+    return "ok";
+  }, [findPane, projects, hosts, mapPane, toast]);
+
+  const answer = useCallback((paneId: string, idx: number) => {
+    const found = findPane(paneId); if (!found?.pane.question) return;
+    const q = found.pane.question;
+    mapPane(paneId, (x) => { const { question: _q, ...rest } = x; return { ...rest, status: "working", lines: [...x.lines, { k: "out", t: q.text }, { k: "user", t: `❯ ${idx + 1}. ${q.options[idx]}` }, { k: "muted", t: "Continuing with your choice…" }] }; });
+    setTimeout(() => mapPane(paneId, (x) => ({ ...x, status: "done", lines: [...x.lines, { k: "ok", t: "✓ Applied choice and re-ran affected tests" }, { k: "out", t: "Done. Review the changes when ready." }] })), 1600);
+  }, [findPane, mapPane]);
+
+  const sendToAgent = useCallback((paneId: string, text: string) => {
+    if (!text.trim()) return;
+    mapPane(paneId, (x) => ({ ...x, status: "working", lines: [...x.lines, { k: "user", t: `❯ ${text}` }, { k: "muted", t: "Working…" }] }));
+    setTimeout(() => mapPane(paneId, (x) => ({ ...x, status: "done", lines: [...x.lines, { k: "ok", t: "✓ Read relevant files" }, { k: "out", t: "Done (simulated agent response)." }] })), 1400);
+  }, [mapPane]);
+
+  const reconnect = useCallback((hostId: string) => {
+    const h = hosts.find((x) => x.id === hostId); if (!h || h.kind === "local" || h.status === "reconnecting") return;
+    setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "reconnecting" } : x)));
+    setTimeout(() => {
+      setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "connected" } : x)));
+      const pids = projects.filter((p) => p.hostId === hostId).map((p) => p.id);
+      setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, pids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "ok" as const, t: `Reattached to existing ${h.runtime} session · output preserved` }] })) })) : ts])));
+      toast(`${h.name} reconnected · ${h.runtime} session reattached`);
+    }, 1800);
+  }, [hosts, projects, toast]);
+
+  const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline" } : x))); toast("Disconnected · persistent sessions keep running on the host"); }, [toast]);
+
+  const setShell = useCallback((hostId: string, sh: string) => { setShells((s) => ({ ...s, [hostId]: sh })); }, []);
+
+  const addHost = useCallback((o: { name: string; user: string; addr: string; runtime: Host["runtime"]; shell: string }) => {
+    const id = `h-${o.name}-${Date.now().toString(36)}`;
+    const h: Host = { id, name: o.name, kind: "ssh", os: "Ubuntu 24.04", user: o.user, addr: o.addr, shells: ["bash", "zsh", "pwsh"], defaultShell: o.shell, agents: ["Claude Code", "Codex", "OpenCode", "Hermes", "oh-my-pi"], runtime: o.runtime, status: "connected", home: `/home/${o.user}` };
+    const p: Project = { id: `${id}-home`, hostId: id, name: "~", path: "~" };
+    setHosts((hs) => [...hs, h]); setProjects((ps) => [...ps, p]); setShells((s) => ({ ...s, [id]: o.shell }));
+    const t: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: o.shell, layout: "rows", panes: [shellPane(id, "~", o.shell, [{ k: "muted", t: `${o.name} · ${o.runtime === "ssh" ? "SSH" : o.runtime} · ${o.shell}` }])] };
+    setTabs((m) => ({ ...m, [p.id]: [t] })); setSelected((s) => ({ ...s, [p.id]: t.id }));
+    setProjectId(p.id); setOnboarding(null); setOverlay(null); setTools(null);
+    return { hostId: id, projectId: p.id };
+  }, []);
+
+  const togglePort = useCallback((id: string) => setPorts((ps) => ps.map((p) => (p.id === id ? { ...p, on: !p.on } : p))), []);
+
+  const setSettings = useCallback((s: Settings) => { setSettingsState(s); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ } }, []);
+
+  /** Desktop launch. Restores the saved workspace or opens the system shell in the home folder. */
+  const boot = useCallback((s: Settings) => {
+    setSettingsState(s);
+    let saved: Saved | null = null;
+    try { saved = JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { saved = null; }
+    const action = startupAction(s.startup, !!saved?.tabs);
+    if (action === "restore" && saved) {
+      if (saved.extraHosts?.length) setHosts((hs) => [...hs, ...saved!.extraHosts.filter((x) => !hs.some((y) => y.id === x.id))]);
+      if (saved.extraProjects?.length) setProjects((ps) => [...ps, ...saved!.extraProjects.filter((x) => !ps.some((y) => y.id === x.id))]);
+      setTabs(saved.tabs); setSelected(saved.selected ?? {}); setProjectId(saved.projectId ?? HOME_PROJECT);
+      setInspector(saved.inspector ?? "Changes"); setInspectorOpen(saved.inspectorOpen ?? true); if (saved.shells) setShells((x) => ({ ...x, ...saved!.shells })); setHintDismissed(!!saved.hintDismissed);
+      return "restore" as const;
+    }
+    setProjectId(HOME_PROJECT);
+    if (action === "new" && saved) { setHintDismissed(!!saved.hintDismissed); newShellTab(saved.shells?.[LOCAL_ID], HOME_PROJECT); }
+    if (!saved) setFirstLaunch(true);
+    if (action === "tools") setTools("Hosts");
+    return action;
+  }, [newShellTab]);
+
+  useEffect(() => {
+    if (!booted || device !== "desktop") return;
+    const extraHosts = hosts.filter((h) => !baseHosts.some((b) => b.id === h.id));
+    const extraProjects = projects.filter((p) => !baseProjects.some((b) => b.id === p.id));
+    const s: Saved = { projectId, tabs, selected, inspector, inspectorOpen, shells, extraHosts, extraProjects, hintDismissed };
+    try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
+  }, [booted, device, projectId, tabs, selected, inspector, inspectorOpen, shells, hosts, projects, hintDismissed]);
+
+  return {
+    hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected,
+    maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, tray, setTray, tools, setTools, palette, setPalette,
+    toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
+    shells, setShell, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
+  };
+}
+
+export type Tau = ReturnType<typeof useTauState>;
+const Ctx = createContext<Tau | null>(null);
+export function TauProvider({ children }: { children: ReactNode }) { const v = useTauState(); return <Ctx.Provider value={v}>{children}</Ctx.Provider>; }
+export function useTau() { const v = useContext(Ctx); if (!v) throw new Error("useTau outside TauProvider"); return v; }
+export const readSettings = (): Settings => { try { return { ...defaultSettings, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "{}") }; } catch { return defaultSettings; } };
