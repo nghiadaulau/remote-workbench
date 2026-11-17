@@ -4,6 +4,7 @@ import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
 import { StartScreen } from "./start";
 import { AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
+import { HostTools, TransferQueue } from "./tools";
 
 const NAV: [MobileView, typeof TerminalIcon][] = [["Terminal", TerminalIcon], ["Files", Folder], ["Changes", GitPullRequest], ["Ports", Plug], ["More", Ellipsis]];
 
@@ -47,7 +48,7 @@ export function Mobile() {
       <textarea id="td-prompt-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={pane?.kind === "agent" ? "Continue with the offline retry…" : "git status"} autoFocus />
       <button className="td-primary" disabled={!text.trim() || !pane} onClick={send}>Send to terminal <ArrowUp /></button></div>
   );
-  else if (v === "Transfers") body = <div className="td-mobile-content"><h3>SFTP transfers</h3>{t.transfers.map((x) => <div key={x.id} className="td-port"><div>{x.file}</div><div className="td-port-route">{x.route}</div><div className={cx("td-small", x.state === "done" ? "td-green" : "td-amber")} style={{ marginTop: 12 }}>{x.state === "done" ? `Transferred · ${x.size}` : "Permission denied · retry from desktop"}</div></div>)}<button className="td-agent-result" onClick={() => go("Files")}><Folder /> Browse project files</button></div>;
+  else if (v === "Transfers") body = <div className="td-mobile-content"><h3>SFTP transfers</h3><TransferQueue /><button className="td-primary td-mobile-cta" onClick={() => t.setTools("SFTP")}>New transfer</button></div>;
   else if (v === "Keychain") body = <div className="td-mobile-content"><h3>Keychain</h3>{initialKeys.map((k) => <button key={k.name} className="td-agent-result" onClick={() => t.toast(`${k.name} · public key copied`)}><KeyRound /><span>{k.name}<small>{k.sub}</small></span></button>)}</div>;
   else if (v === "Sharing") body = <div className="td-mobile-content"><h3>Share session</h3><div className="td-port"><div>{pane?.title ?? "Terminal"} · {t.project.name}</div><div className="td-muted td-small" style={{ marginTop: 8 }}>You have input control.</div></div><button className="td-primary" onClick={() => t.toast("Demo invite copied · view-only · 1 hour")}>Create view-only invite</button></div>;
   else body = (
@@ -76,6 +77,7 @@ export function Mobile() {
         <div className="td-phone-home" />
         {t.toastMsg && <div className="td-toast" role="status">{t.toastMsg}</div>}
         <Overlays />
+        {t.tools && <HostTools />}
       </div>
     </div>
   );

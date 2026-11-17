@@ -4,7 +4,7 @@ import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizab
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { StartScreen } from "./start";
 import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
-import { HostTools } from "./tools";
+import { HostTools, RunningWork } from "./tools";
 import { Palette } from "./palette";
 
 function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> }) {
@@ -143,7 +143,7 @@ const MAIN_MIN = 520;
 function Body({ plusRef, sheetNav, setSheetNav, sheetInsp, setSheetInsp, onMode }: { plusRef: React.RefObject<HTMLButtonElement | null>; sheetNav: boolean; setSheetNav: (v: boolean) => void; sheetInsp: boolean; setSheetInsp: (v: boolean) => void; onMode: (m: Mode) => void }) {
   const t = useTau(); const w = t.widths;
   const el = useRef<HTMLDivElement>(null); const [bw, setBw] = useState(1280);
-  useLayoutEffect(() => { const n = el.current; if (!n) return; const ro = new ResizeObserver(() => setBw(n.clientWidth)); ro.observe(n); setBw(n.clientWidth); return () => ro.disconnect(); }, []);
+  useLayoutEffect(() => { const n = el.current; if (!n) return; const m = () => { if (n.clientWidth > 0) setBw(n.clientWidth); }; const ro = new ResizeObserver(m); ro.observe(n); m(); return () => ro.disconnect(); }, []);
   const sideW = t.navOpen ? w.sidebar : RAIL_W;
   const mode: Mode = bw >= sideW + w.inspector + MAIN_MIN ? "wide" : bw >= sideW + MAIN_MIN ? "medium" : "narrow";
   const side = usePanelRef(), insp = usePanelRef();
@@ -270,6 +270,7 @@ function AppWindow() {
         <span><Link2 /> {h.kind === "local" ? "Local shell" : `${h.runtime} · ${h.status}`}</span>
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
         <span className="td-footer-right">
+          <RunningWork />
           {t.connIssues.offline.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.offline.map((x) => x.name).join(", ")}><WifiOff />{t.connIssues.offline.length} host{t.connIssues.offline.length === 1 ? "" : "s"} offline</span>}
           {t.connIssues.reconnecting.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.reconnecting.map((x) => x.name).join(", ")}><RefreshCw />{t.connIssues.reconnecting.length} reconnecting</span>}
           <button className="td-footer-needs" onClick={() => t.setOverlay({ kind: "attention" })}>{t.needsInput > 0 ? `${t.needsInput} need${t.needsInput === 1 ? "s" : ""} input` : "Nothing needs input"}</button>

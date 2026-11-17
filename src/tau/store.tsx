@@ -278,8 +278,8 @@ function useTauState() {
   const openRouteTab = useCallback((type: "preview" | "settings", pid: string = projectId) => {
     if (pid !== projectId) { setProjectId(pid); setTools(null); }
     const existing = (tabs[pid] ?? []).find((t) => t.type === type);
-    if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setDoc(null); setLauncher(false); return existing.id; }
-    const id = addTab(pid, { type, name: type === "preview" ? "Web preview" : "Host settings", layout: "rows", panes: [] });
+    const id = existing ? existing.id : addTab(pid, { type, name: type === "preview" ? "Web preview" : "Host settings", layout: "rows", panes: [] });
+    if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setDoc(null); setLauncher(false); }
     if (type === "preview") { const pt = ports.find((x) => x.projectId === pid && x.preview); if (pt) setTunnels((ts) => { const tn = ts.find((x) => x.portId === pt.id); return tn ? addTunnelUser(ts, tn.id, id) : ts; }); }
     return id;
   }, [tabs, projectId, selectTab, addTab, ports]);

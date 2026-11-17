@@ -37,13 +37,32 @@ function ReviewLayer() {
           <Seg label="Device" value={t.device} set={t.setDevice} items={[["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]]} />
           <Seg<ThemePref> label="Theme" value={t.theme} set={t.setTheme} items={[["system", "System", Laptop2], ["dark", "Dark", Moon], ["light", "Light", Sun]]} />
           {t.device === "desktop" && <Seg<Platform> label="Platform" value={t.platform} set={t.setPlatform} items={[["windows", "Windows", Monitor], ["mac", "macOS", Laptop2]]} />}
-          <label className="td-review-select"><span>Add host scenario</span><select aria-label="Add host scenario" value={t.scenario} onChange={(e) => t.setScenario(e.target.value as Scenario)}>{SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <button className="td-review-btn" onClick={() => t.setOverlay({ kind: "addhost" })}>Open Add host</button>
+          <span className="td-review-group"><label className="td-review-select"><span>Add host scenario</span><select aria-label="Add host scenario" value={t.scenario} onChange={(e) => t.setScenario(e.target.value as Scenario)}>{SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <button className="td-review-btn" onClick={() => t.setOverlay({ kind: "addhost" })}>Open Add host</button></span>
+          <ShareEvents />
           <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
         </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
       </div>
     </div>
   );
+}
+
+/** Prototype-only: fire collaboration events on the first active share so each state can be reviewed. */
+function ShareEvents() {
+  const t = useTau(); const [ev, setEv] = useState("request");
+  const id = Object.keys(t.shares).find((k) => t.shares[k]!.active);
+  const fire = () => {
+    if (!id) return;
+    const s = t.shares[id]!; const has = (n: string) => s.participants.some((p) => p.name === n);
+    if (ev === "request") { if (!has("Minh")) t.share(id, { t: "invite", name: "Minh", role: "control" }); t.share(id, { t: "request", name: "Minh" }); }
+    if (ev === "join") t.share(id, { t: "invite", name: "Linh", role: "view" });
+    if (ev === "drop") { if (!has("Linh")) t.share(id, { t: "invite", name: "Linh", role: "view" }); t.share(id, { t: "drop", name: "Linh" }); }
+    if (ev === "rejoin") t.share(id, { t: "rejoin", name: "Linh" });
+  };
+  return (<span className="td-review-group">
+    <label className="td-review-select"><span>Share event</span><select aria-label="Share event" value={ev} onChange={(e) => setEv(e.target.value)}><option value="join">Linh joins</option><option value="request">Minh requests control</option><option value="drop">Linh loses connection</option><option value="rejoin">Linh reconnects</option></select></label>
+    <button className="td-review-btn" disabled={!id} title={id ? undefined : "Start sharing a session first"} onClick={fire}>Send</button>
+  </span>);
 }
 
 function App() {

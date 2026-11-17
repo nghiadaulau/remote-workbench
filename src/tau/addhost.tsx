@@ -20,8 +20,8 @@ export const SSH_CONFIG = [
   { alias: "bastion", user: "jump", host: "bastion.example.net", port: "22", identity: "~/.ssh/id_ed25519_sk" },
 ];
 
-function Field({ label, err, children, hint }: { label: string; err?: string | undefined; children: React.ReactNode; hint?: string }) {
-  return <label className={cx("td-field", err && "invalid")}>{label}{children}{err ? <span className="td-field-err" role="alert">{err}</span> : hint ? <span className="td-field-hint">{hint}</span> : null}</label>;
+function Field({ label, err, children, hint, errBelow }: { label: string; err?: string | undefined; children: React.ReactNode; hint?: string; errBelow?: boolean }) {
+  return <label className={cx("td-field", err && "invalid")}>{label}{children}{err && !errBelow ? <span className="td-field-err" role="alert">{err}</span> : hint ? <span className="td-field-hint">{hint}</span> : null}</label>;
 }
 
 /** Add host: Create connection or Import, then Connection → Verify identity → Preflight → Choose environment → Ready, all inside one dialog. */
@@ -90,9 +90,10 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
       </Field>
       <fieldset className="td-fieldset"><legend>Connection</legend>
         <div className="td-form-row">
-          <Field label="Hostname or IP" err={show("host")}><input value={f.host} onBlur={() => setTouched((x) => ({ ...x, host: true }))} onChange={(e) => set({ host: e.target.value })} /></Field>
-          <Field label="Port" err={show("port")}><input inputMode="numeric" className="td-w-port" value={f.port} onBlur={() => setTouched((x) => ({ ...x, port: true }))} onChange={(e) => set({ port: e.target.value })} /></Field>
+          <Field label="Hostname or IP" err={show("host")} errBelow><input value={f.host} onBlur={() => setTouched((x) => ({ ...x, host: true }))} onChange={(e) => set({ host: e.target.value })} /></Field>
+          <Field label="Port" err={show("port")} errBelow><input inputMode="numeric" className="td-w-port" value={f.port} onBlur={() => setTouched((x) => ({ ...x, port: true }))} onChange={(e) => set({ port: e.target.value })} /></Field>
         </div>
+        {(show("host") || show("port")) && <div className="td-row-errs" role="alert">{show("host") && <span className="td-field-err">{show("host")}</span>}{show("port") && <span className="td-field-err">{show("port")}</span>}</div>}
         <div className="td-form-row">
           <Field label="Username" err={show("user")}><input value={f.user} onBlur={() => setTouched((x) => ({ ...x, user: true }))} onChange={(e) => set({ user: e.target.value })} /></Field>
           <Field label="Name" err={show("name")} hint="Shown in the sidebar"><input value={f.name} onBlur={() => setTouched((x) => ({ ...x, name: true }))} onChange={(e) => set({ name: e.target.value })} /></Field>

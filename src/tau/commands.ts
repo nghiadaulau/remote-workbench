@@ -1,4 +1,4 @@
-import { LayoutTemplate, Bot, Columns2, Folder, Globe, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon } from "lucide-react";
+import { LayoutTemplate, Bot, Columns2, Folder, FolderSync, Globe, Network, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon } from "lucide-react";
 import { AGENTS, type Host, type Project } from "./data";
 import { canLaunchAgent, shortcutLabel, type Platform, type ThemePref, type ToolSection } from "./store";
 
@@ -28,7 +28,7 @@ export function buildCommands(c: CommandCtx): Command[] {
     { id: "nav.inspector", group: "Navigate", label: c.inspectorOpen ? "Hide files and changes" : "Show files and changes", icon: PanelRight, run: () => c.setInspectorOpen(!c.inspectorOpen) },
     { id: "nav.attention", group: "Navigate", label: "Needs input", target: `${c.attentionCount} waiting for a reply`, icon: MessageSquareDot, run: c.openAttention },
     ...(c.openStart ? [{ id: "nav.start", group: "Navigate" as const, label: "Open start screen", target: "Local terminal, hosts, recent work", keywords: "home welcome start", icon: LayoutTemplate, run: c.openStart }] : []),
-    { id: "nav.reset-layout", group: "Navigate", label: "Reset layout", target: "Sidebar, inspector and split sizes", keywords: "resize width default", icon: LayoutTemplate, run: () => c.resetLayout?.() },
+    { id: "nav.reset-layout", group: "Navigate", label: "Reset layout", target: "Sidebar, inspector and split sizes", keywords: "reset layout resize width default sizes restore", icon: LayoutTemplate, run: () => c.resetLayout?.() },
     ...(c.openTabs ?? []).map((x): Command => ({ id: `nav.tab.${x.id}`, group: "Project & sessions", label: x.name, target: x.target, keywords: "tab session", icon: TerminalIcon, run: () => c.openProject(x.projectId, x.id) })),
     ...c.projects.map((p): Command => ({ id: `nav.project.${p.id}`, group: "Project & sessions", label: p.name, target: `${hn(p.hostId)} · ${p.path}`, keywords: "project open switch", icon: Folder, run: () => c.openProject(p.id) })),
     ...(c.sessions ?? []).map((x): Command => ({ id: `agent.session.${x.id}`, group: "Terminal & agents", label: x.name, target: `${x.agent} · ${x.target} · ${x.status}`, keywords: "agent session go", icon: Bot, ...(x.disabled ? { disabled: x.disabled } : {}), run: () => c.goSession?.(x.id) })),
@@ -39,19 +39,20 @@ export function buildCommands(c: CommandCtx): Command[] {
       const reason = !c.host.agents.includes(a) ? `Not installed on ${c.host.name}` : `${c.host.name} is ${c.host.status}`;
       return { id: `agent.${a}`, group: "Terminal & agents", label: `Start ${a}`, target: `${c.host.name} · ${c.project.name}`, keywords: "agent", icon: Bot, ...(ok ? {} : { disabled: reason }), run: () => { c.newAgentTab(a); } };
     }),
-    { id: "proj.split", group: "Project & sessions", label: "Split or change layout", target: c.project.name, shortcut: shortcutLabel("split", c.platform), icon: Columns2, ...(c.canSplit ? {} : { disabled: "Open a terminal or agent tab first" }), run: c.toggleSplit },
+    { id: "proj.split", group: "Project & sessions", label: "Split or change layout", target: c.project.name, keywords: "split pane panes columns rows side by side layout", shortcut: shortcutLabel("split", c.platform), icon: Columns2, ...(c.canSplit ? {} : { disabled: "Open a terminal or agent tab first" }), run: c.toggleSplit },
     { id: "proj.preview", group: "Project & sessions", label: "Open web preview", target: c.project.name, icon: Globe, run: () => c.openRouteTab("preview") },
     ...c.hosts.filter((h) => h.kind !== "local").map((h): Command => ({
       id: `proj.reconnect.${h.id}`, group: "Project & sessions", label: `Reconnect ${h.name}`, target: h.runtime, icon: RefreshCw,
       ...(h.status === "reconnecting" ? { disabled: "Reconnect already running" } : h.status === "connected" ? { disabled: "Already connected" } : {}), run: () => c.reconnect(h.id),
     })),
-    ...(c.rescan ? c.hosts.filter((h) => h.kind !== "local").map((h): Command => ({ id: `tools.rescan.${h.id}`, group: "Host tools", label: `Rescan sessions on ${h.name}`, target: "tmux / Herdr", keywords: "discover tmux herdr preflight", icon: RefreshCw, ...(c.scanning?.[h.id] ? { disabled: "Scan already running" } : h.status !== "connected" ? { disabled: `${h.name} is ${h.status}` } : {}), run: () => c.rescan?.(h.id) })) : []),
-    { id: "tools.hosts", group: "Host tools", label: "Host tools", icon: Wrench, run: () => c.openTools("Hosts") },
-    { id: "tools.addhost", group: "Host tools", label: "Connect SSH host…", icon: Server, run: c.addHost },
-    { id: "tools.sftp", group: "Host tools", label: "SFTP transfers", icon: Server, run: () => c.openTools("SFTP") },
-    { id: "tools.keys", group: "Host tools", label: "Keys & vaults", icon: KeyRound, run: () => c.openTools("Keys & vaults") },
-    { id: "tools.tunnels", group: "Host tools", label: "Tunnels", icon: Server, run: () => c.openTools("Tunnels") },
-    { id: "set.host", group: "Settings", label: "Host settings", target: c.host.name, icon: Settings2, run: () => c.openRouteTab("settings") },
+    ...(c.rescan ? c.hosts.filter((h) => h.kind !== "local").map((h): Command => ({ id: `tools.rescan.${h.id}`, group: "Host tools", label: `Rescan sessions on ${h.name}`, target: "tmux / Herdr", keywords: "rescan discover tmux herdr preflight sessions", icon: RefreshCw, ...(c.scanning?.[h.id] ? { disabled: "Scan already running" } : h.status !== "connected" ? { disabled: `${h.name} is ${h.status}` } : {}), run: () => c.rescan?.(h.id) })) : []),
+    { id: "tools.hosts", group: "Host tools", label: "Host tools", keywords: "tools hosts manage connections", icon: Wrench, run: () => c.openTools("Hosts") },
+    { id: "tools.addhost", group: "Host tools", label: "Add host", target: "Connect over SSH or import ~/.ssh/config", keywords: "add host new host connect ssh server machine remote import config", icon: Server, run: c.addHost },
+    { id: "tools.sftp", group: "Host tools", label: "SFTP transfers", keywords: "sftp files upload download copy transfer scp", icon: FolderSync, run: () => c.openTools("SFTP") },
+    { id: "tools.keys", group: "Host tools", label: "Keys & vaults", keywords: "keys key identity vault unlock fingerprint credentials", icon: KeyRound, run: () => c.openTools("Keys & vaults") },
+    { id: "tools.termtools", group: "Host tools", label: "Snippets and session logs", keywords: "snippets snippet logs log history terminal tools", icon: Wrench, run: () => c.openTools("Terminal tools") },
+    { id: "tools.tunnels", group: "Host tools", label: "Tunnels", keywords: "tunnels port forward forwarding ports socks", icon: Network, run: () => c.openTools("Tunnels") },
+    { id: "set.host", group: "Settings", label: "Host settings", target: c.host.name, keywords: "settings preferences options config configure", icon: Settings2, run: () => c.openRouteTab("settings") },
     { id: "set.theme.dark", group: "Settings", label: "Theme: Dark", icon: Moon, ...(c.theme === "dark" ? { disabled: "Already active" } : {}), run: () => c.setTheme("dark") },
     { id: "set.theme.light", group: "Settings", label: "Theme: Light", icon: Sun, ...(c.theme === "light" ? { disabled: "Already active" } : {}), run: () => c.setTheme("light") },
     { id: "set.theme.system", group: "Settings", label: "Theme: System", icon: Laptop, ...(c.theme === "system" ? { disabled: "Already active" } : {}), run: () => c.setTheme("system") },
@@ -62,13 +63,17 @@ export function buildCommands(c: CommandCtx): Command[] {
 /** 0 = no match. Label prefix beats word prefix beats substring beats target/keyword match. */
 export function score(cmd: Pick<Command, "label" | "target" | "keywords">, q: string): number {
   const s = q.trim().toLowerCase(); if (!s) return 1;
-  const l = cmd.label.toLowerCase();
-  if (l.startsWith(s)) return 100 - l.length / 100;
-  if (l.split(/[\s:/·-]+/).some((w) => w.startsWith(s))) return 60;
-  if (l.includes(s)) return 40;
-  if ((cmd.target ?? "").toLowerCase().includes(s)) return 20;
-  if ((cmd.keywords ?? "").toLowerCase().includes(s)) return 10;
-  return 0;
+  const l = cmd.label.toLowerCase(); const kw = ` ${(cmd.keywords ?? "").toLowerCase()} `;
+  const marks = [
+    l.startsWith(s) ? 100 - l.length / 100 : 0,
+    l.split(/[\s:/·-]+/).some((w) => w.startsWith(s)) ? 60 : 0,
+    kw.includes(` ${s} `) ? 50 : 0, // whole keyword or synonym phrase
+    l.includes(s) ? 40 : 0,
+    kw.includes(` ${s}`) ? 30 : 0,
+    (cmd.target ?? "").toLowerCase().includes(s) ? 20 : 0,
+    kw.includes(s) ? 10 : 0,
+  ];
+  return Math.max(...marks);
 }
 
 export interface Section { group: Group; items: Command[] }
@@ -81,7 +86,7 @@ export function groupCommands(cmds: Command[], q: string, recent: string[] = [])
     for (const g of GROUPS) { if (g === "Recent") continue; const items = cmds.filter((c) => c.group === g); if (items.length) out.push({ group: g, items }); }
     return out;
   }
-  const scored = cmds.map((c) => ({ c, s: score(c, query) })).filter((x) => x.s > 0);
+  const scored = cmds.map((c) => ({ c, s: score(c, query) })).filter((x) => x.s > 0).map((x) => ({ ...x, s: x.c.disabled ? x.s - 15 : x.s }));
   const secs = GROUPS.filter((g) => g !== "Recent").map((g) => {
     const rows = scored.filter((x) => x.c.group === g).sort((a, b) => b.s - a.s);
     return { group: g as Group, items: rows.map((x) => x.c), best: rows[0]?.s ?? 0 };

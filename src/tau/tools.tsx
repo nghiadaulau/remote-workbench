@@ -106,7 +106,7 @@ function HostsPage({ item, setItem, say }: Nav) {
 
 /* ---------- SFTP ---------- */
 const locKey = (l: Loc) => `${l.hostId}:${l.path}`;
-function useListing(l: Loc): { entries: FsEntry[] | null; error?: string } {
+function useListing(l: Loc): { entries: FsEntry[] | null; error?: string | undefined } {
   const t = useTau(); const h = t.hosts.find((x) => x.id === l.hostId);
   if (h && h.status !== "connected") return { entries: null, error: `${h.name} is ${h.status === "offline" ? "offline" : "reconnecting"} · last listing not cached` };
   const base = listDir(l);
