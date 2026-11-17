@@ -1,3 +1,4 @@
+import type { Job, Tunnel, Vault, Identity } from "./hosttools-logic";
 /** Tauminus mock data. Linked by ids: Host → Project → Tab → Pane. No backend. */
 import type { AgentSession, AgentStatus } from "./agents";
 import type { DiscoveredSession, HostInventory, ProjectSource, SessionRuntime } from "./discovery";
@@ -190,7 +191,7 @@ export const changes: Record<string, Change[]> = {
 
 export interface Port { id: string; projectId: string; name: string; icon: "globe" | "database"; remote: string; local: string; on: boolean; preview?: boolean }
 export const ports: Port[] = [
-  { id: "pt1", projectId: "dev-synapse", name: "Web app", icon: "globe", remote: "dev-box:3000", local: "this device:4300", on: true, preview: true },
+  { id: "pt1", projectId: "dev-synapse", name: "Web app", icon: "globe", remote: "dev-box:3000", local: "this device:4310", on: true, preview: true },
   { id: "pt2", projectId: "dev-synapse", name: "PostgreSQL", icon: "database", remote: "dev-box:5432", local: "this device:5433", on: false },
   { id: "pt3", projectId: "dev-cloudops", name: "Web app", icon: "globe", remote: "dev-box:5173", local: "this device:5173", on: true, preview: true },
   { id: "pt4", projectId: "local-tauminus", name: "Vite", icon: "globe", remote: "localhost:1420", local: "local service", on: true, preview: true },
@@ -210,21 +211,34 @@ export const hostRecords = [
   { id: "staging", name: "staging", sub: "deploy@staging.internal", proto: "SSH", group: "Production" },
 ];
 export const sftpEntries: [string, string, string][] = [["folder", "build", "Folder"], ["folder", "config", "Folder"], ["folder", "src", "Folder"], ["json", "settings.json", "2.4 KB"], ["archive", "release.tar.gz", "18.2 MB"], ["text", "README.md", "4.1 KB"]];
-export interface Transfer { id: string; file: string; size: string; route: string; state: "done" | "failed" | "active" }
-export const initialTransfers: Transfer[] = [
-  { id: "x1", file: "release.tar.gz", size: "18.2 MB", route: "This computer → dev-box", state: "done" },
-  { id: "x2", file: "nginx.conf", size: "1.8 KB", route: "This computer → dev-box:/etc/", state: "failed" },
+export const initialJobs = (): Job[] => [
+  { id: "j1", file: "release.tar.gz", size: 19_084_288, from: { hostId: "local", path: "C:/Users/vinh/Downloads" }, to: { hostId: "dev-box", path: "/home/vinh/synapse" }, state: "done", done: 19_084_288 },
+  { id: "j2", file: "nginx.conf", size: 1_843, from: { hostId: "local", path: "C:/Users/vinh/Downloads" }, to: { hostId: "dev-box", path: "/etc/nginx" }, state: "failed", done: 0, reason: "Permission denied: /etc/nginx is owned by root (sftp server runs as vinh)" },
+  { id: "j3", file: "db-dump-2026-11-15.sql.gz", size: 412_090_368, from: { hostId: "local", path: "C:/Users/vinh/Downloads" }, to: { hostId: "db-replica", path: "/var/backups" }, state: "active", done: 96_468_992 },
 ];
 export const initialKeys = [{ name: "Work key", sub: "Ed25519 · personal vault" }, { name: "Security key", sub: "FIDO2 · hardware-backed" }, { name: "Production certificate", sub: "OpenSSH certificate · 8h remaining" }];
-export interface Tunnel { name: string; type: string; route: string; on: boolean }
-export const initialTunnels: Tunnel[] = [
-  { name: "Web app", type: "Local", route: "This device:4300 → dev-box:3000", on: true },
-  { name: "Database", type: "Local", route: "This device:5433 → dev-box:5432", on: false },
-  { name: "SOCKS proxy", type: "Dynamic", route: "This device:1080 → dev-box", on: false },
+export const initialTunnels = (): Tunnel[] => [
+  { id: "tn1", name: "Synapse web app", hostId: "dev-box", kind: "Local", listen: 4310, target: "127.0.0.1:3000", state: "running", service: "answering", users: [], portId: "pt1" },
+  { id: "tn2", name: "PostgreSQL", hostId: "dev-box", kind: "Local", listen: 5433, target: "127.0.0.1:5432", state: "stopped", service: "unknown", users: [], portId: "pt2" },
+  { id: "tn3", name: "Cloudops web app", hostId: "dev-box", kind: "Local", listen: 5173, target: "127.0.0.1:5173", state: "running", service: "not responding", users: [], portId: "pt3" },
+  { id: "tn4", name: "API docs", hostId: "dev-box", kind: "Local", listen: 4300, target: "127.0.0.1:8080", state: "stopped", service: "unknown", users: [] },
+  { id: "tn5", name: "SOCKS proxy", hostId: "gpu-lab", kind: "Dynamic", listen: 1080, target: "any", state: "stopped", service: "unknown", users: [] },
 ];
+export const initialVaults: Vault[] = [
+  { id: "personal", name: "Personal vault", scope: "Only you · stored on This computer", locked: false },
+  { id: "engineering", name: "Engineering", scope: "Shared vault · 3 members", locked: true },
+  { id: "ops", name: "Ops break-glass", scope: "Shared vault · 2 members", locked: false },
+];
+export const initialIdentities: Identity[] = [
+  { id: "work", name: "Work key", type: "Ed25519", vault: "personal", fingerprint: "SHA256:q3Vt1x8m0bZr2KfW9aJp4cLsYhN7dE6uTgQ5oIvRk0M", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIM4f…Qk2 vinh@vinh-pc" },
+  { id: "fido", name: "Security key", type: "FIDO2 (ed25519-sk)", vault: "personal", fingerprint: "SHA256:Zx0pL5nWc3Rf8HqT1yVb6KsJ2mDg9AeUo4iE7tQrN8w", publicKey: "sk-ssh-ed25519@openssh.com AAAAGnNr…a9 yubikey-5c" },
+  { id: "prodcert", name: "Production certificate", type: "OpenSSH certificate · 8h left", vault: "engineering", fingerprint: "SHA256:Hn6sV2kQ8bRw0LcY3pTf9XjM5eGa1DzU7oKi4NvBq2E" },
+  { id: "deploy", name: "Deploy key", type: "RSA 4096", vault: "engineering", fingerprint: "SHA256:Bt8yQ1nKe4Wp7CsL0vRd3MjZ6hXa9FgU2oTi5NqVk7Y" },
+];
+export const initialHostIdentity: Record<string, string> = { "dev-box": "work", "gpu-lab": "work", "ci-runner-02": "work", "prod-web": "prodcert", staging: "deploy" };
 export const initialSnippets = [{ name: "Restart service", cmd: "systemctl restart app" }, { name: "Tail application logs", cmd: "journalctl -u app -f" }, { name: "Disk usage", cmd: "df -h" }, { name: "Git status", cmd: "git status --short" }];
 export const sessionLogs = [{ name: "dev-box · Synapse", sub: "Today, 10:42 · 12 min", body: "10:42 $ pnpm test\n✓ session.test.ts (12 tests)\n✓ refresh.test.ts (8 tests)\n\n10:44 $ git diff --stat\n4 files changed, 48 insertions(+)" }, { name: "gpu-lab · NLP", sub: "Today, 09:18 · 34 min", body: "09:18 $ python train.py --config distill.yaml\nepoch 1/8 step 16000 loss 1.512\n09:52 detached · herdr kept the run alive" }, { name: "dev-box · deployment", sub: "Yesterday · bookmarked", body: "17:03 $ ./deploy.sh staging\n✓ migrations 3/3\n✓ health check passed" }];
-export const shareParticipants = [{ name: "Linh", initial: "L", role: "viewer" as const }, { name: "Minh", initial: "M", role: "view-only" as const }];
+export const TEAMMATES = ["Linh", "Minh", "Quang", "Thảo"];
 
 /** Agent sessions found on hosts but not attached in a tab. Staging rows are last-known (host offline). */
 export const initialDetached = (): AgentSession[] => [

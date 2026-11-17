@@ -1,9 +1,10 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
-import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, shareParticipants, type Pane, type Tab } from "./data";
+import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, type Pane, type Tab } from "./data";
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
+import { ShareDialog, ShareMarks } from "./share";
 import { AddHostDialog } from "./addhost";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
@@ -473,7 +474,7 @@ export function PaneStatusInline({ pane }: { pane: Pane }) {
   const t = useTau(); const s = paneStatus(pane);
   const fail = pane.lines.some((l) => l.k === "err") && pane.status !== "passed";
   const st = t.host.status !== "connected" ? { text: t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected", cls: "td-amber" } : pane.question ? { text: "Needs input", cls: "td-amber" } : fail && pane.kind === "shell" ? { text: "Exited 1", cls: "td-red" } : s;
-  return (<span className="td-tab-status"><span className={st.cls}>{st.text}</span><button onClick={() => t.setOverlay({ kind: "share" })} aria-label={`Share ${pane.title} session`}><Share2 /></button></span>);
+  return (<span className="td-tab-status"><ShareMarks paneId={pane.id} /><span className={st.cls}>{st.text}</span><button onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })} aria-label={`Share ${pane.title} session`}><Share2 /></button></span>);
 }
 
 export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane; canMax?: boolean; canClose?: boolean }) {
@@ -485,8 +486,9 @@ export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane
     <div className="td-pane-head">
       {pane.kind === "agent" ? <AgentIcon agent={pane.agent ?? pane.title} /> : <SquareTerminal />}{canMax ? <strong>{pane.title}</strong> : <span className="sr-only">{pane.title}</span>}
       <span className="td-pane-end">
+        <ShareMarks paneId={pane.id} />
         {pane.question ? <span className="td-amber" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><NeedsInput />Needs input</span> : <span className={st.cls}>{t.host.status !== "connected" ? <span className="td-amber">{t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected"}</span> : st.text}</span>}
-        <button onClick={() => t.setOverlay({ kind: "share" })} aria-label={`Share ${pane.title} session`}><Share2 /></button>
+        <button onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })} aria-label={`Share ${pane.title} session`}><Share2 /></button>
         {canMax && <button onClick={() => { t.focusPane(tab.id, pane.id); t.setMaximized(isMax ? null : tab.id); }} aria-label={isMax ? "Restore panes" : `Maximize ${pane.title} pane`}>{isMax ? <Minimize2 /> : <Maximize2 />}</button>}
         {canClose && <button onClick={() => t.closePane(pane.id)} aria-label={`Close ${pane.title} pane`}><X /></button>}
       </span>
@@ -645,7 +647,6 @@ export function AttentionItems({ onGo }: { onGo?: () => void }) {
 export function Overlays() {
   const t = useTau(); const o = t.overlay;
   const [typed, setTyped] = useState("");
-  const [shareState, setShareState] = useState<{ control: string; sharing: boolean }>({ control: "You", sharing: true });
   if (!o) return null;
   const close = () => { t.setOverlay(null); setTyped(""); };
   if (o.kind === "attention") return <Dialog size="md" title="Needs input" description={`${t.needsInput} waiting for a reply across all hosts`} onClose={close}><AttentionItems /></Dialog>;
@@ -703,23 +704,7 @@ export function Overlays() {
       </Dialog>
     );
   }
-  if (o.kind === "share") {
-    const pane = t.tab?.panes.find((x) => x.id === t.focusedPaneId) ?? t.tab?.panes[0];
-    return (
-      <Dialog size="md" title="Share session" description={`${pane?.title ?? "Terminal"} · ${t.project.name} · ${t.host.name}`} onClose={close} className="td-collaboration"
-        footer={<><small className="td-muted td-foot-note">{shareState.control === "You" ? "You can type" : `${shareState.control} is typing`}</small>{shareState.sharing ? <button className="td-primary" onClick={() => setShareState({ control: "You", sharing: false })}>Stop sharing</button> : <button className="td-primary" onClick={() => setShareState({ control: "You", sharing: true })}>Share again</button>}</>}>
-          <div className="td-share-summary">{shareState.sharing ? <>Session sharing is active.<br />One person holds input control at a time.</> : "Sharing stopped. Participants were disconnected."}</div>
-          {shareState.sharing && (<>
-            <div className="td-share-person"><span className="td-avatar">V</span><span>You<small>Session owner</small></span><span className="td-share-role">{shareState.control === "You" ? "Input control" : <button onClick={() => setShareState((s) => ({ ...s, control: "You" }))}>Take back control</button>}</span></div>
-            {shareParticipants.map((sp) => (
-              <div key={sp.name} className="td-share-person"><span className="td-avatar">{sp.initial}</span><span>{sp.name}<small>Connected · {shareState.control === sp.name ? "typing" : "viewing"}</small></span>
-                <span className="td-share-role">{sp.role === "view-only" ? "View only" : shareState.control === sp.name ? "Input control" : <button onClick={() => setShareState((s) => ({ ...s, control: sp.name }))}>Give control</button>}</span></div>
-            ))}
-            <div className="td-feature-actions" style={{ borderBottom: "1px solid var(--tm-line)", paddingBottom: 15 }}><button onClick={() => t.toast("Demo invite copied · view-only · expires in 1 hour")}>Copy view-only invite</button><span className="td-small td-muted">Expires in 1 hour</span></div>
-          </>)}
-      </Dialog>
-    );
-  }
+  if (o.kind === "share") return <ShareDialog paneId={o.paneId} onClose={close} />;
   return null;
 }
 

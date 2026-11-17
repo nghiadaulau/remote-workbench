@@ -13,8 +13,10 @@ export type DialogSize = "sm" | "md" | "lg" | "palette";
  * when centred, so the box never jumps as its result count changes.
  * `dirty` makes Escape / Close ask before discarding, inside the same dialog (no stacked modal).
  */
-export function Dialog({ title, description, size = "md", onClose, footer, children, label, dirty, bare, className, anchor = "center" }: {
+export function Dialog({ onBack, title, description, size = "md", onClose, footer, children, label, dirty, bare, className, anchor = "center" }: {
   anchor?: "center" | "top";
+  /** Full-screen back button: pops one level (page → section → item) instead of closing. */
+  onBack?: (() => void) | undefined;
   title?: ReactNode; description?: ReactNode | undefined; size?: DialogSize; onClose: () => void; footer?: ReactNode; children?: ReactNode; label?: string | undefined; dirty?: boolean; bare?: boolean; className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -47,7 +49,7 @@ export function Dialog({ title, description, size = "md", onClose, footer, child
           <div className="td-dialog-foot"><button data-autofocus onClick={() => setAsking(false)}>Keep editing</button><button className="td-danger" onClick={onClose}>Discard</button></div>
         </>) : (<>
           {!bare && <div className="td-dialog-head">
-            <button className="td-dialog-back" aria-label="Back" onClick={tryClose}><ArrowLeft /></button>
+            <button className="td-dialog-back" aria-label="Back" onClick={onBack ?? tryClose}><ArrowLeft /></button>
             <div className="td-dialog-titles"><h2>{title}</h2>{description && <p>{description}</p>}</div>
             <button className="td-dialog-close" aria-label="Close" onClick={tryClose}><X /></button>
           </div>}

@@ -1,166 +1,374 @@
-import { useState } from "react";
-import { ArrowLeft, ArrowRight, ArrowUp, Archive, Braces, Check, ChevronRight, Cloud, ContactRound, Download, FileJson, FileText, Folder, FolderSync, History, KeyRound, Laptop, List, LockKeyhole, PanelsTopLeft, Plus, RefreshCw, Server, Terminal as TerminalIcon, Users, X } from "lucide-react";
-import { hostRecords, initialKeys, initialSnippets, initialTunnels, sessionLogs, sftpEntries } from "./data";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
+import { initialSnippets, sessionLogs } from "./data";
 import { useTau, type ToolSection } from "./store";
 import { cx } from "./parts";
+import { Dialog } from "./dialog";
+import { AddHostDialog } from "./addhost";
+import { conflictsFor, crumbs, fmtSize, homeOf, hostLabel, join, jobAction, listDir, parentOf, planTransfer, queueSummary, routeOf, tunnelLine, tunnelUrl, unlockVault, usedBy, nextFreePort, tunnelPorts, type ConflictChoice, type FsEntry, type Job, type Loc, type TunnelKind } from "./hosttools-logic";
 
-const SECTIONS: ToolSection[] = ["Hosts", "SFTP", "Keys & vaults", "Tunnels", "Terminal tools"];
-const F = ({ label, value, onChange, type = "text" }: { label: string; value: string; onChange?: (v: string) => void; type?: string }) => <label className="td-form-label">{label}<input type={type} value={value} readOnly={!onChange} onChange={(e) => onChange?.(e.target.value)} /></label>;
-const S = ({ label, values, value, onChange }: { label: string; values: string[]; value?: string; onChange?: (v: string) => void }) => <label className="td-form-label">{label}<select value={value} onChange={(e) => onChange?.(e.target.value)} defaultValue={value === undefined ? values[0] : undefined}>{values.map((v) => <option key={v}>{v}</option>)}</select></label>;
-const ficon = (k: string) => (k === "folder" ? <Folder /> : k === "json" ? <FileJson /> : k === "archive" ? <Archive /> : <FileText />);
+const SECTIONS: { id: ToolSection; icon: typeof Server; hint: string }[] = [
+  { id: "Hosts", icon: Server, hint: "Connections, identities, runtimes" },
+  { id: "SFTP", icon: FolderSync, hint: "Browse and transfer files" },
+  { id: "Keys & vaults", icon: KeyRound, hint: "Vaults, identities, fingerprints" },
+  { id: "Tunnels", icon: Network, hint: "Saved forwards and running tunnels" },
+  { id: "Terminal tools", icon: ScrollText, hint: "Snippets and session logs" },
+];
+type Nav = { item: string | null; setItem: (v: string | null) => void; say: (s: string) => void; narrow: boolean };
 
+/** Host tools: one large dialog over the visible workspace. Full-screen when small, with a page → section → item back stack. */
 export function HostTools() {
-  const t = useTau();
+  const t = useTau(); const sec = t.tools;
+  const probe = useRef<HTMLDivElement>(null); const [narrow, setNarrow] = useState(false);
+  const [level, setLevel] = useState<"nav" | "page">("page"); const [item, setItem] = useState<string | null>(null);
   const [status, setStatus] = useState("");
-  const [sub, setSub] = useState("");
-  const sec = t.tools; if (!sec) return null;
-  const say = (s: string) => setStatus(s);
+  useLayoutEffect(() => { const s = probe.current?.closest(".td-scrim") as HTMLElement | null; if (!s) return; const f = () => setNarrow(s.clientWidth < 640 || s.clientHeight < 560); f(); const ro = new ResizeObserver(f); ro.observe(s); return () => ro.disconnect(); }, [sec, item]);
+  useEffect(() => { setItem(null); setStatus(""); }, [sec]);
+  if (!sec) return null;
+  if (item === "addhost") return <AddHostDialog onClose={() => setItem(null)} />;
+  const close = () => t.setTools(null);
+  const back = () => { if (item) setItem(null); else if (narrow && level === "page") setLevel("nav"); else close(); };
+  const h = t.hosts.find((x) => x.id === t.toolsHost) ?? t.hosts[0]!;
+  const page = SECTIONS.find((s) => s.id === sec)!;
+  const showNav = !narrow || level === "nav";
+  const showPage = !narrow || level === "page";
+  const nav: Nav = { item, setItem, say: setStatus, narrow };
   return (
-    <div className="td-feature-layer" style={{ position: "absolute", inset: 0, zIndex: 10 }}>
-      <div className="td-feature-window" style={{ height: "100%", border: 0, borderRadius: 0 }} onKeyDown={(e) => { if (e.key === "Escape") t.setTools(null); }}>
-        <header className="td-feature-top"><TerminalIcon /><strong>tauminus</strong><span className="td-muted">/ Host tools</span><button className="td-host-tools-close" onClick={() => t.setTools(null)} aria-label="Return to workspace"><X /> Back to terminal</button></header>
-        <nav className="td-feature-tabs" aria-label="Host tools">{SECTIONS.map((s) => <button key={s} className={sec === s ? "selected" : undefined} aria-current={sec === s ? "page" : undefined} onClick={() => { t.setTools(s); setSub(""); setStatus(""); }}>{s}</button>)}</nav>
-        <div className="td-feature-body">
-          {sec === "Hosts" && <HostsView say={say} />}
-          {sec === "SFTP" && <SftpView say={say} />}
-          {sec === "Keys & vaults" && <KeysView sub={sub || "Keys"} setSub={setSub} say={say} />}
-          {sec === "Tunnels" && <TunnelsView say={say} />}
-          {sec === "Terminal tools" && <CommandsView sub={sub || "Snippets"} setSub={setSub} say={say} />}
-        </div>
-        <div className="td-feature-status" role="status">{status}</div>
+    <Dialog size="lg" title={narrow && level === "page" ? sec : "Host tools"} label="Host tools" description={narrow && level === "page" ? page.hint : undefined} onClose={close} onBack={back} className="td-ht">
+      <div ref={probe} className="td-ht-top">
+        <label className="td-ht-hostsel"><span>Target host</span>
+          <select value={h.id} onChange={(e) => { t.setToolsHost(e.target.value); setItem(null); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.kind === "local" ? "This computer" : x.name}{x.env === "production" ? " · production" : ""}</option>)}</select>
+        </label>
+        <span className={cx("td-ht-hoststate", h.status !== "connected" && "td-amber")}><span className={cx("td-dot", h.status === "connected" ? "" : h.status === "reconnecting" ? "amber" : "off")} aria-hidden />{h.kind === "local" ? `Local · ${h.os}` : `${h.user}@${h.addr} · ${h.status === "offline" ? "offline" : h.status}`}</span>
+        {h.env === "production" && <span className="td-env-prod">Production</span>}
       </div>
-    </div>
+      <div className={cx("td-ht-main", narrow && "narrow")}>
+        {showNav && <nav className="td-ht-nav" aria-label="Host tools sections">{SECTIONS.map((s) => (
+          <button key={s.id} className={cx(sec === s.id && !narrow && "selected")} aria-current={sec === s.id ? "page" : undefined} onClick={() => { t.setTools(s.id); setLevel("page"); }}>
+            <s.icon /><span>{s.id}{narrow && <small>{s.hint}</small>}</span>{narrow && <ChevronRight className="td-ht-chev" />}
+          </button>))}</nav>}
+        {showPage && <section className="td-ht-page" aria-label={sec}>
+          {sec === "Hosts" && <HostsPage {...nav} />}
+          {sec === "SFTP" && <SftpPage {...nav} />}
+          {sec === "Keys & vaults" && <KeysPage {...nav} />}
+          {sec === "Tunnels" && <TunnelsPage {...nav} />}
+          {sec === "Terminal tools" && <TermToolsPage {...nav} />}
+          <div className="td-ht-status" role="status" aria-live="polite">{status}</div>
+        </section>}
+      </div>
+    </Dialog>
   );
 }
 
-function HostsView({ say }: { say: (s: string) => void }) {
-  const t = useTau();
-  const [sel, setSel] = useState("dev-box");
-  const records = [...hostRecords, ...t.hosts.filter((h) => h.kind === "ssh" && !hostRecords.some((r) => r.id === h.id)).map((h) => ({ id: h.id, name: h.name, sub: `${h.user}@${h.addr}`, proto: "SSH", group: h.group ?? "Added" }))];
-  const rec = records.find((r) => r.id === sel) ?? records[0]!;
-  const live = t.hosts.find((h) => h.id === sel);
-  const groups = [...new Set(records.map((r) => r.group))];
-  return (<>
-    <h3>Hosts &amp; connections</h3><p className="td-feature-sub">Saved machines, shared settings and the way you connect. This computer needs no connection.</p>
-    <div className="td-feature-columns"><section>
-      <div className="td-feature-actions" style={{ marginTop: 0, marginBottom: 18 }}><button onClick={() => say("Import from ~/.ssh/config is simulated · 2 hosts found")}><Download /> Import</button><button onClick={() => say("Cloud inventory is simulated in the prototype")}><Cloud /> Cloud inventory</button><button onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> New host</button></div>
-      <button className="td-host-record" onClick={() => { t.openProject("local-home"); }}><Laptop /><span>This computer<small>Local · {t.hosts[0]!.os} · no SSH</small></span><span className="td-tag">Local</span></button>
-      {groups.map((g) => (<div key={g}><h4>{g} <span className="td-tag">Group</span></h4>
-        {records.filter((r) => r.group === g).map((r) => { const h = t.hosts.find((x) => x.id === r.id); return (
-          <button key={r.id} className={cx("td-host-record", sel === r.id && "selected")} onClick={() => setSel(r.id)}><Server /><span>{r.name}<small>{r.sub}{h ? ` · ${h.status}` : ""}</small></span><span className="td-tag">{r.proto}</span></button>); })}
-      </div>))}
-      <div className="td-share-summary">Group defaults<br /><strong>Work identity · bastion jump host</strong><br />Individual hosts can override inherited settings.</div>
-      <div className="td-feature-actions"><button disabled={!live} onClick={() => { const p = t.projects.find((x) => x.hostId === sel); if (p) t.openProject(p.id); }}><TerminalIcon /> Open shell</button><button onClick={() => t.setTools("SFTP")}><FolderSync /> Browse files</button></div>
-    </section>
-    <section className="td-feature-card" key={sel}>
-      <h4>Edit {rec.name}</h4>
-      <div className="td-form-grid"><F label="Label" value={rec.name} /><S label="Protocol" values={["SSH", "Mosh", "Telnet", "Serial"]} value={rec.proto} onChange={() => {}} /><F label="Hostname / IP" value={rec.sub.split("@")[1]!} /><F label="Port" value="22" /></div>
-      <div className="td-form-grid"><F label="Username" value={rec.sub.split("@")[0]!} /><S label="Authentication" values={["Work identity · inherited", "Private key", "Password", "Certificate", "SSH agent", "Security key"]} /></div>
-      {t.inventory[sel] && <div className="td-share-summary">Runtimes: <strong>{t.inventory[sel]!.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "none (plain SSH)"}</strong> · {t.discovered.filter((d) => d.hostId === sel).length} discovered sessions · scanned {t.inventory[sel]!.scannedAt}{t.inventory[sel]!.error ? <><br /><span className="td-red">{t.inventory[sel]!.error}</span></> : null}</div>}
-      <F label="Tags" value={rec.group === "Production" ? "production" : "development, coding"} />
-      <details className="td-feature-disclosure"><summary>Advanced connection</summary><S label="Jump host" values={["bastion · inherited", "Direct connection"]} /><S label="Proxy" values={["None", "SOCKS5", "HTTP CONNECT"]} /><S label="Agent forwarding" values={["Disabled", "Enabled"]} /></details>
-      <div className="td-feature-actions">
-        <button onClick={() => say(live?.status === "offline" ? `${rec.name}: connection refused · host is offline` : rec.proto === "Serial" ? "Serial line opened (simulated)" : `${rec.name}: connected in 84 ms · key accepted`)}>Test connection</button>
-        {live && live.kind !== "local" && <button disabled={live.status !== "connected" || !!t.scanning[sel]} data-reason={t.scanning[sel] ? "Scan already running" : `${rec.name} is ${live.status}`} onClick={() => t.rescan(sel)}>{t.scanning[sel] ? "Scanning…" : "Rescan sessions"}</button>}
-        {live && live.status === "offline" ? <button onClick={() => { t.reconnect(sel); say(`Reconnecting ${rec.name}…`); }}>Reconnect</button> : null}
-        <button className="td-primary" onClick={() => say(`${rec.name} saved`)}>Save host</button>
-      </div>
-    </section></div>
-  </>);
+function BackRow({ label, onBack }: { label: string; onBack: () => void }) {
+  return <button className="td-ht-backrow" onClick={onBack}><ArrowLeft /> {label}</button>;
 }
 
-function SftpView({ say }: { say: (s: string) => void }) {
-  const [sel, setSel] = useState<[string, string]>(["left", "settings.json"]);
-  const tau = useTau(); const queue = tau.transfers; const setQueue = tau.setTransfers;
-  const move = (dir: "up" | "down") => {
-    const id = `x${Date.now()}`;
-    setQueue((q) => [{ id, file: sel[1], size: sftpEntries.find((e) => e[1] === sel[1])?.[2] ?? "", route: dir === "up" ? "This computer → dev-box" : "dev-box → This computer", state: "active" }, ...q]);
-    setTimeout(() => setQueue((q) => q.map((x) => (x.id === id ? { ...x, state: "done" } : x))), 1200);
-  };
-  const failed = queue.filter((q) => q.state === "failed").length;
+/* ---------- Hosts ---------- */
+function HostsPage({ item, setItem, say }: Nav) {
+  const t = useTau(); const h = t.hosts.find((x) => x.id === t.toolsHost)!;
+  const [form, setForm] = useState({ name: h.name, user: h.user, addr: h.addr });
+  useEffect(() => setForm({ name: h.name, user: h.user, addr: h.addr }), [h.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inv = t.inventory[h.id]; const ident = t.identities.find((i) => i.id === t.hostIdentity[h.id]);
+  const proj = t.projects.find((p) => p.hostId === h.id);
+  if (item === "edit") {
+    const err = !form.name.trim() ? "Name is required" : !form.addr.trim() ? "Hostname is required" : "";
+    return (<div className="td-ht-form">
+      <BackRow label={`Back to ${h.name}`} onBack={() => setItem(null)} />
+      <h3>Edit {h.name}</h3>
+      <label className="td-field">Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+      <label className="td-field">Username<input value={form.user} onChange={(e) => setForm({ ...form, user: e.target.value })} /></label>
+      <label className={cx("td-field", err.startsWith("Host") && "invalid")}>Hostname or IP<input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />{err.startsWith("Host") && <span className="td-field-err">{err}</span>}</label>
+      <label className="td-field">Identity<select value={t.hostIdentity[h.id] ?? ""} onChange={(e) => t.setHostIdentity((m) => ({ ...m, [h.id]: e.target.value }))}><option value="">SSH agent (no stored identity)</option>{t.identities.filter((i) => !t.vaults.find((v) => v.id === i.vault)?.locked).map((i) => <option key={i.id} value={i.id}>{i.name} · {i.type}</option>)}</select></label>
+      {err === "Name is required" && <p className="td-field-err">{err}</p>}
+      <div className="td-ht-actions"><button onClick={() => setItem(null)}>Cancel</button><button className="td-primary" disabled={!!err} data-reason={err} onClick={() => { t.updateHost(h.id, { name: form.name.trim(), user: form.user.trim(), addr: form.addr.trim() }); setItem(null); say(`${form.name} saved · used on next connect`); }}>Save host</button></div>
+    </div>);
+  }
   return (<>
-    <h3>Transfer files</h3><p className="td-feature-sub">Browse, select and transfer between your devices and hosts.</p>
-    <div className="td-transfer-grid">
-      {(["left", "right"] as const).map((side, i) => (<div key={side} style={{ display: "contents" }}>
-        {i === 1 && <div className="td-transfer-center"><button aria-label="Upload selected file" onClick={() => move("up")}><ArrowRight /></button><button aria-label="Download selected file" onClick={() => move("down")}><ArrowLeft /></button></div>}
-        <section className="td-transfer-side">
-          <div className="td-transfer-endpoint">{i ? <Server /> : <Laptop />}<select aria-label={`${i ? "Destination" : "Source"} endpoint`}><option>{i ? "dev-box" : "This computer"}</option><option>{i ? "gpu-lab" : "dev-box"}</option></select></div>
-          <div className="td-transfer-toolbar"><button aria-label="Parent folder" onClick={() => say("Parent folder")}><ArrowUp /></button><input aria-label={`${i ? "Destination" : "Source"} path`} defaultValue={i ? "/home/vinh/synapse/" : "~/Downloads/"} /><button aria-label="Refresh files" onClick={() => say("Listing refreshed")}><RefreshCw /></button></div>
-          <div className="td-transfer-list">{sftpEntries.map(([ic, n, size]) => <button key={n} className={cx("td-transfer-file", sel[0] === side && sel[1] === n && "selected")} onClick={() => setSel([side, n])}>{ficon(ic)}<span>{n}</span><small>{size}</small></button>)}</div>
-          <div className="td-feature-actions" style={{ padding: 9 }}><button onClick={() => say(`${sel[1]} opened in the contextual editor (simulated)`)}>Edit file</button><button onClick={() => say(`${sel[1]} · rw-r--r-- vinh:vinh`)}>Permissions</button></div>
-        </section>
-      </div>))}
+    <div className="td-ht-head"><h3>{h.kind === "local" ? "This computer" : h.name}</h3><div className="td-ht-actions"><button onClick={() => setItem("addhost")}><Plus /> Add host</button></div></div>
+    <dl className="td-ht-dl">
+      <dt>Address</dt><dd className="td-mono">{h.kind === "local" ? "Local · no SSH" : `${h.user}@${h.addr}:22`}</dd>
+      <dt>Connection</dt><dd className={h.status !== "connected" ? "td-amber" : undefined}>{h.status === "connected" ? "Connected" : h.status === "reconnecting" ? "Reconnecting…" : `Disconnected${h.lastSeen ? ` · last seen ${h.lastSeen}` : ""}`}</dd>
+      <dt>Identity</dt><dd>{h.kind === "local" ? "Not needed" : ident ? `${ident.name} · ${ident.type}` : "SSH agent"}</dd>
+      <dt>Runtimes</dt><dd>{inv ? (inv.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "None (plain SSH)") : "Not scanned"}{inv?.error && <><br /><span className="td-red">{inv.error}</span></>}</dd>
+      <dt>Shells</dt><dd>{h.shells.join(", ")} · default {t.shells[h.id] ?? h.defaultShell}</dd>
+      <dt>Projects</dt><dd>{t.projects.filter((p) => p.hostId === h.id).map((p) => p.name).join(", ") || "None yet"}</dd>
+    </dl>
+    <div className="td-ht-actions">
+      <button disabled={!proj || h.status !== "connected"} data-reason={!proj ? "No project on this host" : `${h.name} is ${h.status}`} onClick={() => { if (proj) { t.openProject(proj.id); t.newShellTab(undefined, proj.id); } }}><TerminalIcon /> Open terminal</button>
+      <button onClick={() => t.setTools("SFTP")}><FolderSync /> Browse files</button>
+      {h.kind !== "local" && <button disabled={h.status !== "connected" || !!t.scanning[h.id]} data-reason={t.scanning[h.id] ? "Scan already running" : `${h.name} is ${h.status}`} onClick={() => t.rescan(h.id)}>{t.scanning[h.id] ? "Scanning…" : <><RefreshCw /> Rescan sessions</>}</button>}
+      {h.kind !== "local" && h.status === "offline" && <button onClick={() => { t.reconnect(h.id); say(`Reconnecting ${h.name}…`); }}>Reconnect</button>}
+      {h.kind !== "local" && <button onClick={() => setItem("edit")}>Edit host</button>}
     </div>
-    <details className="td-transfer-queue" open>
-      <summary><ChevronRight className="td-queue-chevron" /><List /><span>Transfer queue</span><span className="td-queue-count">{queue.length} transfers</span>{failed > 0 && <span className="td-amber">{failed} failed</span>}</summary>
-      <table className="td-table"><thead><tr><th>File</th><th>Route</th><th>Status</th><th style={{ width: 65 }} /></tr></thead><tbody>
-        {queue.map((q) => <tr key={q.id}><td>{q.file}<small>{q.size}</small></td><td>{q.route}</td><td className={q.state === "done" ? "td-green" : q.state === "failed" ? "td-amber" : "td-muted"}>{q.state === "done" ? "Transferred" : q.state === "failed" ? "Permission denied" : "Transferring…"}</td>
-          <td>{q.state === "done" ? <Check /> : q.state === "failed" ? <button onClick={() => { setQueue((x) => x.map((y) => (y.id === q.id ? { ...y, state: "active" } : y))); setTimeout(() => setQueue((x) => x.map((y) => (y.id === q.id ? { ...y, state: "done", route: y.route.replace("/etc/", "~/") } : y))), 1200); say("Retrying to a writable folder"); }}>Retry</button> : null}</td></tr>)}
-      </tbody></table>
-    </details>
   </>);
 }
 
-function Tabs({ items, sub, setSub }: { items: string[]; sub: string; setSub: (s: string) => void }) {
-  return <div className="td-feature-tabs" style={{ paddingLeft: 0, marginBottom: 18 }}>{items.map((x) => <button key={x} className={sub === x ? "selected" : undefined} onClick={() => setSub(x)}>{x}</button>)}</div>;
+/* ---------- SFTP ---------- */
+const locKey = (l: Loc) => `${l.hostId}:${l.path}`;
+function useListing(l: Loc): { entries: FsEntry[] | null; error?: string } {
+  const t = useTau(); const h = t.hosts.find((x) => x.id === l.hostId);
+  if (h && h.status !== "connected") return { entries: null, error: `${h.name} is ${h.status === "offline" ? "offline" : "reconnecting"} · last listing not cached` };
+  const base = listDir(l);
+  if (!base) return { entries: null, error: l.hostId === "db-replica" && l.path === "/var/backups" ? undefined : `No SFTP listing for ${hostLabel(l.hostId)}:${l.path} in the prototype` };
+  const extra = t.queue.jobs.filter((j) => j.state === "done" && locKey(j.to) === locKey(l) && !base.some((b) => b.name === j.file)).map((j): FsEntry => ({ name: j.file, kind: "file", size: j.size, modified: "just now", perms: "-rw-r--r--" }));
+  return { entries: [...base, ...extra] };
+}
+function FilePane({ side, loc, setLoc, sel, setSel, onDropFiles }: { side: "Source" | "Destination"; loc: Loc; setLoc: (l: Loc) => void; sel: string[]; setSel: (s: string[]) => void; onDropFiles: (names: string[]) => void }) {
+  const t = useTau(); const { entries, error } = useListing(loc); const [anchor, setAnchor] = useState(0); const [over, setOver] = useState(false);
+  const rows = entries ?? [];
+  const click = (e: React.MouseEvent, i: number) => {
+    const n = rows[i]!.name;
+    if (e.shiftKey) { const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)]; setSel(rows.slice(a, b + 1).map((r) => r.name)); }
+    else if (e.ctrlKey || e.metaKey) setSel(sel.includes(n) ? sel.filter((x) => x !== n) : [...sel, n]);
+    else { setSel([n]); setAnchor(i); }
+  };
+  const key = (e: React.KeyboardEvent, i: number) => {
+    const go = (j: number) => { const el = (e.currentTarget.parentElement?.children[j] as HTMLElement | undefined); el?.focus(); if (!e.shiftKey) { setSel([rows[j]!.name]); setAnchor(j); } else setSel(rows.slice(Math.min(anchor, j), Math.max(anchor, j) + 1).map((r) => r.name)); };
+    if (e.key === "ArrowDown" && i < rows.length - 1) { e.preventDefault(); go(i + 1); }
+    if (e.key === "ArrowUp" && i > 0) { e.preventDefault(); go(i - 1); }
+    if (e.key === " ") { e.preventDefault(); const n = rows[i]!.name; setSel(sel.includes(n) ? sel.filter((x) => x !== n) : [...sel, n]); }
+    if (e.key === "Enter" && rows[i]!.kind === "folder") { setLoc({ ...loc, path: join(loc.path, rows[i]!.name) }); setSel([]); }
+    if (e.key === "Backspace") { setLoc({ ...loc, path: parentOf(loc.path) }); setSel([]); }
+  };
+  return (
+    <section className={cx("td-sftp-pane", over && "drop")} aria-label={`${side}: ${hostLabel(loc.hostId)}`}
+      onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-tau-files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
+      onDrop={(e) => { setOver(false); const raw = e.dataTransfer.getData("application/x-tau-files"); if (!raw) return; const d = JSON.parse(raw) as { side: string; names: string[] }; if (d.side !== side) onDropFiles(d.names); }}>
+      <div className="td-sftp-bar">
+        <select aria-label={`${side} host`} value={loc.hostId} onChange={(e) => { setLoc({ hostId: e.target.value, path: homeOf(e.target.value) }); setSel([]); }}>
+          {t.hosts.map((h) => <option key={h.id} value={h.id}>{h.kind === "local" ? "This computer" : h.name}{h.status !== "connected" ? ` · ${h.status}` : ""}</option>)}
+        </select>
+        <button aria-label="Parent folder" data-tip="Parent folder" disabled={crumbs(loc.path).length < 2} onClick={() => { setLoc({ ...loc, path: parentOf(loc.path) }); setSel([]); }}><ArrowUp /></button>
+      </div>
+      <nav className="td-sftp-crumbs" aria-label={`${side} path`}>{crumbs(loc.path).map((c, i, a) => <span key={c.path}>{i > 0 && <ChevronRight />}<button className="td-mono" aria-current={i === a.length - 1 ? "location" : undefined} onClick={() => { setLoc({ ...loc, path: c.path }); setSel([]); }}>{c.label}</button></span>)}</nav>
+      <div className="td-sftp-cols" aria-hidden><span>Name</span><span>Size</span><span>Modified</span><span>Permissions</span></div>
+      <div className="td-sftp-list" role="listbox" aria-multiselectable aria-label={`${side} files`}>
+        {error ? <div className="td-ht-empty"><AlertTriangle /><span>{error}</span></div>
+          : !rows.length ? <div className="td-ht-empty"><Folder /><span>Empty folder. Drop files here from the other side.</span></div>
+          : rows.map((r, i) => (
+            <div key={r.name} role="option" tabIndex={i === 0 ? 0 : -1} aria-selected={sel.includes(r.name)} className={cx("td-sftp-row", sel.includes(r.name) && "selected")}
+              draggable={r.kind === "file"} onDragStart={(e) => { const names = sel.includes(r.name) ? sel : [r.name]; if (!sel.includes(r.name)) setSel([r.name]); e.dataTransfer.setData("application/x-tau-files", JSON.stringify({ side, names })); }}
+              onClick={(e) => click(e, i)} onDoubleClick={() => { if (r.kind === "folder") { setLoc({ ...loc, path: join(loc.path, r.name) }); setSel([]); } }} onKeyDown={(e) => key(e, i)}>
+              {r.kind === "folder" ? <Folder /> : <FileText />}<span className="td-sftp-name">{r.name}</span><span>{r.kind === "folder" ? "—" : fmtSize(r.size)}</span><span>{r.modified}</span><span className="td-mono">{r.perms}</span>
+            </div>))}
+      </div>
+    </section>
+  );
 }
 
-function KeysView({ sub, setSub, say }: { sub: string; setSub: (s: string) => void; say: (s: string) => void }) {
-  const [keys, setKeys] = useState(initialKeys); const [sel, setSel] = useState(0);
-  return (<>
-    <h3>Access &amp; credentials</h3><p className="td-feature-sub">Keys, reusable identities, trusted hosts and vault preferences.</p>
-    <Tabs items={["Keys", "Identities", "Vaults & sync", "Known hosts"]} sub={sub} setSub={setSub} />
-    {sub === "Keys" && <div className="td-feature-columns"><section>
-      <div className="td-feature-actions" style={{ marginTop: 0, marginBottom: 18 }}><button onClick={() => { setKeys((k) => [...k, { name: `New key ${k.length - 2}`, sub: "Ed25519 · personal vault" }]); setSel(keys.length); say("Ed25519 key generated (simulated)"); }}><Plus /> Generate key</button><button onClick={() => say("Key import is simulated")}><Download /> Import</button></div>
-      {keys.map((k, i) => <button key={k.name} className={cx("td-host-record", sel === i && "selected")} onClick={() => setSel(i)}><KeyRound /><span>{k.name}<small>{k.sub}</small></span></button>)}
-    </section><section className="td-feature-card"><h4>{keys[sel]!.name}</h4><div className="td-share-summary">{keys[sel]!.sub}<br />Private key never leaves this device.</div><div className="td-form-label">Public key<div className="td-command-code">ssh-ed25519 AAAA… {keys[sel]!.name.toLowerCase().replaceAll(" ", "-")}</div></div>
-      <div className="td-feature-actions"><button onClick={() => say("Public key copied")}>Copy public key</button><button onClick={() => say("Installed in dev-box:~/.ssh/authorized_keys (simulated)")}>Install on host…</button></div></section></div>}
-    {sub === "Identities" && <div className="td-feature-columns"><section><button className="td-host-record selected"><ContactRound /><span>Work identity<small>vinh · Ed25519 · 2 hosts</small></span></button><button className="td-host-record" onClick={() => say("Production access · deploy · certificate")}><ContactRound /><span>Production access<small>deploy · OpenSSH certificate</small></span></button></section>
-      <section className="td-feature-card"><h4>Work identity</h4><F label="Username" value="vinh" /><S label="SSH key" values={["Work · Ed25519", "Choose key…"]} /><S label="Certificate" values={["None", "Production · expires in 8h"]} /><div className="td-share-summary">Used by dev-box and gpu-lab.<br />Inherited from the Development group.</div><button className="td-primary" onClick={() => say("Identity saved")}>Save identity</button></section></div>}
-    {sub === "Vaults & sync" && <div className="td-feature-columns"><section><button className="td-host-record selected"><LockKeyhole /><span>Personal vault<small>Only you · on this device</small></span></button><button className="td-host-record" onClick={() => say("Engineering vault · 3 members")}><Users /><span>Engineering<small>Shared vault · 3 members</small></span></button><div className="td-share-summary">Share host configuration separately from credentials.</div></section>
-      <section className="td-feature-card"><h4>Personal sync</h4><S label="Sync destination" values={["Not configured", "Synced folder", "Self-hosted storage"]} /><label className="td-targets"><input type="checkbox" defaultChecked /> Sync hosts, groups and snippets</label><label className="td-targets"><input type="checkbox" /> Include keys and identities</label><label className="td-targets"><input type="checkbox" defaultChecked /> Lock vault when idle</label><div className="td-feature-actions"><button onClick={() => say("Vault unlocked (simulated)")}>Unlock vault</button><button className="td-primary" onClick={() => say("Sync preferences saved")}>Save</button></div></section></div>}
-    {sub === "Known hosts" && <><h4>Trusted server identities</h4><table className="td-table"><thead><tr><th>Host</th><th>Key type</th><th>Verification</th></tr></thead><tbody><tr><td>dev-box<small>10.24.0.8:22</small></td><td>Ed25519</td><td className="td-green">Previously trusted</td></tr><tr><td>gpu-lab<small>gpu.internal:22</small></td><td>Ed25519</td><td className="td-green">Previously trusted</td></tr><tr><td>staging<small>staging.internal:22</small></td><td>RSA-SHA2</td><td className="td-amber">Key changed · connection blocked</td></tr></tbody></table><div className="td-share-summary">Compare the server fingerprint before updating a changed host key.</div></>}
-  </>);
-}
-
-function TunnelsView({ say }: { say: (s: string) => void }) {
-  const [rules, setRules] = useState(initialTunnels);
-  const [type, setType] = useState("Local"); const [host, setHost] = useState("dev-box");
-  const [listen, setListen] = useState("127.0.0.1:4300"); const [dest, setDest] = useState("127.0.0.1:3000");
-  const explain = type.startsWith("Dynamic") ? `This device :${listen.split(":")[1]}\n        ↓ SOCKS over SSH\n${host} → any destination` : type === "Remote" ? `${host} :${listen.split(":")[1]}\n        ↓ SSH tunnel\nThis device → ${dest}` : `This device :${listen.split(":")[1]}\n        ↓ SSH tunnel\n${host} → ${dest}`;
-  return (<>
-    <h3>Port forwarding</h3><p className="td-feature-sub">Project previews and host-level tunnels, with explicit endpoints.</p>
-    <table className="td-table"><thead><tr><th>Rule</th><th>Route</th><th>State</th><th style={{ width: 65 }} /></tr></thead><tbody>
-      {rules.map((r, i) => <tr key={r.name + i}><td>{r.name}<small>{r.type}</small></td><td className="td-tunnel-route">{r.route}</td><td className={r.on ? "td-green" : "td-muted"}>{r.on ? "Forwarding" : "Stopped"}</td><td><button onClick={() => setRules((x) => x.map((y, j) => (j === i ? { ...y, on: !y.on } : y)))}>{r.on ? "Stop" : "Start"}</button></td></tr>)}
+function ConflictStep({ conflicts, onDone, onCancel }: { conflicts: ReturnType<typeof conflictsFor>; onDone: (c: Record<string, ConflictChoice>) => void; onCancel: () => void }) {
+  const [choices, setChoices] = useState<Record<string, ConflictChoice>>({});
+  const all = (c: ConflictChoice) => setChoices(Object.fromEntries(conflicts.map((x) => [x.name, c])));
+  const left = conflicts.filter((c) => !choices[c.name]).length;
+  return (<div className="td-ht-conflicts" role="group" aria-label="Resolve file conflicts">
+    <h4><AlertTriangle className="td-amber" /> {conflicts.length} file{conflicts.length === 1 ? "" : "s"} already exist{conflicts.length === 1 ? "s" : ""} at the destination</h4>
+    <div className="td-ht-actions"><span className="td-muted td-small">For all:</span><button onClick={() => all("replace")}>Replace all</button><button onClick={() => all("skip")}>Skip all</button><button onClick={() => all("keep-both")}>Keep both for all</button></div>
+    <table className="td-table"><thead><tr><th>File</th><th>Incoming</th><th>Existing</th><th>Choice</th></tr></thead><tbody>
+      {conflicts.map((c) => <tr key={c.name}><td className="td-mono">{c.name}</td><td>{fmtSize(c.src.size)}<small>{c.src.modified}{c.src.modified > c.dest.modified ? " · newer" : ""}</small></td><td>{fmtSize(c.dest.size)}<small>{c.dest.modified}{c.dest.modified > c.src.modified ? " · newer" : ""}</small></td>
+        <td><div className="td-seg" role="radiogroup" aria-label={`Choice for ${c.name}`}>{(["replace", "skip", "keep-both"] as const).map((k) => <button key={k} role="radio" aria-checked={choices[c.name] === k} onClick={() => setChoices((m) => ({ ...m, [c.name]: k }))}>{k === "replace" ? "Replace" : k === "skip" ? "Skip" : "Keep both"}</button>)}</div></td></tr>)}
     </tbody></table>
-    <div className="td-feature-columns" style={{ marginTop: 24 }}><section className="td-feature-card"><h4>New forwarding rule</h4>
-      <div className="td-form-grid"><S label="Type" values={["Local", "Remote", "Dynamic (SOCKS)"]} value={type} onChange={setType} /><S label="SSH host" values={["dev-box", "gpu-lab"]} value={host} onChange={setHost} /></div>
-      <F label={type === "Remote" ? "Listen on host" : "Listen on this device"} value={listen} onChange={setListen} />{!type.startsWith("Dynamic") && <F label={type === "Remote" ? "Destination reached from this device" : "Destination reached from host"} value={dest} onChange={setDest} />}
-      <div className="td-feature-actions"><button className="td-primary" onClick={() => { setRules((x) => [...x, { name: `Rule ${x.length + 1}`, type: type.split(" ")[0]!, route: explain.split("\n")[0]!.trim() + " → " + explain.split("\n")[2]!, on: true }]); say("Rule saved · forwarding"); }}>Save rule</button></div>
-    </section><section><h4>How this rule connects</h4><div className="td-command-code">{explain}</div><div className="td-share-summary">Forwarding reports the tunnel state. The application behind the port may still be starting.</div></section></div>
+    <div className="td-ht-actions"><button onClick={onCancel}>Cancel transfer</button><button className="td-primary" disabled={left > 0} data-reason={`Choose for ${left} more file${left === 1 ? "" : "s"}`} onClick={() => onDone(choices)}>Continue</button></div>
+  </div>);
+}
+
+function SftpPage({ item, setItem, say, narrow }: Nav) {
+  const t = useTau();
+  const [a, setA] = useState<Loc>({ hostId: "local", path: homeOf("local") });
+  const [b, setB] = useState<Loc>(() => ({ hostId: t.toolsHost === "local" ? "dev-box" : t.toolsHost, path: homeOf(t.toolsHost === "local" ? "dev-box" : t.toolsHost) }));
+  useEffect(() => { if (t.toolsHost !== "local") setB({ hostId: t.toolsHost, path: homeOf(t.toolsHost) }); }, [t.toolsHost]);
+  const [selA, setSelA] = useState<string[]>([]); const [selB, setSelB] = useState<string[]>([]);
+  const [pend, setPend] = useState<{ from: Loc; to: Loc; files: FsEntry[] } | null>(null);
+  const la = useListing(a), lb = useListing(b);
+  const begin = (from: Loc, to: Loc, names: string[], fromEntries: FsEntry[] | null, toEntries: FsEntry[] | null) => {
+    const files = (fromEntries ?? []).filter((e) => names.includes(e.name) && e.kind === "file");
+    if (!files.length) { say(names.length ? "Folders transfer in a later build; select files" : "Select one or more files first"); return; }
+    if (!toEntries) { say(`Cannot write to ${hostLabel(to.hostId)}: listing unavailable`); return; }
+    const c = conflictsFor(files, toEntries);
+    if (c.length) setPend({ from, to, files }); else commit(from, to, files, toEntries, {});
+  };
+  const commit = (from: Loc, to: Loc, files: FsEntry[], toEntries: FsEntry[], choices: Record<string, ConflictChoice>) => {
+    const plan = planTransfer(files, toEntries, choices);
+    const jobs: Job[] = plan.copies.map((c, i) => ({ id: `j${Date.now()}${i}`, file: c.target, size: c.src.size, from, to, state: "queued", done: 0, ...(to.path.startsWith("/etc") ? { failAt: `Permission denied: ${to.path} is owned by root` } : {}) }));
+    t.addJobs(jobs); setPend(null);
+    say(`${jobs.length} queued → ${hostLabel(to.hostId)}:${to.path}${plan.skipped.length ? ` · ${plan.skipped.length} skipped` : ""}`);
+  };
+  const up = () => begin(a, b, selA, la.entries, lb.entries), down = () => begin(b, a, selB, lb.entries, la.entries);
+  const conflicts = pend ? conflictsFor(pend.files, (locKey(pend.to) === locKey(a) ? la : lb).entries ?? []) : [];
+  const reveal = (j: Job) => { if (j.to.hostId === a.hostId) setA(j.to); else setB(j.to); setItem(null); };
+  const body = pend ? <ConflictStep conflicts={conflicts} onCancel={() => { setPend(null); say("Transfer cancelled · nothing copied"); }} onDone={(c) => commit(pend.from, pend.to, pend.files, (locKey(pend.to) === locKey(a) ? la : lb).entries ?? [], c)} />
+    : narrow ? <SftpSteps step={item} setStep={setItem} a={a} setA={setA} b={b} setB={setB} sel={selA} setSel={setSelA} onSend={up} />
+    : (<div className="td-sftp">
+      <FilePane side="Source" loc={a} setLoc={setA} sel={selA} setSel={setSelA} onDropFiles={(n) => begin(b, a, n, lb.entries, la.entries)} />
+      <div className="td-sftp-mid">
+        <button aria-label={`Copy ${selA.length || ""} selected to ${hostLabel(b.hostId)}`} data-tip={`Copy to ${hostLabel(b.hostId)}`} disabled={!selA.length} onClick={up}><ArrowRight /></button>
+        <button aria-label={`Copy ${selB.length || ""} selected to ${hostLabel(a.hostId)}`} data-tip={`Copy to ${hostLabel(a.hostId)}`} disabled={!selB.length} onClick={down}><ArrowLeft /></button>
+      </div>
+      <FilePane side="Destination" loc={b} setLoc={setB} sel={selB} setSel={setSelB} onDropFiles={(n) => begin(a, b, n, la.entries, lb.entries)} />
+    </div>);
+  return (<div className="td-sftp-wrap">{body}<TransferQueue onReveal={reveal} /></div>);
+}
+
+function SftpSteps({ step, setStep, a, setA, b, setB, sel, setSel, onSend }: { step: string | null; setStep: (s: string | null) => void; a: Loc; setA: (l: Loc) => void; b: Loc; setB: (l: Loc) => void; sel: string[]; setSel: (s: string[]) => void; onSend: () => void }) {
+  const t = useTau(); const cur = step === "dest" ? 2 : step === "files" ? 3 : 1;
+  const hostPick = (l: Loc, set: (l: Loc) => void) => <div className="td-ht-choices">{t.hosts.map((h) => <button key={h.id} role="radio" aria-checked={l.hostId === h.id} disabled={h.status !== "connected"} data-reason={`${h.name} is ${h.status}`} onClick={() => set({ hostId: h.id, path: homeOf(h.id) })}>{h.kind === "local" ? <Laptop /> : <Server />}<span>{h.kind === "local" ? "This computer" : h.name}<small className="td-mono">{homeOf(h.id)}</small></span></button>)}</div>;
+  return (<div className="td-sftp-steps">
+    <ol className="td-steps" aria-label="Transfer steps">{["Source", "Destination", "Files"].map((s, i) => <li key={s} aria-current={cur === i + 1 ? "step" : undefined} className={cx(cur > i + 1 && "done")}>{s}</li>)}</ol>
+    {cur === 1 && <>{hostPick(a, setA)}<div className="td-ht-actions"><button className="td-primary" onClick={() => setStep("dest")}>Next: destination</button></div></>}
+    {cur === 2 && <>{hostPick(b, setB)}<div className="td-ht-actions"><button onClick={() => setStep(null)}>Back</button><button className="td-primary" disabled={b.hostId === a.hostId && b.path === a.path} data-reason="Destination equals source" onClick={() => setStep("files")}>Next: files</button></div></>}
+    {cur === 3 && <><p className="td-small td-muted">{hostLabel(a.hostId)} → {hostLabel(b.hostId)}:{b.path}</p><FilePane side="Source" loc={a} setLoc={setA} sel={sel} setSel={setSel} onDropFiles={() => {}} /><div className="td-ht-actions"><button onClick={() => setStep("dest")}>Back</button><button className="td-primary" disabled={!sel.length} data-reason="Select files" onClick={onSend}>Transfer {sel.length || ""}</button></div></>}
+  </div>);
+}
+
+/** Collapsed to one line by default; adding jobs never expands it. */
+export function TransferQueue({ onReveal }: { onReveal?: (j: Job) => void }) {
+  const t = useTau(); const q = t.queue; const s = queueSummary(q.jobs);
+  const act = (id: string, a: Parameters<typeof jobAction>[2]) => t.setQueue((x) => ({ ...x, jobs: jobAction(x.jobs, id, a) }));
+  return (<div className={cx("td-queue", q.expanded && "open")}>
+    <button className="td-queue-sum" aria-expanded={q.expanded} onClick={() => t.setQueue((x) => ({ ...x, expanded: !x.expanded }))}>
+      <ChevronRight className="td-queue-chev" /><span>Transfers</span><span className="td-muted">{s.text}</span>
+      {s.running > 0 && <span className="td-queue-bar" aria-hidden><i style={{ width: `${s.pct}%` }} /></span>}
+      {s.failed > 0 && <span className="td-red td-queue-fail">{s.failed} failed</span>}
+    </button>
+    {q.expanded && <ul className="td-queue-list">{[...q.jobs].reverse().filter((j) => j.state !== "cancelled" || true).map((j) => (
+      <li key={j.id}>
+        <span className="td-queue-file"><span className="td-mono">{j.file}</span><small>{routeOf(j)} · {fmtSize(j.size)}</small></span>
+        <span className={cx("td-queue-state", j.state === "failed" && "td-red", j.state === "done" && "td-green")}>
+          {j.state === "active" ? `${Math.round((j.done / j.size) * 100)}%` : j.state === "queued" ? "Queued" : j.state === "paused" ? `Paused · ${Math.round((j.done / j.size) * 100)}%` : j.state === "done" ? "Done" : j.state === "cancelled" ? "Cancelled" : "Failed"}
+          {j.state === "failed" && j.reason && <small>{j.reason}</small>}
+        </span>
+        <span className="td-queue-acts">
+          {(j.state === "active" || j.state === "queued") && <button aria-label={`Pause ${j.file}`} data-tip="Pause" onClick={() => act(j.id, "pause")}><Pause /></button>}
+          {j.state === "paused" && <button aria-label={`Resume ${j.file}`} data-tip="Resume" onClick={() => act(j.id, "resume")}><Play /></button>}
+          {j.state === "failed" && <button aria-label={`Retry ${j.file}`} data-tip="Retry" onClick={() => act(j.id, "retry")}><RotateCcw /></button>}
+          {(j.state === "active" || j.state === "queued" || j.state === "paused") && <button aria-label={`Cancel ${j.file}`} data-tip="Cancel" onClick={() => act(j.id, "cancel")}><X /></button>}
+          {j.state === "done" && onReveal && <button aria-label={`Reveal ${j.file}`} data-tip="Reveal in destination" onClick={() => onReveal(j)}><Folder /></button>}
+        </span>
+      </li>))}</ul>}
+  </div>);
+}
+
+/* ---------- Tunnels ---------- */
+function TunnelsPage({ say }: Nav) {
+  const t = useTau(); const [choose, setChoose] = useState<Record<string, string>>({});
+  const [nf, setNf] = useState({ name: "", kind: "Local" as TunnelKind, listen: "", target: "127.0.0.1:" });
+  const [adding, setAdding] = useState(false);
+  const list = t.tunnels.filter((x) => t.toolsHost === "local" || x.hostId === t.toolsHost);
+  const used = tunnelPorts(t.tunnels);
+  const pErr = (v: string) => { const n = Number(v); return !/^\d+$/.test(v) || n < 1 || n > 65535 ? "Port must be 1 to 65535" : ""; };
+  const listenErr = pErr(nf.listen), targetErr = nf.kind === "Dynamic" ? "" : /^[\w.-]+:\d{1,5}$/.test(nf.target) ? "" : "Use host:port, for example 127.0.0.1:3000";
+  const host = t.hosts.find((h) => h.id === t.toolsHost)!;
+  const copy = (u: string) => { navigator.clipboard?.writeText(u).then(() => say(`Copied ${u}`), () => say(`Copy blocked by the browser · ${u}`)); };
+  return (<>
+    <div className="td-ht-head"><h3>Tunnels{t.toolsHost !== "local" ? ` on ${host.name}` : ""}</h3><div className="td-ht-actions"><button disabled={host.kind === "local"} data-reason="Pick an SSH host as target" onClick={() => setAdding(true)}><Plus /> New tunnel</button></div></div>
+    {adding && <div className="td-ht-card" role="group" aria-label="New tunnel">
+      <div className="td-form-row"><label className="td-field">Name<input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} placeholder="Grafana" /></label>
+        <label className="td-field">Type<select value={nf.kind} onChange={(e) => setNf({ ...nf, kind: e.target.value as TunnelKind })}><option>Local</option><option>Remote</option><option>Dynamic</option></select></label></div>
+      <div className="td-form-row"><label className={cx("td-field", nf.listen && listenErr && "invalid")}>{nf.kind === "Remote" ? `Listen on ${host.name}` : "Listen on This computer"}<input inputMode="numeric" value={nf.listen} onChange={(e) => setNf({ ...nf, listen: e.target.value })} placeholder="3300" />{nf.listen && listenErr && <span className="td-field-err">{listenErr}</span>}</label>
+        {nf.kind !== "Dynamic" && <label className={cx("td-field", targetErr && "invalid")}>Target as seen from {nf.kind === "Remote" ? "This computer" : host.name}<input className="td-mono" value={nf.target} onChange={(e) => setNf({ ...nf, target: e.target.value })} />{targetErr && <span className="td-field-err">{targetErr}</span>}</label>}</div>
+      <div className="td-ht-actions"><button onClick={() => setAdding(false)}>Cancel</button><button className="td-primary" disabled={!nf.name.trim() || !!listenErr || !!targetErr} data-reason={!nf.name.trim() ? "Name the tunnel" : listenErr || targetErr} onClick={() => { t.setTunnels((ts) => [...ts, { id: `tn${Date.now()}`, name: nf.name.trim(), hostId: host.id, kind: nf.kind, listen: Number(nf.listen), target: nf.kind === "Dynamic" ? "any" : nf.target, state: "stopped", service: "unknown", users: [] }]); setAdding(false); say(`${nf.name} saved · not started`); setNf({ name: "", kind: "Local", listen: "", target: "127.0.0.1:" }); }}>Save tunnel</button></div>
+    </div>}
+    {!list.length ? <div className="td-ht-empty"><Network /><span>No tunnels saved for {host.name}.</span><button onClick={() => setAdding(true)}>New tunnel</button></div> :
+      <ul className="td-ht-rows">{list.map((x) => {
+        const port = t.ports.find((p) => p.id === x.portId); const free = nextFreePort(x.listen, used);
+        return (<li key={x.id} className="td-tunnel">
+          <div className="td-tunnel-main"><strong>{x.name}</strong><span className="td-mono td-small">{x.kind === "Remote" ? `${x.hostId}:${x.listen} → This computer ${x.target}` : x.kind === "Dynamic" ? `This computer:${x.listen} → SOCKS via ${x.hostId}` : `This computer:${x.listen} → ${x.hostId} ${x.target}`}</span>
+            <span className={cx("td-small", x.state === "conflict" ? "td-red" : x.state === "running" && x.service === "not responding" ? "td-amber" : x.state === "running" ? "td-green" : "td-muted")}>{tunnelLine(x)}{x.users.length ? ` · used by ${x.users.length} preview tab${x.users.length === 1 ? "" : "s"}` : ""}</span>
+            {x.state === "conflict" && <div className="td-ht-actions"><button className="td-primary" onClick={() => { t.setTunnelOn(x.id, true, free); say(`${x.name} started on ${free}`); }}>Use {free}</button>
+              <label className="td-inline-port">Choose port<input inputMode="numeric" aria-label={`Port for ${x.name}`} value={choose[x.id] ?? ""} onChange={(e) => setChoose((m) => ({ ...m, [x.id]: e.target.value }))} /></label>
+              <button disabled={!!pErr(choose[x.id] ?? "")} data-reason={pErr(choose[x.id] ?? "")} onClick={() => t.setTunnelOn(x.id, true, Number(choose[x.id]))}>Start on {choose[x.id] || "…"}</button></div>}
+          </div>
+          <div className="td-ht-actions">
+            {x.state === "running" ? <><button onClick={() => { t.setTunnelOn(x.id, false); say(`${x.name} stopped${x.users.length ? ` · ${x.users.length} preview tab${x.users.length === 1 ? "" : "s"} will show the service as unreachable` : ""}`); }}><Square /> Stop</button>
+              <button onClick={() => { t.setTunnelOn(x.id, false); t.setTunnelOn(x.id, true); say(`${x.name} restarted on ${x.listen}`); }}><RefreshCw /> Restart</button></>
+              : x.state === "stopped" ? <button disabled={t.hosts.find((h) => h.id === x.hostId)?.status !== "connected"} data-reason={`${x.hostId} is offline`} onClick={() => { t.setTunnelOn(x.id, true); }}><Play /> Start</button> : null}
+            {x.kind !== "Dynamic" && <button disabled={x.state !== "running"} data-reason="Start the tunnel first" onClick={() => copy(tunnelUrl(x))}><Copy /> Copy URL</button>}
+            {port?.preview && <button disabled={x.state !== "running"} data-reason="Start the tunnel first" onClick={() => t.openRouteTab("preview", port.projectId)}><Globe /> Open preview</button>}
+            {x.state === "stopped" && <button aria-label={`Delete ${x.name}`} data-tip="Delete saved tunnel" onClick={() => t.setTunnels((ts) => ts.filter((y) => y.id !== x.id))}><Trash2 /></button>}
+          </div>
+        </li>);
+      })}</ul>}
   </>);
 }
 
-function CommandsView({ sub, setSub, say }: { sub: string; setSub: (s: string) => void; say: (s: string) => void }) {
-  const t = useTau();
-  const [snip, setSnip] = useState(1); const [log, setLog] = useState(0); const [bc, setBc] = useState(false); const [cmd, setCmd] = useState("git ch");
-  const s = initialSnippets[snip]!;
-  const comps = [["git checkout", "Switch branches"], ["git cherry-pick", "Apply a commit"], ["git status", "Show working tree"], ["git stash", "Stash changes"]].filter(([c]) => c!.startsWith(cmd.trim()) && cmd.trim());
+/* ---------- Keys & vaults ---------- */
+function KeysPage({ item, setItem, say }: Nav) {
+  const t = useTau(); const [pass, setPass] = useState<Record<string, string>>({});
+  const h = t.hosts.find((x) => x.id === t.toolsHost)!;
+  const id = t.identities.find((i) => i.id === item);
+  if (id) {
+    const v = t.vaults.find((x) => x.id === id.vault)!; const hosts = usedBy(id.id, t.hostIdentity);
+    return (<div className="td-ht-form">
+      <BackRow label="Back to vaults" onBack={() => setItem(null)} />
+      <h3>{id.name}</h3>
+      <dl className="td-ht-dl"><dt>Type</dt><dd>{id.type}</dd><dt>Vault</dt><dd>{v.name}</dd><dt>Fingerprint</dt><dd className="td-mono td-wrap">{id.fingerprint}</dd>
+        <dt>Public key</dt><dd className="td-mono td-wrap">{id.publicKey ?? "Certificate · public part held by the CA"}</dd>
+        <dt>Private key</dt><dd className="td-muted">Stored in {v.name}; never shown or exported here</dd>
+        <dt>Used by</dt><dd>{hosts.length ? hosts.join(", ") : "No host yet"}</dd></dl>
+      <div className="td-ht-actions">
+        {id.publicKey && <button onClick={() => navigator.clipboard?.writeText(id.publicKey!).then(() => say("Public key copied"), () => say("Copy blocked by the browser"))}><Copy /> Copy public key</button>}
+        {h.kind !== "local" && <button className="td-primary" disabled={t.hostIdentity[h.id] === id.id} data-reason={`Already used by ${h.name}`} onClick={() => { t.setHostIdentity((m) => ({ ...m, [h.id]: id.id })); say(`${h.name} now connects with ${id.name}`); }}>Use for {h.name}</button>}
+      </div>
+    </div>);
+  }
   return (<>
-    <h3>Terminal tools</h3><p className="td-feature-sub">Reusable commands, session history and workspace controls.</p>
-    <Tabs items={["Snippets", "Session logs", "Layouts & broadcast", "Autocomplete"]} sub={sub} setSub={setSub} />
-    {sub === "Snippets" && <div className="td-feature-columns"><section><h4>Personal / Operations</h4>{initialSnippets.map((x, i) => <button key={x.name} className={cx("td-host-record", snip === i && "selected")} onClick={() => setSnip(i)}><Braces /><span>{x.name}<small>{x.cmd}</small></span></button>)}</section>
-      <section className="td-feature-card"><h4>{s.name}</h4><div className="td-command-code">{s.cmd}</div>
-        <div className="td-feature-actions"><button onClick={() => { const pid = t.focusedPaneId; if (pid) { t.setDrafts((d) => ({ ...d, [pid]: s.cmd })); t.setTools(null); } else say("Open a terminal first"); }}>Paste into terminal</button>
-          <button className="td-primary" onClick={() => { const pid = t.focusedPaneId; if (pid && t.tab?.type !== "preview") { t.setTools(null); t.runCommand(pid, s.cmd); } else say("Open a terminal first"); }}>Run in current terminal</button></div>
-        <p className="td-small td-muted" style={{ marginTop: 10 }}>Production hosts still ask for confirmation.</p></section></div>}
-    {sub === "Session logs" && <div className="td-feature-columns"><section>{sessionLogs.map((l, i) => <button key={l.name} className={cx("td-host-record", log === i && "selected")} onClick={() => setLog(i)}><History /><span>{l.name}<small>{l.sub}</small></span><ChevronRight /></button>)}</section>
-      <section className="td-feature-card"><h4>{sessionLogs[log]!.name}</h4><div className="td-command-code">{sessionLogs[log]!.body}</div><div className="td-feature-actions"><button onClick={() => say("Bookmarked")}>Bookmark</button></div></section></div>}
-    {sub === "Layouts & broadcast" && <div className="td-feature-columns"><section><h4>Saved layouts</h4>{[["Coding", "Agent + tests · dev-box", "dev-synapse"], ["Training", "Agent + train · gpu-lab", "gpu-nlp"], ["Local build", "Shell + tests · This computer", "local-tauminus"]].map(([n, d, pid]) => <button key={n} className="td-host-record" onClick={() => t.openProject(pid!)}><PanelsTopLeft /><span>{n}<small>{d}</small></span><span className="td-tag">Open</span></button>)}</section>
-      <section className="td-feature-card"><h4>Broadcast input</h4><p className="td-feature-sub">Choose the terminals that receive your input.</p><div className="td-targets"><label><input type="checkbox" defaultChecked /> staging-01</label><label><input type="checkbox" defaultChecked /> staging-02</label><label><input type="checkbox" /> production</label></div>
-        <button className="td-primary" onClick={() => setBc(!bc)}>{bc ? "Stop broadcast" : "Enable broadcast"}</button>{bc && <div className="td-broadcast-banner">Broadcasting to staging-01 and staging-02 (simulated)</div>}</section></div>}
-    {sub === "Autocomplete" && <div className="td-feature-columns"><section className="td-feature-card"><h4>Command entry</h4><label className="td-form-label">dev-box · ~/synapse<input value={cmd} onChange={(e) => setCmd(e.target.value)} aria-label="Command entry" /></label>
-      {comps.map(([c, d]) => <button key={c} className="td-host-record" onClick={() => setCmd(c!)}>{c}<small>{d}</small></button>)}{!comps.length && <p className="td-small td-muted">No suggestions</p>}</section>
-      <section><h4>Suggestions from</h4><label className="td-targets"><input type="checkbox" defaultChecked /> Shell history</label><label className="td-targets"><input type="checkbox" defaultChecked /> Snippets</label><label className="td-targets"><input type="checkbox" defaultChecked /> Paths and command arguments</label></section></div>}
+    <div className="td-ht-head"><h3>Keys &amp; vaults</h3>{h.kind !== "local" && <span className="td-small td-muted">{h.name} uses {t.identities.find((i) => i.id === t.hostIdentity[h.id])?.name ?? "the SSH agent"}</span>}</div>
+    {t.vaults.map((v) => {
+      const ids = t.identities.filter((i) => i.vault === v.id);
+      return (<section key={v.id} className="td-vault" aria-label={v.name}>
+        <header>{v.locked ? <LockKeyhole /> : <LockKeyholeOpen />}<strong>{v.name}</strong><span className="td-small td-muted">{v.scope}</span>
+          {v.locked ? <span className="td-small td-amber td-vault-st">Locked</span> : <button className="td-vault-st" onClick={() => t.setVaults((vs) => vs.map((x) => (x.id === v.id ? { ...x, locked: true } : x)))}>Lock</button>}</header>
+        {v.locked ? <form className="td-vault-unlock" onSubmit={(e) => { e.preventDefault(); const next = unlockVault(t.vaults, v.id, pass[v.id] ?? ""); t.setVaults(next); if (!next.find((x) => x.id === v.id)!.locked) { say(`${v.name} unlocked · ${ids.length} identities`); setPass((m) => ({ ...m, [v.id]: "" })); } }}>
+          <label className={cx("td-field", v.error && "invalid")}>Passphrase for {v.name}<input type="password" autoComplete="off" value={pass[v.id] ?? ""} onChange={(e) => setPass((m) => ({ ...m, [v.id]: e.target.value }))} />{v.error ? <span className="td-field-err" role="alert">{v.error}</span> : <span className="td-field-hint">Prototype: any passphrase unlocks; “wrong” shows the error</span>}</label>
+          <button className="td-primary" type="submit">Unlock</button></form>
+          : !ids.length ? <div className="td-ht-empty"><KeyRound /><span>No identities in {v.name}.</span><button onClick={() => { const n = { id: `k${Date.now()}`, name: `Ed25519 · ${v.name.split(" ")[0]}`, type: "Ed25519", vault: v.id, fingerprint: "SHA256:Tq9rB2vL7cXw4KmP0sYd8NfJ3hGa6EuZ1oRi5VnWk2Q", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB7v…Xr4 vinh@vinh-pc" }; t.setIdentities((x) => [...x, n]); say(`Key generated in ${v.name} · private part stays in the vault`); }}><Plus /> Generate key</button></div>
+          : <ul className="td-ht-rows">{ids.map((i) => <li key={i.id}><button className="td-ht-rowbtn" onClick={() => setItem(i.id)}><KeyRound /><span>{i.name}<small>{i.type} · {usedBy(i.id, t.hostIdentity).join(", ") || "not used"}</small></span><span className="td-mono td-small td-muted td-fp">{i.fingerprint.slice(0, 19)}…</span><ChevronRight /></button></li>)}</ul>}
+      </section>);
+    })}
   </>);
 }
+
+/* ---------- Terminal tools ---------- */
+function TermToolsPage({ item, setItem, say }: Nav) {
+  const t = useTau(); const [tab, setTab] = useState<"Snippets" | "Session logs">("Snippets");
+  const [typed, setTyped] = useState(""); const [q, setQ] = useState(""); const [log, setLog] = useState(0);
+  const h = t.hosts.find((x) => x.id === t.toolsHost)!;
+  const pane = useMemo(() => { for (const p of t.projects.filter((x) => x.hostId === h.id)) for (const tb of t.tabs[p.id] ?? []) { const pn = tb.panes.find((x) => x.kind === "shell"); if (pn) return { pn, tb, p }; } return null; }, [t.projects, t.tabs, h.id]);
+  const proj = t.projects.find((p) => p.hostId === h.id);
+  const run = (cmd: string) => { if (!pane) return; t.runCommand(pane.pn.id, cmd, true); say(`Ran “${cmd}” in ${pane.tb.name} on ${h.name}`); setItem(null); setTyped(""); };
+  const confirmSnip = item?.startsWith("confirm:") ? initialSnippets[Number(item.slice(8))] : undefined;
+  const lg = sessionLogs[log]!; const lines = lg.body.split("\n"); const hits = q ? lines.filter((l) => l.toLowerCase().includes(q.toLowerCase())) : lines;
+  if (confirmSnip) return (<div className="td-ht-form">
+    <BackRow label="Back to snippets" onBack={() => { setItem(null); setTyped(""); }} />
+    <h3 className="td-red">Run on production?</h3>
+    <p><code>{confirmSnip.cmd}</code> will run on <strong>{h.name}</strong> in {pane?.tb.name}. This can stop or change live services.</p>
+    <label className="td-field">Type <strong>{h.name}</strong> to confirm<input value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
+    <div className="td-ht-actions"><button onClick={() => { setItem(null); setTyped(""); }}>Cancel</button><button className="td-danger" disabled={typed !== h.name} data-reason={`Type ${h.name} to confirm`} onClick={() => run(confirmSnip.cmd)}>Run on {h.name}</button></div>
+  </div>);
+  return (<>
+    <div className="td-seg" role="tablist" aria-label="Terminal tools">{(["Snippets", "Session logs"] as const).map((x) => <button key={x} role="tab" aria-selected={tab === x} onClick={() => setTab(x)}>{x}</button>)}</div>
+    {tab === "Snippets" ? (<>
+      {!pane && <div className="td-ht-empty"><TerminalIcon /><span>No terminal open on {h.kind === "local" ? "This computer" : h.name}. Snippets run in an open terminal.</span>{proj && h.status === "connected" && <button onClick={() => { t.openProject(proj.id); t.newShellTab(undefined, proj.id); }}>Open terminal on {h.kind === "local" ? "This computer" : h.name}</button>}</div>}
+      <ul className="td-ht-rows">{initialSnippets.map((s, i) => <li key={s.name} className="td-snippet"><span>{s.name}<code>{s.cmd}</code></span>
+        <button disabled={!pane || h.status !== "connected"} data-reason={h.status !== "connected" ? `${h.name} is ${h.status}` : "Open a terminal on this host first"} onClick={() => (h.env === "production" ? setItem(`confirm:${i}`) : run(s.cmd))}><Play /> Run on {h.kind === "local" ? "This computer" : h.name}</button></li>)}</ul>
+    </>) : (<div className="td-logs">
+      <ul className="td-ht-rows td-logs-list">{sessionLogs.map((l, i) => <li key={l.name}><button className={cx("td-ht-rowbtn", i === log && "selected")} aria-pressed={i === log} onClick={() => setLog(i)}><ScrollText /><span>{l.name}<small>{l.sub}</small></span></button></li>)}</ul>
+      <div className="td-logs-view">
+        <div className="td-ht-actions"><label className="td-search"><Search /><input aria-label="Search log" placeholder="Search this log" value={q} onChange={(e) => setQ(e.target.value)} /></label><span className="td-small td-muted">{q ? `${hits.length} of ${lines.length} lines` : `${lines.length} lines`}</span>
+          <button onClick={() => { const url = URL.createObjectURL(new Blob([lg.body], { type: "text/plain" })); const a = document.createElement("a"); a.href = url; a.download = `${lg.name.replace(/[^\w]+/g, "-")}.log`; a.click(); URL.revokeObjectURL(url); say(`Exported ${a.download}`); }}><Download /> Export</button></div>
+        <pre className="td-logs-pre">{hits.length ? hits.join("\n") : `No line contains “${q}”.`}</pre>
+      </div>
+    </div>)}
+  </>);
+}
+
+/** Status bar: running work stays visible after Host tools closes and reopens the right page. */
+export function RunningWork() {
+  const t = useTau(); const s = queueSummary(t.queue.jobs); const tn = t.tunnels.filter((x) => x.state === "running").length;
+  if (!s.running && !tn && !s.failed) return null;
+  return (<span className="td-footer-work">
+    {(s.running > 0 || s.failed > 0) && <button onClick={() => t.setTools("SFTP")} data-tip="Open SFTP transfers"><FolderSync />{s.running ? `${s.running} transfer${s.running === 1 ? "" : "s"}` : ""}{s.failed ? <span className="td-red">{s.running ? " · " : ""}{s.failed} failed</span> : null}</button>}
+    {tn > 0 && <button onClick={() => t.setTools("Tunnels")} data-tip="Open tunnels"><Network />{tn} tunnel{tn === 1 ? "" : "s"}</button>}
+  </span>);
+}
+

@@ -1,7 +1,8 @@
 import { STATUS, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
+import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
+import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialJobs, initialTunnels, initialVaults, initialIdentities, initialHostIdentity, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
 export type Startup = "restore" | "new" | "tools";
@@ -10,7 +11,7 @@ export const defaultSettings: Settings = { startup: "restore", showStart: true }
 export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Terminal tools";
 export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you";
 export type Overlay =
-  | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share" }
+  | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share"; paneId: string }
   | { kind: "session-info"; tabId: string } | { kind: "assign"; key: string }
   | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string } | null;
 
@@ -134,7 +135,20 @@ function useTauState() {
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [mobileView, setMobileView] = useState<MobileView>("Terminal");
   const [inspector, setInspector] = useState<InspectorTab>("Files");
-  const [transfers, setTransfers] = useState<Transfer[]>(initialTransfers);
+  const [queue, setQueue] = useState<Queue>(() => ({ jobs: initialJobs(), expanded: false }));
+  const queueBusy = queue.jobs.some((j) => j.state === "active" || j.state === "queued");
+  useEffect(() => { if (!queueBusy) return; const iv = setInterval(() => setQueue((q) => ({ ...q, jobs: tick(q.jobs, 0.5) })), 500); return () => clearInterval(iv); }, [queueBusy]);
+  const transfers = queue.jobs;
+  const addJobs = useCallback((jobs: Queue["jobs"]) => setQueue((q) => enqueue(q, jobs)), []);
+  const [tunnels, setTunnels] = useState<Tunnel[]>(initialTunnels);
+  const [vaults, setVaults] = useState(initialVaults);
+  const [identities, setIdentities] = useState(initialIdentities);
+  const [hostIdentity, setHostIdentity] = useState<Record<string, string>>(initialHostIdentity);
+  const [shares, setShares] = useState<Record<string, Share>>({});
+  const startShare = useCallback((paneId: string) => setShares((m) => ({ ...m, [paneId]: m[paneId]?.active ? m[paneId]! : newShare(paneId) })), []);
+  const share = useCallback((paneId: string, a: Parameters<typeof shareAct>[1]) => setShares((m) => (m[paneId] ? { ...m, [paneId]: shareAct(m[paneId]!, a) } : m)), []);
+  const [toolsHost, setToolsHost] = useState("dev-box");
+  const updateHost = useCallback((id: string, patch: Partial<Host>) => setHosts((hs) => hs.map((h) => (h.id === id ? { ...h, ...patch } : h))), []);
   const [recent, setRecent] = useState<string[]>([]);
   const noteRecent = useCallback((id: string) => setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 5)), []);
   const [layout, setLayout] = useState<LayoutPrefs>(LAYOUT_DEFAULTS);
@@ -261,11 +275,14 @@ function useTauState() {
     return id;
   }, [addTab, projectId, project.path, host]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openRouteTab = useCallback((type: "preview" | "settings") => {
-    const existing = (tabs[projectId] ?? []).find((t) => t.type === type);
-    if (existing) { selectTab(existing.id); setLauncher(false); return existing.id; }
-    return addTab(projectId, { type, name: type === "preview" ? "Web preview" : "Host settings", layout: "rows", panes: [] });
-  }, [tabs, projectId, selectTab, addTab]);
+  const openRouteTab = useCallback((type: "preview" | "settings", pid: string = projectId) => {
+    if (pid !== projectId) { setProjectId(pid); setTools(null); }
+    const existing = (tabs[pid] ?? []).find((t) => t.type === type);
+    if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setDoc(null); setLauncher(false); return existing.id; }
+    const id = addTab(pid, { type, name: type === "preview" ? "Web preview" : "Host settings", layout: "rows", panes: [] });
+    if (type === "preview") { const pt = ports.find((x) => x.projectId === pid && x.preview); if (pt) setTunnels((ts) => { const tn = ts.find((x) => x.portId === pt.id); return tn ? addTunnelUser(ts, tn.id, id) : ts; }); }
+    return id;
+  }, [tabs, projectId, selectTab, addTab, ports]);
 
   /** ⌘T: always a new local terminal — in the current local project, else Home. */
   const newLocalTerminal = useCallback(() => {
@@ -281,6 +298,7 @@ function useTauState() {
     setTabs((m) => ({ ...m, [t.projectId]: (m[t.projectId] ?? []).filter((x) => x.id !== tabId) }));
     setSelected((s) => { const rest = (tabs[t.projectId] ?? []).filter((x) => x.id !== tabId); return { ...s, [t.projectId]: rest[rest.length - 1]?.id ?? "" }; });
     setOverlay(null);
+    if (t.type === "preview") setTunnels((ts) => releaseTab(ts, tabId));
     toast(t.type === "preview" ? "Preview closed · dev server and tunnel keep running" : mode === "detach" ? `${t.name} detached · session keeps running on the host` : `${t.name} ended`);
   }, [tabs, toast, projects]);
 
@@ -428,7 +446,14 @@ function useTauState() {
     return { hostId: id, projectId: p.id };
   }, []);
 
-  const togglePort = useCallback((id: string) => setPorts((ps) => ps.map((p) => (p.id === id ? { ...p, on: !p.on } : p))), []);
+  const togglePort = useCallback((id: string) => {
+    setPorts((ps) => ps.map((p) => (p.id === id ? { ...p, on: !p.on } : p)));
+    setTunnels((ts) => { const tn = ts.find((x) => x.portId === id); return !tn ? ts : tn.state === "running" ? stopTunnel(ts, tn.id) : startTunnel(ts, tn.id); });
+  }, []);
+  /** Tunnels page start/stop; keeps the linked project port in sync. */
+  const setTunnelOn = useCallback((id: string, on: boolean, port?: number) => {
+    setTunnels((ts) => { const next = on ? startTunnel(ts, id, port) : stopTunnel(ts, id); const tn = next.find((x) => x.id === id)!; if (tn.portId) setPorts((ps) => ps.map((p) => (p.id === tn.portId ? { ...p, on: tn.state === "running", local: `this device:${tn.listen}` } : p))); return next; });
+  }, []);
 
   /** Quit ends what runs inside the app on this computer; persistent sessions on hosts keep running. */
   const quitApp = useCallback(() => { setOverlay(null); setPalette(false); setLauncher(false); setLife("quit"); }, []);
@@ -486,7 +511,7 @@ function useTauState() {
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
-    shells, setShell, transfers, setTransfers, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };
 }
