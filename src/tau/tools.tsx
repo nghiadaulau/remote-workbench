@@ -55,10 +55,12 @@ function HostsView({ say }: { say: (s: string) => void }) {
       <h4>Edit {rec.name}</h4>
       <div className="td-form-grid"><F label="Label" value={rec.name} /><S label="Protocol" values={["SSH", "Mosh", "Telnet", "Serial"]} value={rec.proto} onChange={() => {}} /><F label="Hostname / IP" value={rec.sub.split("@")[1]!} /><F label="Port" value="22" /></div>
       <div className="td-form-grid"><F label="Username" value={rec.sub.split("@")[0]!} /><S label="Authentication" values={["Work identity · inherited", "Private key", "Password", "Certificate", "SSH agent", "Security key"]} /></div>
+      {t.inventory[sel] && <div className="td-share-summary">Runtimes: <strong>{t.inventory[sel]!.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "none (plain SSH)"}</strong> · {t.discovered.filter((d) => d.hostId === sel).length} discovered sessions · scanned {t.inventory[sel]!.scannedAt}{t.inventory[sel]!.error ? <><br /><span className="td-red">{t.inventory[sel]!.error}</span></> : null}</div>}
       <F label="Tags" value={rec.group === "Production" ? "production" : "development, coding"} />
       <details className="td-feature-disclosure"><summary>Advanced connection</summary><S label="Jump host" values={["bastion · inherited", "Direct connection"]} /><S label="Proxy" values={["None", "SOCKS5", "HTTP CONNECT"]} /><S label="Agent forwarding" values={["Disabled", "Enabled"]} /></details>
       <div className="td-feature-actions">
         <button onClick={() => say(live?.status === "offline" ? `${rec.name}: connection refused · host is offline` : rec.proto === "Serial" ? "Serial line opened (simulated)" : `${rec.name}: connected in 84 ms · key accepted`)}>Test connection</button>
+        {live && live.kind !== "local" && <button disabled={live.status !== "connected" || !!t.scanning[sel]} data-reason={t.scanning[sel] ? "Scan already running" : `${rec.name} is ${live.status}`} onClick={() => t.rescan(sel)}>{t.scanning[sel] ? "Scanning…" : "Rescan sessions"}</button>}
         {live && live.status === "offline" ? <button onClick={() => { t.reconnect(sel); say(`Reconnecting ${rec.name}…`); }}>Reconnect</button> : null}
         <button className="td-primary" onClick={() => say(`${rec.name} saved`)}>Save host</button>
       </div>

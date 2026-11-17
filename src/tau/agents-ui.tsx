@@ -12,10 +12,12 @@ const AGENT_ICON: Record<string, LucideIcon> = { "Claude Code": Asterisk, Codex:
 export function AgentIcon({ agent }: { agent: string }) { const I = AGENT_ICON[agent] ?? Bot; return <I aria-hidden className="td-agent-ico" />; }
 
 /** Status icon + word from the shared vocabulary. `iconOnly` keeps the label as tooltip and accessible name. */
-export function StatusMark({ status, iconOnly, stale }: { status: AgentStatus; iconOnly?: boolean; stale?: boolean }) {
+export function StatusMark({ status, iconOnly, stale, short }: { status: AgentStatus; iconOnly?: boolean; stale?: boolean; short?: boolean }) {
   const m = STATUS[status]; const I = STATUS_ICON[status];
   const label = stale ? `${m.label} (last known)` : m.label;
-  return <span className={cx("td-status", `tone-${m.tone}`, stale && "stale", status === "needs-input" && "td-needs")} role="img" aria-label={label} data-tip={`${label} · ${m.hint}`}><I />{!iconOnly && <span>{m.label}</span>}</span>;
+  // Short (list) form: only Needs input and Failed carry colour; the rest stay neutral.
+  const tone = short ? (m.tone === "amber" || m.tone === "red" ? m.tone : "neutral") : m.tone;
+  return <span className={cx("td-status", `tone-${tone}`, stale && "stale")} role="img" aria-label={label} data-tip={`${label} · ${m.hint}`}><I />{!iconOnly && <span>{short ? m.short ?? m.label : m.label}</span>}</span>;
 }
 
 const FILTERS: [AgentFilter, string][] = [["active", "All active"], ["input", "Needs input"], ["recent", "Recent"]];
@@ -48,7 +50,7 @@ export function AgentsList({ onPick }: { onPick?: () => void }) {
                   <span className="td-agent-meta td-trunc" data-full={`${s.agent} · ${h.name} · ${p?.name ?? ""}`}>{h.name} · {p?.name}{s.cause && s.status !== "unknown" ? ` · ${s.cause}` : ""}</span>
                 </span>
                 <span className="td-agent-end">
-                  {t.attaching === s.id ? <span className="td-muted td-small">Attaching…</span> : <StatusMark status={s.status} iconOnly stale={stale} />}
+                  {t.attaching === s.id ? <span className="td-muted td-small">Attaching…</span> : <StatusMark status={s.status} short stale={stale} />}
                   <span className="td-agent-time">{stale ? <WifiOff aria-label="Stale: host disconnected" /> : s.since}</span>
                 </span>
               </button>

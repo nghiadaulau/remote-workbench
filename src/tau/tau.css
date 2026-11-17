@@ -714,7 +714,7 @@
 .tm .td-rail-host.active{background:var(--tm-select);color:var(--tm-text)}
 .tm .td-rail-host.active::before{content:"";position:absolute;left:-6px;top:8px;bottom:8px;width:2px;border-radius:2px;background:var(--tm-accent)}
 .tm .td-rail-host.open{box-shadow:inset 0 0 0 1px var(--tm-line-strong)}
-.tm .td-rail-host.prod .td-rail-ico::after{content:"";position:absolute;left:-1px;right:-1px;bottom:-4px;height:2px;border-radius:1px;background:var(--tm-red)}
+.tm .td-rail-host.prod .td-rail-ico::after{content:"";position:absolute;left:-5px;top:-4px;width:7px;height:7px;background:var(--tm-red);clip-path:polygon(0 0,100% 0,0 100%)}
 .tm .td-rail-dot{position:absolute;right:6px;top:6px;width:6px;height:6px;border-radius:50%;background:var(--tm-green);box-shadow:0 0 0 2px var(--tm-rail)}
 .tm .td-rail-dot.reconnecting{background:var(--tm-amber)}
 .tm .td-rail-dot.offline{background:transparent;box-shadow:inset 0 0 0 1.5px var(--tm-dim),0 0 0 2px var(--tm-rail)}
@@ -783,3 +783,41 @@
 .tm .td-side-col>.td-region.open:not(.td-region-agents){flex:1 1 0;min-height:96px}
 .tm .td-region-agents.open{flex:0 0 auto;height:min(44%,360px);max-height:none}
 .tm .td-region-agents .td-region-scroll{flex:1}
+
+/* ---------- Round 6: sources, runtimes, discovery ---------- */
+.tm .td-status.tone-neutral{color:var(--tm-muted)}
+.tm .td-agent-end .td-status svg{width:12px;height:12px}
+.tm .td-src{display:inline-grid;place-items:center;color:var(--tm-dim);flex-shrink:0}
+.tm .td-src svg,.tm .td-rt-ico{width:12px;height:12px;color:var(--tm-dim)}
+.tm .td-tree-tab-row{position:relative;display:flex;align-items:center}
+.tm .td-tree-tab-row>.td-tree-tab{flex:1;min-width:0}
+.tm .td-row-info{position:absolute;right:2px;width:22px;height:22px;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--tm-dim);opacity:0}
+.tm .td-tree-tab-row:hover .td-row-info,.tm .td-row-info:focus-visible{opacity:1;background:var(--tm-elev)}
+.tm .td-row-info:hover{color:var(--tm-text)}
+.tm .td-row-info svg{width:12px;height:12px}
+@media(pointer:coarse){.tm .td-row-info{opacity:1;position:static}}
+.tm .td-proposed{display:flex;align-items:center;gap:var(--sp-2);color:var(--tm-muted)}
+.tm .td-proposed>.td-trunc{flex:1;min-width:0}
+.tm .td-proposed .td-host-action{flex-shrink:0}
+.tm .td-tree-note{display:flex;align-items:center;gap:var(--sp-2);padding:4px var(--sp-2) 4px 28px;font-size:var(--fs-xs);color:var(--tm-muted)}
+.tm .td-tree-note svg{width:12px;height:12px}
+.tm .td-tree-note.td-err{color:var(--tm-red)}
+.tm .td-tree-note .td-trunc{flex:1;min-width:0}
+.tm .td-discovered{margin:2px 0 4px 16px;border-left:1px dashed var(--tm-line-strong);padding-left:var(--sp-1)}
+.tm .td-discovered-head{font-size:var(--fs-2xs);color:var(--tm-dim);padding:4px var(--sp-2);letter-spacing:.04em;text-transform:uppercase}
+.tm .td-host-menu>button{opacity:.0}
+.tm .td-host-row:hover .td-host-menu>button,.tm .td-host-menu>button:focus-visible,.tm .td-host-menu>button[aria-expanded="true"]{opacity:1}
+@media(pointer:coarse){.tm .td-host-menu>button{opacity:1}}
+.tm .td-info-list{margin:0 0 var(--sp-3);display:grid;gap:0}
+.tm .td-info-list>div{display:grid;grid-template-columns:150px 1fr;gap:var(--sp-3);padding:6px 0;border-bottom:1px solid var(--tm-line);font-size:var(--fs-sm)}
+.tm .td-info-list dt{color:var(--tm-muted)}
+.tm .td-info-list dd{margin:0;color:var(--tm-text);word-break:break-word}
+.tm .td-info-h{font-size:var(--fs-xs);font-weight:var(--fw-semibold);color:var(--tm-muted);margin:var(--sp-3) 0 var(--sp-1)}
+.tm .td-choice-list{display:flex;flex-direction:column}
+.tm .td-choice{display:flex;align-items:center;gap:var(--sp-2);padding:6px var(--sp-1);border-bottom:1px solid var(--tm-line);font-size:var(--fs-sm);cursor:pointer}
+.tm .td-choice:hover{background:var(--tm-hover)}
+.tm .td-choice>span{flex:1;display:flex;flex-direction:column}
+.tm .td-choice small{font-size:var(--fs-2xs)}
+.tm .td-field{display:flex;flex-direction:column;gap:4px;font-size:var(--fs-xs);color:var(--tm-muted);margin-top:var(--sp-2)}
+.tm .td-field input{height:var(--ctl-h);padding:0 var(--sp-2);border:1px solid var(--tm-line-strong);border-radius:var(--r-md);background:var(--tm-bg);color:var(--tm-text);font-size:var(--fs-sm)}
+.tm .td-field input:focus-visible{outline:2px solid var(--tm-accent);outline-offset:-1px}

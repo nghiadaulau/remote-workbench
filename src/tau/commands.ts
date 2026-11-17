@@ -15,6 +15,7 @@ export interface CommandCtx {
   openTabs?: { id: string; name: string; projectId: string; target: string }[];
   resetLayout?: () => void;
   /** Agent sessions on every host; going to one never starts a new agent. */
+  rescan?: (hostId: string) => void; scanning?: Record<string, boolean>;
   sessions?: { id: string; name: string; agent: string; target: string; status: string; disabled?: string }[]; goSession?: (id: string) => void;
   newLocalTerminal: () => void; newShellTab: (s?: string) => void; newAgentTab: (a: string) => unknown; toggleSplit: () => void; setNavOpen: (v: boolean) => void; setInspectorOpen: (v: boolean) => void;
   openRouteTab: (k: "preview" | "settings") => void; openProject: (id: string, tabId?: string) => void; reconnect: (id: string) => void; addHost: () => void; openTools: (s: ToolSection) => void; openAttention: () => void; setTheme: (t: ThemePref) => void;
@@ -43,6 +44,7 @@ export function buildCommands(c: CommandCtx): Command[] {
       id: `proj.reconnect.${h.id}`, group: "Project & sessions", label: `Reconnect ${h.name}`, target: h.runtime, icon: RefreshCw,
       ...(h.status === "reconnecting" ? { disabled: "Reconnect already running" } : h.status === "connected" ? { disabled: "Already connected" } : {}), run: () => c.reconnect(h.id),
     })),
+    ...(c.rescan ? c.hosts.filter((h) => h.kind !== "local").map((h): Command => ({ id: `tools.rescan.${h.id}`, group: "Host tools", label: `Rescan sessions on ${h.name}`, target: "tmux / Herdr", keywords: "discover tmux herdr preflight", icon: RefreshCw, ...(c.scanning?.[h.id] ? { disabled: "Scan already running" } : h.status !== "connected" ? { disabled: `${h.name} is ${h.status}` } : {}), run: () => c.rescan?.(h.id) })) : []),
     { id: "tools.hosts", group: "Host tools", label: "Host tools", icon: Wrench, run: () => c.openTools("Hosts") },
     { id: "tools.addhost", group: "Host tools", label: "Connect SSH host…", icon: Server, run: c.addHost },
     { id: "tools.sftp", group: "Host tools", label: "SFTP transfers", icon: Server, run: () => c.openTools("SFTP") },

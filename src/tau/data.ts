@@ -1,5 +1,6 @@
 /** Tauminus mock data. Linked by ids: Host → Project → Tab → Pane. No backend. */
 import type { AgentSession, AgentStatus } from "./agents";
+import type { DiscoveredSession, HostInventory, ProjectSource, SessionRuntime } from "./discovery";
 
 export type HostStatus = "connected" | "reconnecting" | "offline";
 export type Runtime = "tmux" | "herdr" | "ssh" | "local";
@@ -10,7 +11,7 @@ export interface Host {
   /** Last time seen connected and the persistent session it had, for honest offline copy. */
   lastSeen?: string; lastSession?: string;
 }
-export interface Project { id: string; hostId: string; name: string; path: string; branch?: string; preview?: "healthy" | "building" | "failed" }
+export interface Project { id: string; hostId: string; name: string; path: string; branch?: string; preview?: "healthy" | "building" | "failed"; source?: ProjectSource }
 
 export type LineKind = "out" | "ok" | "err" | "muted" | "prompt" | "user" | "title" | "rule";
 export interface Line { k: LineKind; t: string }
@@ -18,9 +19,9 @@ export interface Question { text: string; options: string[] }
 export type PaneStatus = "needs-input" | "working" | "done" | "passed" | "failed" | "connected" | "running";
 export interface Pane { id: string; title: string; kind: "shell" | "agent"; shell?: string; agent?: string; status: PaneStatus; lines: Line[]; question?: Question;
   /** Agent panes only: reported task status and session metadata. */
-  agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string }
+  cwd?: string; agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string }
 export type TabType = "terminal" | "agent" | "preview" | "settings";
-export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols" }
+export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string }
 
 export const AGENTS = ["Claude Code", "Codex", "OpenCode", "Hermes", "oh-my-pi", "Pi", "Cursor"] as const;
 export const AGENT_CMD: Record<string, string> = { "Claude Code": "claude", Codex: "codex", OpenCode: "opencode", Hermes: "hermes", "oh-my-pi": "omp", Pi: "pi", Cursor: "agent" };
@@ -47,7 +48,7 @@ export const projects: Project[] = [
   { id: "local-synapse", hostId: LOCAL_ID, name: "Synapse", path: "C:\\work\\synapse", branch: "main" },
   { id: "dev-synapse", hostId: "dev-box", name: "Synapse", path: "~/synapse", branch: "fix/auth-refresh", preview: "healthy" },
   { id: "dev-cloudops", hostId: "dev-box", name: "cloudops-copilot", path: "~/cloudops-copilot", branch: "feat/runbooks", preview: "failed" },
-  { id: "gpu-nlp", hostId: "gpu-lab", name: "NLP", path: "~/NLP", branch: "exp/distill-v3" },
+  { id: "gpu-nlp", hostId: "gpu-lab", name: "NLP", path: "~/NLP", branch: "exp/distill-v3", source: "herdr" },
   { id: "prod-storefront", hostId: "prod-web", name: "storefront", path: "/srv/storefront", branch: "release/2.14" },
   { id: "ci-pipelines", hostId: "ci-runner-02", name: "pipelines", path: "/home/ci/pipelines", branch: "main" },
   { id: "ci-billing", hostId: "ci-runner-02", name: "customer-portal-billing-migration", path: "/home/ci/customer-portal-billing-migration", branch: "chore/stripe-invoice-backfill" },
@@ -91,7 +92,21 @@ export function agentPane(agent: string, path: string, lines?: Line[], question?
 export const mins = (hm: string) => { const [h, m] = hm.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
 
 /** Initial tabs per project. Every project keeps its own tab set (spec §5). */
+const RT: Record<string, (i: number, t: Tab) => SessionRuntime | undefined> = {
+  "dev-synapse": (i) => (i === 0 ? { kind: "tmux", version: "3.4", session: "synapse-claude", window: "0", sessionId: "$1" } : i === 1 ? { kind: "tmux", version: "3.4", session: "synapse-codex", window: "0", sessionId: "$2" } : undefined),
+  "gpu-nlp": (i) => (i < 2 ? { kind: "herdr", version: "0.9.2", session: i === 0 ? "nlp-eval" : "nlp-train", sessionId: i === 0 ? "hd-71a2" : "hd-71a3" } : undefined),
+  "prod-storefront": () => ({ kind: "tmux", version: "3.3a", session: "ops", window: "1", sessionId: "$0" }),
+  "staging-api": () => ({ kind: "tmux", version: "3.4", session: "api", window: "0", sessionId: "$4" }),
+  "pi-home": () => ({ kind: "tmux", version: "3.3a", session: "ha", window: "0", sessionId: "$0" }),
+};
 export function initialTabs(): Record<string, Tab[]> {
+  const m = baseTabs();
+  for (const [pid, f] of Object.entries(RT)) m[pid] = (m[pid] ?? []).map((t, i) => { const r = t.type === "preview" ? undefined : f(i, t); const root = projects.find((x) => x.id === pid)?.path;
+    // tmux/Herdr report each pane's working directory.
+    return r ? { ...t, runtime: r, panes: t.panes.map((pn) => ({ ...pn, cwd: pn.cwd ?? root })) } : t; });
+  return m;
+}
+function baseTabs(): Record<string, Tab[]> {
   const h = (id: string) => hosts.find((x) => x.id === id)!;
   const T = (projectId: string, type: TabType, name: string, panes: Pane[], layout: "rows" | "cols" = "rows"): Tab => ({ id: uid("t"), projectId, type, name, panes, layout });
   return {
@@ -222,3 +237,28 @@ export const initialDetached = (): AgentSession[] => [
   { id: "s-staging-claude", agent: "Claude Code", name: "Move rate limiter to Redis", hostId: "staging", projectId: "staging-api", status: "working", since: "14:02", started: mins("13:35"), runtimeSession: "api" },
   { id: "s-staging-codex", agent: "Codex", name: "Add /healthz endpoint", hostId: "staging", projectId: "staging-api", status: "completed", since: "13:40", started: mins("13:05"), runtimeSession: "api" },
 ];
+
+/** Shared runtime inventory (preflight). Later rounds read the same records. */
+export const initialInventory = (): Record<string, HostInventory> => ({
+  "dev-box": { hostId: "dev-box", runtimes: [{ name: "tmux", version: "3.4" }], scannedAt: "13:50" },
+  "gpu-lab": { hostId: "gpu-lab", runtimes: [{ name: "Herdr Core", version: "0.9.2" }], scannedAt: "13:31" },
+  "prod-web": { hostId: "prod-web", runtimes: [{ name: "tmux", version: "3.3a" }], scannedAt: "13:12" },
+  "db-replica": { hostId: "db-replica", runtimes: [{ name: "tmux", version: "3.3a" }], scannedAt: "13:12", error: "tmux found, session list denied: permission error on /tmp/tmux-1001" },
+  "pi-lab": { hostId: "pi-lab", runtimes: [{ name: "tmux", version: "3.3a" }], scannedAt: "09:40" },
+  "ci-runner-02": { hostId: "ci-runner-02", runtimes: [], scannedAt: "12:15" },
+  "edge-ams-1": { hostId: "edge-ams-1", runtimes: [], scannedAt: "11:58" },
+  staging: { hostId: "staging", runtimes: [{ name: "tmux", version: "3.4" }], scannedAt: "14:02" },
+});
+export const initialDiscovered = (): DiscoveredSession[] => [
+  { hostId: "dev-box", runtime: "tmux", id: "$3", name: "synapse", created: "09:12", windows: [{ index: 0, name: "dev", cwd: "~/synapse" }, { index: 1, name: "logs", cwd: "/home/vinh/synapse/logs" }] },
+  { hostId: "dev-box", runtime: "tmux", id: "$5", name: "work", created: "08:47", windows: [{ index: 0, name: "api", cwd: "~/synapse" }, { index: 1, name: "runbooks", cwd: "~/cloudops-copilot" }, { index: 2, name: "htop" }] },
+];
+/** What the next Rescan finds per host (mock). Keyed by attempt so Retry can resolve a permission error. */
+export function scanResult(hostId: string, attempt: number): { inv: Omit<HostInventory, "scannedAt">; sessions: DiscoveredSession[] } | null {
+  if (hostId === "dev-box") return { inv: { hostId, runtimes: [{ name: "tmux", version: "3.4" }] }, sessions: [...initialDiscovered(), { hostId, runtime: "tmux", id: "$7", name: "scratch", created: "14:11", windows: [{ index: 0, name: "zsh", cwd: "~/tmp/scratch" }] }] };
+  if (hostId === "db-replica") return attempt < 1
+    ? { inv: { hostId, runtimes: [{ name: "tmux", version: "3.3a" }], error: "tmux found, session list denied: permission error on /tmp/tmux-1001" }, sessions: [] }
+    : { inv: { hostId, runtimes: [{ name: "tmux", version: "3.3a" }] }, sessions: [{ hostId, runtime: "tmux", id: "$2", name: "lag-watch", created: "12:30", windows: [{ index: 0, name: "psql", cwd: "/var/lib/postgresql/replication" }] }] };
+  const base = initialInventory()[hostId]; if (!base) return null;
+  const { scannedAt: _s, ...inv } = base; return { inv, sessions: [] };
+}

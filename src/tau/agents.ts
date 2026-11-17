@@ -4,12 +4,12 @@ import type { Host, Pane, Project, Tab } from "./data";
 export type AgentStatus = "starting" | "working" | "needs-input" | "idle" | "completed" | "cancelling" | "cancelled" | "failed" | "unknown";
 export type Tone = "accent" | "amber" | "green" | "red" | "muted";
 /** One set of words for every surface: Agents, tree, tabs, pane headers, palette, toasts. */
-export const STATUS: Record<AgentStatus, { label: string; tone: Tone; hint: string }> = {
+export const STATUS: Record<AgentStatus, { label: string; tone: Tone; hint: string; short?: string }> = {
   starting: { label: "Starting", tone: "muted", hint: "Launch requested, readiness not confirmed" },
   working: { label: "Working", tone: "accent", hint: "The agent confirmed it is processing" },
   "needs-input": { label: "Needs input", tone: "amber", hint: "A question or permission request is waiting" },
   idle: { label: "Idle", tone: "muted", hint: "Session alive, waiting for a new task" },
-  completed: { label: "Completed", tone: "green", hint: "Last task finished; the agent may still be running" },
+  completed: { label: "Completed", short: "Done", tone: "green", hint: "Last task finished; the agent may still be running" },
   cancelling: { label: "Cancelling…", tone: "muted", hint: "Cancel sent, not yet confirmed" },
   cancelled: { label: "Cancelled", tone: "muted", hint: "Cancel confirmed by the agent" },
   failed: { label: "Failed", tone: "red", hint: "Confirmed error" },

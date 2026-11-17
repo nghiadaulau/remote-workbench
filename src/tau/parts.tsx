@@ -5,6 +5,8 @@ import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFo
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
+import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
+import { Boxes, Info, Radar, ScanSearch } from "lucide-react";
 import { STATUS, offlineText, paneSession } from "./agents";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -81,18 +83,28 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
       <div className="td-project-row">
         <TreeChevron open={open} label={p.name} onToggle={() => t.toggleNode(k)} />
         <button className={cx("td-project", sel && "selected")} onClick={() => { t.openProject(p.id); t.toggleNode(k, true); onPick?.(); }} aria-current={sel ? "true" : undefined}>
-          <Folder /><span className="td-project-title td-trunc" data-full={`${p.name} · ${p.path}`}>{p.name}</span>{need > 0 ? <NeedsInput count={need} /> : <span className="td-count" aria-label={`${ts.length} tabs`}>{ts.length}</span>}
+          <Folder /><span className="td-project-title td-trunc" data-full={`${p.name} · ${p.path} · ${SOURCE_LABEL[p.source ?? "manual"]}`}>{p.name}</span>{p.source === "herdr" && <span className="td-src" role="img" aria-label={SOURCE_LABEL.herdr} data-tip={SOURCE_LABEL.herdr}><Radar /></span>}{need > 0 ? <NeedsInput count={need} /> : <span className="td-count" aria-label={`${ts.length} tabs`}>{ts.length}</span>}
         </button>
       </div>
       {open && <div className="td-tree-tabs" role="group">
         {ts.map((x) => {
           const active = sel && t.tab?.id === x.id;
           return (
-            <button key={x.id} data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
-              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabStatus tab={x} />
-            </button>
+            <div key={x.id} className="td-tree-tab-row">
+              <button data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
+                <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><RuntimeMark tab={x} /><TabStatus tab={x} />
+              </button>
+              {x.type !== "preview" && x.type !== "settings" && <button className="td-row-info" aria-label={`Session info · ${x.name}`} onClick={() => t.setOverlay({ kind: "session-info", tabId: x.id })}><Info /></button>}
+            </div>
           );
         })}
+        {t.placements.filter((d) => !d.attached && d.place.kind === "project" && d.place.projectId === p.id).map((d) => (
+          <div key={d.key} className="td-tree-tab td-proposed">
+            <RuntimeIcon kind={d.session.runtime} /><span className="td-trunc" data-full={`${d.session.runtime} session ${d.session.name} · ${d.session.windows.length} window${d.session.windows.length === 1 ? "" : "s"} · matches ${p.path}`}>{d.session.name}</span>
+            <small className="td-muted">{d.session.windows.length}w</small>
+            <button className="td-host-action" aria-label={`Attach ${d.session.runtime} session ${d.session.name} to ${p.name}`} onClick={() => { t.attachDiscovered(d.key, p.id); onPick?.(); }}>Attach</button>
+          </div>
+        ))}
         {!ts.length && <button className="td-tree-tab td-muted" onClick={() => { t.openProject(p.id); t.newShellTab(undefined, p.id); onPick?.(); }}><Plus /><span>New terminal</span></button>}
       </div>}
     </div>
@@ -104,6 +116,51 @@ function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
   if (h.kind === "local") return null;
   if (h.status === "offline") return <button className="td-host-action" data-tip={offlineText(h)} onClick={(e) => { e.stopPropagation(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name} · ${offlineText(h)}`}><WifiOff />Reconnect</button>;
   return <span className={cx("td-dot", h.status === "reconnecting" && "amber")} role="img" aria-label={h.status} data-tip={h.status === "reconnecting" ? "Reconnecting" : "Connected"} />;
+}
+
+export function RuntimeIcon({ kind }: { kind: "tmux" | "herdr" }) { return kind === "herdr" ? <Boxes className="td-rt-ico" aria-hidden /> : <Layers className="td-rt-ico" aria-hidden />; }
+/** Runtime marker on a tab row. Plain terminals show nothing; the info popover states it. */
+function RuntimeMark({ tab }: { tab: Tab }) {
+  const r = tab.runtime; if (!r || r.kind === "plain") return null;
+  const l = runtimeLabel(r); return <span className="td-src" role="img" aria-label={l} data-tip={l}><RuntimeIcon kind={r.kind} /></span>;
+}
+
+/** Discovery state under a host: scan progress, read errors with Retry, and unassigned sessions. */
+function HostDiscovery({ hostId }: { hostId: string }) {
+  const t = useTau(); const inv = t.inventory[hostId];
+  const un = t.placements.filter((d) => d.session.hostId === hostId && !d.attached && d.place.kind === "unassigned");
+  return (<>
+    {t.scanning[hostId] && <div className="td-tree-note" role="status"><ScanSearch />Scanning sessions…</div>}
+    {!t.scanning[hostId] && inv?.error && <div className="td-tree-note td-err" role="alert"><span className="td-trunc" data-full={inv.error}>{inv.error}</span><button className="td-host-action" onClick={() => t.rescan(hostId)}>Retry</button></div>}
+    {un.length > 0 && <div className="td-discovered" role="group" aria-label="Discovered sessions">
+      <div className="td-discovered-head">Discovered sessions <span className="td-count">{un.length}</span></div>
+      {un.map((d) => (
+        <div key={d.key} className="td-tree-tab td-proposed">
+          <RuntimeIcon kind={d.session.runtime} /><span className="td-trunc" data-full={`${d.session.name} · ${d.place.kind === "unassigned" ? d.place.reason : ""}`}>{d.session.name}</span>
+          <small className="td-muted">{d.session.windows.length}w</small>
+          <button className="td-host-action" aria-label={`Assign ${d.session.runtime} session ${d.session.name} to a project`} onClick={() => t.setOverlay({ kind: "assign", key: d.key })}>Assign…</button>
+        </div>
+      ))}
+    </div>}
+  </>);
+}
+
+function HostRowMenu({ hostId }: { hostId: string }) {
+  const t = useTau(); const h = t.hosts.find((x) => x.id === hostId)!; const [open, setOpen] = useState(false); const btn = useRef<HTMLButtonElement>(null); const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return; menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const down = (e: PointerEvent) => { const n = e.target as Node; if (!menu.current?.contains(n) && !btn.current?.contains(n)) setOpen(false); };
+    document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+  const inv = t.inventory[hostId];
+  return (
+    <span className="td-region-menu td-host-menu">
+      <button ref={btn} aria-label={`More actions for ${h.name}`} aria-haspopup="menu" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen((v) => !v); }}><MoreHorizontal /></button>
+      {open && <div ref={menu} className="td-menu td-side-menu down anim-in" role="menu" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); btn.current?.focus(); } }}>
+        <button role="menuitem" className="td-launch-item" disabled={h.status !== "connected" || !!t.scanning[hostId]} data-reason={t.scanning[hostId] ? "Scan already running" : `${h.name} is ${h.status}`} onClick={() => { setOpen(false); t.rescan(hostId); btn.current?.focus(); }}><ScanSearch /><span>Rescan sessions</span><small>{inv ? `last ${inv.scannedAt}` : ""}</small></button>
+      </div>}
+    </span>
+  );
 }
 
 function HostsMenu() {
@@ -160,8 +217,9 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
                 {h.env === "production" && <span className="td-small td-prod-label">prod</span>}
                 {!open && need > 0 && <NeedsInput count={need} />}
                 <HostStatus h={h} />
+                {h.kind !== "local" && <HostRowMenu hostId={h.id} />}
               </div>
-              {open && <div role="group">{ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} forceOpen={!!q} />)}</div>}
+              {open && <div role="group">{ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} forceOpen={!!q} />)}<HostDiscovery hostId={h.id} /></div>}
             </div>
           );
         })}
@@ -208,7 +266,7 @@ export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLa
           return (
             <button key={h.id} className={cx("td-rail-host", on && "active", fly?.hostId === h.id && "open", h.env && "prod")} aria-label={label} aria-current={on ? "true" : undefined} aria-haspopup="dialog" aria-expanded={fly?.hostId === h.id} onClick={(e) => openFly(e, h.id)}>
               <span className="td-rail-ico">{h.kind === "local" ? <Laptop /> : <Server />}{h.kind !== "local" && <span className={cx("td-rail-dot", h.status)} aria-hidden />}</span>
-              <span className="td-rail-name" aria-hidden>{h.kind === "local" ? "local" : h.name}</span>
+              <span className="td-rail-name" aria-hidden>{h.name}</span>
               {need > 0 && <span className="td-rail-badge" aria-hidden>{need}</span>}
             </button>
           );
@@ -620,6 +678,8 @@ export function Overlays() {
       </Dialog>
     );
   }
+  if (o.kind === "session-info") return <SessionInfo tabId={o.tabId} onClose={close} />;
+  if (o.kind === "assign") return <AssignSession sessKey={o.key} onClose={close} />;
   if (o.kind === "close-tab") {
     const tab = Object.values(t.tabs).flat().find((x) => x.id === o.tabId);
     if (!tab) return null;
@@ -749,5 +809,54 @@ function SidebarMore() {
         <button role="menuitem" className="td-launch-item" onClick={() => { setOpen(false); t.resetLayout(); btn.current?.focus(); }}><LayoutTemplate /><span>Reset layout</span><small>sizes only</small></button>
       </div>}
     </span>
+  );
+}
+
+/** Full source/runtime facts for one tab. */
+function SessionInfo({ tabId, onClose }: { tabId: string; onClose: () => void }) {
+  const t = useTau(); const tab = Object.values(t.tabs).flat().find((x) => x.id === tabId);
+  if (!tab) return <Dialog size="sm" title="Session info" onClose={onClose}><p className="td-muted">This tab is closed.</p></Dialog>;
+  const p = t.projects.find((x) => x.id === tab.projectId)!; const h = t.hosts.find((x) => x.id === p.hostId)!; const r = tab.runtime;
+  const attach = h.status !== "connected" ? (r && r.kind !== "plain" ? `Detached · ${h.name} ${h.status}` : "Ended with the connection") : "Attached";
+  const rows: [string, string][] = [
+    ["Host", h.name], ["Project", `${p.name} · ${p.path}`], ["Project source", SOURCE_LABEL[p.source ?? "manual"]],
+    ["Runtime", `${r?.kind === "herdr" ? "Herdr Core" : r?.kind === "tmux" ? "tmux" : "Plain terminal"}${r?.version ? ` ${r.version}` : ""}`],
+    ...(r?.session ? [["Session", `${r.session}${r.sessionId ? ` (id ${r.sessionId})` : ""}${r.window ? ` · window ${r.window}` : ""}`] as [string, string]] : []),
+    ["Attach state", attach], ["If the connection drops", survivalText(r)],
+  ];
+  return (
+    <Dialog size="md" title="Session info" description={`${tab.name} on ${h.name}`} onClose={onClose}>
+      <dl className="td-info-list">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <h4 className="td-info-h">Working directory per pane</h4>
+      <dl className="td-info-list">{tab.panes.map((pn) => <div key={pn.id}><dt>{pn.title}</dt><dd className="td-mono">{pn.cwd ?? (r?.kind === "plain" || !r ? p.path : "Unknown")}</dd></div>)}</dl>
+    </Dialog>
+  );
+}
+
+/** Assign an unassigned discovered session: existing project on the same host, or a new one from a reviewed path. */
+function AssignSession({ sessKey, onClose }: { sessKey: string; onClose: () => void }) {
+  const t = useTau(); const d = t.placements.find((x) => x.key === sessKey);
+  const [choice, setChoice] = useState<string>("");
+  const [name, setName] = useState("");
+  if (!d) return <Dialog size="sm" title="Assign session" onClose={onClose}><p className="td-muted">This session is no longer listed. Rescan the host.</p></Dialog>;
+  const s = d.session; const h = t.hosts.find((x) => x.id === s.hostId)!;
+  const ps = t.projects.filter((x) => x.hostId === s.hostId);
+  const suggested = new Set(s.windows.map((w) => matchProject(w.cwd, s.hostId, t.projects, t.hosts)?.projectId).filter(Boolean));
+  const paths = [...new Set(s.windows.map((w) => w.cwd).filter((c): c is string => !!c && !matchProject(c, s.hostId, t.projects, t.hosts)))];
+  const isNew = choice.startsWith("new:"); const newPath = isNew ? choice.slice(4) : "";
+  const ok = choice && (!isNew || name.trim());
+  return (
+    <Dialog size="md" title={`Assign ${s.runtime} session ${s.name}`} description={`${h.name} · ${d.place.kind === "unassigned" ? d.place.reason : ""}`} onClose={onClose}
+      footer={<><button onClick={onClose}>Cancel</button><button className="td-primary" disabled={!ok} onClick={() => { if (isNew) t.createProjectFrom(sessKey, newPath, name.trim()); else t.attachDiscovered(sessKey, choice); }}>{isNew ? "Create project and attach" : "Attach to project"}</button></>}>
+      <h4 className="td-info-h">Windows</h4>
+      <dl className="td-info-list">{s.windows.map((w) => <div key={w.index}><dt>{w.index}: {w.name}</dt><dd className="td-mono">{w.cwd ?? "Unknown working directory"}</dd></div>)}</dl>
+      <h4 className="td-info-h">Project on {h.name}</h4>
+      <div className="td-choice-list" role="radiogroup" aria-label="Project">
+        {ps.map((x) => <label key={x.id} className="td-choice"><input type="radio" name="assign" checked={choice === x.id} onChange={() => setChoice(x.id)} /><span>{x.name}<small className="td-mono">{x.path}</small></span>{suggested.has(x.id) && <small className="td-muted">matches a window</small>}</label>)}
+        {paths.map((pth) => <label key={pth} className="td-choice"><input type="radio" name="assign" checked={choice === `new:${pth}`} onChange={() => { setChoice(`new:${pth}`); setName(pth.split("/").filter(Boolean).pop() ?? ""); }} /><span>New project from discovered path<small className="td-mono">{pth}</small></span></label>)}
+      </div>
+      {isNew && <label className="td-field">Project name<input value={name} onChange={(e) => setName(e.target.value)} /></label>}
+      <p className="td-muted td-small">The mapping is kept: a later cd in this session never moves the tab.</p>
+    </Dialog>
   );
 }

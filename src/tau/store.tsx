@@ -1,6 +1,7 @@
 import { STATUS, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
+import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { initialDetached, msysPath, AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
+import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
 export type Startup = "restore" | "new" | "tools";
@@ -10,6 +11,7 @@ export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Term
 export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you";
 export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share" }
+  | { kind: "session-info"; tabId: string } | { kind: "assign"; key: string }
   | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string } | null;
 
 export type ThemePref = "system" | "dark" | "light";
@@ -166,6 +168,12 @@ function useTauState() {
   /** Every agent session the user can reach, attached or not. Offline hosts keep their last-known rows. */
   const [detached, setDetached] = useState<AgentSession[]>(initialDetached);
   const [attaching, setAttaching] = useState<string | null>(null);
+  /** One shared inventory of runtimes and discovered tmux/Herdr sessions per host. */
+  const [inventory, setInventory] = useState<Record<string, HostInventory>>(initialInventory);
+  const [discovered, setDiscovered] = useState<DiscoveredSession[]>(initialDiscovered);
+  const [confirmed, setConfirmed] = useState<Record<string, string>>({});
+  const [scanning, setScanning] = useState<Record<string, boolean>>({});
+  const scanAttempts = useRef<Record<string, number>>({});
   const sessions = useMemo(() => sortSessions(sessionsFrom(tabs, projects, detached)), [tabs, projects, detached]);
   const needsInput = needsInputCount(sessions);
   /** Connection problems are their own indicator and never add to Needs input. */
@@ -323,6 +331,51 @@ function useTauState() {
 
   const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline", lastSeen: hhmm() } : x))); const h = hosts.find((x) => x.id === hostId); toast(`Disconnected from ${h?.name ?? "host"} · session state unknown until reconnect`); }, [toast, hosts]);
 
+  /** Rescan one host: preflight runtimes and list reachable sessions. Results merge by stable session key. */
+  const rescan = useCallback((hostId: string) => {
+    const h = hosts.find((x) => x.id === hostId); if (!h || h.kind === "local" || scanning[hostId]) return;
+    if (h.status !== "connected") { toast(`Cannot rescan ${h.name}: ${h.status === "offline" ? "disconnected" : "reconnecting"}`); return; }
+    setScanning((x) => ({ ...x, [hostId]: true }));
+    const attempt = scanAttempts.current[hostId] ?? 0; scanAttempts.current[hostId] = attempt + 1;
+    setTimeout(() => {
+      const r = scanResult(hostId, attempt);
+      setScanning((x) => ({ ...x, [hostId]: false }));
+      if (!r) return;
+      const inv: HostInventory = { ...r.inv, scannedAt: hhmm() };
+      setInventory((m) => ({ ...m, [hostId]: inv }));
+      setDiscovered((prev) => {
+        const { merged, added } = r.inv.error ? { merged: prev, added: 0 } : mergeSessions(prev, hostId, r.sessions);
+        toast(scanSummary(h, inv, merged, added, projects, hosts, confirmed));
+        return merged;
+      });
+    }, 1100);
+  }, [hosts, projects, confirmed, scanning, toast]);
+
+  /** Attach a discovered session into a project as a terminal tab; windows become panes. Confirms the mapping. Re-attaching selects the existing tab. */
+  const attachDiscovered = useCallback((key: string, projectId: string, proj?: Project) => {
+    const s = discovered.find((x) => sessionKey(x) === key); const p = proj ?? projects.find((x) => x.id === projectId); if (!s || !p || p.hostId !== s.hostId) return;
+    setConfirmed((c) => ({ ...c, [key]: projectId })); setOverlay(null);
+    const existing = Object.values(tabs).flat().find((t) => t.discoveredKey === key);
+    if (existing) { openProject(existing.projectId, existing.id); return; }
+    const inv = inventory[s.hostId]; const ver = inv?.runtimes.find((r) => r.name.toLowerCase().includes(s.runtime))?.version;
+    const panes = s.windows.slice(0, 4).map((w) => ({ ...shellPane(s.hostId, w.cwd ?? p.path, "bash", [{ k: "muted" as const, t: `${s.runtime} ${s.name}:${w.index} ${w.name} · attached · output preserved` }], `${w.index}: ${w.name}`), ...(w.cwd ? { cwd: w.cwd } : {}) }));
+    const t: Tab = { id: uid("t"), projectId, type: "terminal", name: `${s.name}`, layout: panes.length > 2 ? "rows" : "cols", panes, runtime: { kind: s.runtime, ...(ver ? { version: ver } : {}), session: s.name, sessionId: s.id, ...(s.windows.length === 1 ? { window: String(s.windows[0]!.index) } : {}) }, discoveredKey: key };
+    setTabs((m) => ({ ...m, [projectId]: [...(m[projectId] ?? []), t] }));
+    openProject(projectId, t.id);
+    toast(`Attached ${s.runtime} session ${s.name} on ${hosts.find((h) => h.id === s.hostId)?.name} to ${p.name}`);
+  }, [discovered, projects, tabs, inventory, hosts, openProject, toast]);
+
+  /** Create a project from a reviewed discovered path, then attach. Never created just because a runtime exists. */
+  const createProjectFrom = useCallback((key: string, path: string, name: string) => {
+    const s = discovered.find((x) => sessionKey(x) === key); if (!s) return;
+    const id = `p-${s.hostId}-${Date.now().toString(36)}`;
+    const np: Project = { id, hostId: s.hostId, name, path, source: "manual" };
+    setProjects((ps) => [...ps, np]); setTabs((m) => ({ ...m, [id]: [] }));
+    attachDiscovered(key, id, np);
+  }, [discovered, attachDiscovered]);
+
+  const placements = useMemo(() => discovered.map((d) => ({ session: d, key: sessionKey(d), place: placeSession(d, projects, hosts, confirmed), attached: Object.values(tabs).flat().some((t) => t.discoveredKey === sessionKey(d)) })), [discovered, projects, hosts, confirmed, tabs]);
+
   /** Go to a session: attached → focus its pane; detached → attach its runtime session. Never starts a new agent. */
   const goSession = useCallback((id: string) => {
     const s = sessions.find((x) => x.id === id); if (!s) return;
@@ -408,7 +461,7 @@ function useTauState() {
   }, [booted, device, projectId, tabs, selected, inspector, inspectorOpen, shells, hosts, projects, hintDismissed]);
 
   return {
-    hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected, sessions, needsInput, connIssues, goSession, attaching,
+    hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected, sessions, needsInput, connIssues, goSession, attaching, inventory, discovered, confirmed, scanning, rescan, attachDiscovered, createProjectFrom, placements,
     maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
