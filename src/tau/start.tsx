@@ -39,7 +39,7 @@ export function StartScreen() {
           <ul className="td-start-recent">{recentSessions.map((s) => <li key={s.id}><button onClick={() => { close(); t.goSession(s.id); }}>{s.name}<span className="td-muted td-small">{hn(s.hostId)} · {STATUS[s.status].label}</span><small>{s.since}</small></button></li>)}</ul>
         </section>
         <div className="td-start-foot">
-          <label><input type="checkbox" checked={show} onChange={(e) => t.setSettings({ ...t.settings, showStart: e.target.checked })} /> Show at startup</label>
+          <label className="td-start-check"><input type="checkbox" checked={show} onChange={(e) => t.setSettings({ ...t.settings, showStart: e.target.checked })} /> Show at startup</label>
           <span className="td-small td-dim">When restore is on and a workspace exists, the workspace opens instead.</span>
           <button onClick={close}>Close</button>
         </div>

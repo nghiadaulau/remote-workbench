@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { ListChecks, RotateCcw } from "lucide-react";
 import { ChevronLeft, FlaskConical, Laptop2, Monitor, Moon, NotebookText, Smartphone, Sun } from "lucide-react";
 import { TauProvider, readSettings, useTau, type Platform, type ThemePref } from "@/tau/store";
 import { Desktop } from "@/tau/desktop";
@@ -22,28 +23,26 @@ export const Route = createFileRoute("/")({
   component: () => <TauProvider><App /></TauProvider>,
 });
 
-function Seg<T extends string>({ label, value, set, items }: { label: string; value: T; set: (v: T) => void; items: [T, string, typeof Monitor][] }) {
-  return <div className="td-review-seg" role="group" aria-label={label}>{items.map(([v, l, I]) => <button key={v} aria-pressed={value === v} onClick={() => set(v)}><I />{l}</button>)}</div>;
+function Seg<T extends string>({ label, value, set, items, className }: { className?: string; label: string; value: T; set: (v: T) => void; items: [T, string, typeof Monitor][] }) {
+  return <div className={cx("td-review-seg", className)} role="group" aria-label={label}>{items.map(([v, l, I]) => <button key={v} aria-pressed={value === v} aria-label={l} data-tip={l} onClick={() => set(v)}><I /><span className="td-review-txt">{l}</span></button>)}</div>;
 }
 
 /** Review layer: lives in its own strip below the simulated screen, never over app actions. */
 function ReviewLayer() {
   const t = useTau(); const [open, setOpen] = useState(true);
-  useEffect(() => { if (window.innerWidth < 480) setOpen(false); }, []);
+  useEffect(() => { if (window.innerWidth < 480 || window.innerHeight < 500) setOpen(false); }, []);
   return (
     <div className="td-review-bar" aria-label="Prototype review controls">
       <div className="td-review-pill">
         {open ? <>
           <span className="td-review-label"><FlaskConical /> Prototype</span>
-          <Seg label="Device" value={t.device} set={t.setDevice} items={[["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]]} />
-          <Seg<ThemePref> label="Theme" value={t.theme} set={t.setTheme} items={[["system", "System", Laptop2], ["dark", "Dark", Moon], ["light", "Light", Sun]]} />
+          <Seg label="Device" className="td-review-full" value={t.device} set={t.setDevice} items={[["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]]} />
+          <button className="td-review-compact" aria-label={`Device: ${t.device === "mobile" ? "Mobile" : "Desktop"}. Switch`} data-tip="Switch device" onClick={() => t.setDevice(t.device === "mobile" ? "desktop" : "mobile")}>{t.device === "mobile" ? <Smartphone /> : <Monitor />}</button>
+          <button className="td-review-compact" aria-label={`Theme: ${t.theme}. Switch`} data-tip="Switch theme" onClick={() => t.setTheme(t.theme === "system" ? "dark" : t.theme === "dark" ? "light" : "system")}>{t.theme === "dark" ? <Moon /> : t.theme === "light" ? <Sun /> : <Laptop2 />}</button>
+          <Seg<ThemePref> className="td-review-full" label="Theme" value={t.theme} set={t.setTheme} items={[["system", "System", Laptop2], ["dark", "Dark", Moon], ["light", "Light", Sun]]} />
           {t.device === "desktop" && <Seg<Platform> label="Platform" value={t.platform} set={t.setPlatform} items={[["windows", "Windows", Monitor], ["mac", "macOS", Laptop2]]} />}
-          <span className="td-review-group"><label className="td-review-select"><span>Add host scenario</span><select aria-label="Add host scenario" value={t.scenario} onChange={(e) => t.setScenario(e.target.value as Scenario)}>{SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <button className="td-review-btn" onClick={() => t.setOverlay({ kind: "addhost" })}>Open Add host</button></span>
-          <ShareEvents />
-          <span className="td-review-group"><label className="td-review-select"><span>Updates scenario</span><select aria-label="Updates scenario" value={t.depScenario} onChange={(e) => t.setDepScenario(e.target.value as DepScenario)}>{DEP_SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
-          <button className="td-review-btn" onClick={() => t.openSettings("updates")}>Open Updates</button></span>
-          <DemoScenarios />
+          <ScenarioMenu />
+          <button className="td-review-btn" aria-label="Reset demo" data-tip="Reset all mock data, layout and settings" onClick={() => { if (window.confirm("Reset demo? All mock data, layout and settings return to the initial state.")) t.applyDemo("reset"); }}><RotateCcw /><span className="td-review-txt">Reset demo</span></button>
           <Notes />
           <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
         </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
@@ -52,7 +51,24 @@ function ReviewLayer() {
   );
 }
 
-const DEMOS: [string, string][] = [["start", "Start screen"], ["first", "First launch (clears saved state)"], ["restore", "Restore on next launch (reload)"], ["local-only", "This computer only, no hosts"], ["empty", "No project session"], ["rail", "Sidebar as rail"], ["collapsed", "Tree collapsed"], ["tray", "Closed to tray"]];
+/** All scenario pickers in one popover so the strip stays one line at every width. */
+function ScenarioMenu() {
+  const t = useTau(); const [open, setOpen] = useState(false);
+  useEffect(() => { if (!open) return; const k = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); }; window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k); }, [open]);
+  return (<span className="td-review-notes">
+    <button className="td-review-btn" aria-expanded={open} aria-label="Scenarios" onClick={() => setOpen(!open)}><ListChecks /><span className="td-review-txt">Scenarios</span></button>
+    {open && <div className="td-review-pop td-review-scen" role="dialog" aria-label="Scenarios">
+          <span className="td-review-group"><label className="td-review-select"><span>Add host scenario</span><select aria-label="Add host scenario" value={t.scenario} onChange={(e) => t.setScenario(e.target.value as Scenario)}>{SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <button className="td-review-btn" onClick={() => t.setOverlay({ kind: "addhost" })}>Open Add host</button></span>
+          <ShareEvents />
+          <span className="td-review-group"><label className="td-review-select"><span>Updates scenario</span><select aria-label="Updates scenario" value={t.depScenario} onChange={(e) => t.setDepScenario(e.target.value as DepScenario)}>{DEP_SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <button className="td-review-btn" onClick={() => t.openSettings("updates")}>Open Updates</button></span>
+          <DemoScenarios />
+    </div>}
+  </span>);
+}
+
+const DEMOS: [string, string][] = [["start", "Start screen"], ["first", "First launch (clears saved state)"], ["restore", "Restore on next launch (reload)"], ["local-only", "This computer only, no hosts"], ["empty", "No project session"], ["many", "Many panes (4 in one tab)"], ["rail", "Sidebar as rail"], ["collapsed", "Tree collapsed"], ["tray", "Closed to tray"]];
 /** Prototype-only: jump to a review scenario; Reset demo is the only action that restores the mock data. */
 function DemoScenarios() {
   const t = useTau(); const [k, setK] = useState("start");
@@ -60,7 +76,6 @@ function DemoScenarios() {
     <label className="td-review-select"><span>Scenario</span><select aria-label="Demo scenario" value={k} onChange={(e) => setK(e.target.value)}>{DEMOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
     <button className="td-review-btn" onClick={() => t.applyDemo(k)}>Apply</button>
     <label className="td-review-select"><span>Agent cancel</span><select aria-label="Agent cancel result" value={t.cancelScenario} onChange={(e) => t.setCancelScenario(e.target.value as "confirm" | "fail")}><option value="confirm">Confirms</option><option value="fail">Not confirmed</option></select></label>
-    <button className="td-review-btn" onClick={() => { if (window.confirm("Reset demo? All mock data, layout and settings return to the initial state.")) t.applyDemo("reset"); }}>Reset demo</button>
   </span>);
 }
 
@@ -68,7 +83,7 @@ function DemoScenarios() {
 function Notes() {
   const [open, setOpen] = useState(false);
   return (<span className="td-review-notes">
-    <button className="td-review-btn" aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}><NotebookText /> Notes</button>
+    <button className="td-review-btn" aria-expanded={open} onClick={() => setOpen(!open)} onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}><NotebookText /><span className="td-review-txt">Notes</span></button>
     {open && <div className="td-review-pop" role="dialog" aria-label="Prototype notes"><ul>
       <li>Simulated: Git stage &amp; commit, file writes, installs and downloads.</li>
       <li>Keys &amp; vaults: any passphrase unlocks; “wrong” shows the error.</li>
@@ -99,7 +114,8 @@ function ShareEvents() {
 function App() {
   const t = useTau();
   useEffect(() => {
-    if (window.innerWidth < 760) t.setDevice("mobile");
+    // Phones in landscape are wide but short; they still get the touch layout.
+    if (window.innerWidth < 760 || (window.innerHeight < 500 && window.matchMedia("(pointer: coarse)").matches)) t.setDevice("mobile");
     t.boot(readSettings());
     t.setBooted(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps

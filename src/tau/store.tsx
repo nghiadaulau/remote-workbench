@@ -406,7 +406,7 @@ function useTauState() {
       setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, pids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "ok" as const, t: `Reattached to existing ${h.runtime} session · output preserved` }] })) })) : ts])));
       toast(`${h.name} reconnected · ${h.runtime} session reattached`);
     }, 1800);
-  }, [hosts, projects, toast]);
+  }, [hosts, projects, projectId, openProject, toast]);
 
   const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline", lastSeen: hhmm() } : x))); const h = hosts.find((x) => x.id === hostId); toast(`Disconnected from ${h?.name ?? "host"} · session state unknown until reconnect`); }, [toast, hosts]);
 
@@ -570,6 +570,13 @@ function useTauState() {
       setQueue((q) => ({ ...q, jobs: q.jobs.filter((j) => j.from.hostId === LOCAL_ID && j.to.hostId === LOCAL_ID) })); setTunnels((ts) => ts.filter((x) => x.hostId === LOCAL_ID));
       setTabs((m) => (k === "empty" ? Object.fromEntries(Object.keys(m).map((x) => [x, []])) : Object.fromEntries(Object.entries(m).filter(([pid]) => baseProjects.find((p) => p.id === pid)?.hostId === LOCAL_ID))));
       toast(k === "empty" ? "Demo: This computer only, no open tabs" : "Demo: This computer only, no SSH hosts"); return;
+    }
+    if (k === "many") {
+      const p = projects.find((x) => x.id === projectId); if (!p) return;
+      const cmds = ["cargo watch -x check", "tail -f logs/app.log", "git log --oneline -3", "htop"];
+      const panes = cmds.map((c, i) => shellPane(p.hostId, p.path, "bash", [{ k: "prompt" as const, t: `$ ${c}` }], `${i + 1}: ${c.split(" ")[0]}`));
+      const tab: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: "4 panes", panes, layout: "cols" };
+      setTabs((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), tab] })); openProject(p.id, tab.id); toast(`Demo: 4 panes in ${p.name} on ${p.hostId === LOCAL_ID ? "This computer" : p.hostId}`); return;
     }
     if (k === "rail") { setNavOpen(false); return; }
     if (k === "collapsed") { setNavOpen(true); setClosed(Object.fromEntries([...hosts.map((h) => [nodeKey("h", h.id), true]), ...projects.map((p) => [nodeKey("p", p.id), true])])); return; }

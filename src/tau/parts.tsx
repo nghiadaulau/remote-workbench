@@ -1,4 +1,6 @@
 import { CancelAgent } from "./agents-ui";
+import { canCancel } from "./agents";
+import { Ellipsis as Ellipsis, CircleStop } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
@@ -211,6 +213,8 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
   const t = useTau();
   const [q, setQ] = useState("");
   const tree = useRef<HTMLDivElement>(null);
+  // When the host list itself changes (e.g. a demo scenario), start at the top instead of a stale offset.
+  useEffect(() => { tree.current?.scrollTo?.({ top: 0 }); }, [t.hosts.length]);
   const groups = t.hosts.filter((h) => t.projects.some((p) => p.hostId === h.id));
   const regionOpen = t.isOpen("r:hosts");
   const showAgents = prefValue<boolean>(t.prefs, "workspace.agentsRegion");
@@ -485,6 +489,21 @@ export function PaneStatusInline({ pane }: { pane: Pane }) {
   return (<span className="td-tab-status"><ShareMarks paneId={pane.id} /><span className={st.cls}>{st.text}</span>{pane.kind === "agent" && <CancelAgent paneId={pane.id} />}<button onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })} aria-label={`Share ${pane.title} session`}><Share2 /></button></span>);
 }
 
+/** Quiet pane header: secondary actions live here. Cancel is direct only while the task can be cancelled. */
+function PaneMenu({ pane }: { pane: Pane }) {
+  const t = useTau(); const [open, setOpen] = useState(false); const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (!open) return; const d = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); }; window.addEventListener("mousedown", d); return () => window.removeEventListener("mousedown", d); }, [open]);
+  const s = pane.kind === "agent" ? t.sessions.find((x) => x.paneId === pane.id) : undefined;
+  const why = s ? (s.status === "cancelling" ? "Cancel already requested" : `Nothing to cancel: ${STATUS[s.status].label}`) : "";
+  return (<span ref={ref} className="td-pane-menu-wrap" onKeyDown={(e) => { if (e.key === "Escape") setOpen(false); }}>
+    <button aria-label={`More actions for ${pane.title}`} data-tip="More actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Ellipsis /></button>
+    {open && <div className="td-pane-menu" role="menu">
+      <button role="menuitem" onClick={() => { setOpen(false); t.setOverlay({ kind: "share", paneId: pane.id }); }}><Share2 /> Share session</button>
+      {s && !canCancel(s.status) && <button role="menuitem" disabled data-reason={why}><CircleStop /> Cancel task<small>{why}</small></button>}
+    </div>}
+  </span>);
+}
+
 export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane; canMax?: boolean; canClose?: boolean }) {
   const t = useTau(); const s = paneStatus(pane);
   const fail = pane.lines.some((l) => l.k === "err") && pane.status !== "passed";
@@ -497,7 +516,7 @@ export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane
         <ShareMarks paneId={pane.id} />
         {pane.question ? <span className="td-amber" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><NeedsInput />Needs input</span> : <span className={st.cls}>{t.host.status !== "connected" ? <span className="td-amber">{t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected"}</span> : st.text}</span>}
         {pane.kind === "agent" && <CancelAgent paneId={pane.id} />}
-        <button onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })} aria-label={`Share ${pane.title} session`}><Share2 /></button>
+        <PaneMenu pane={pane} />
         {canMax && <button onClick={() => { t.focusPane(tab.id, pane.id); t.setMaximized(isMax ? null : tab.id); }} aria-label={isMax ? "Restore panes" : `Maximize ${pane.title} pane`}>{isMax ? <Minimize2 /> : <Maximize2 />}</button>}
         {canClose && <button onClick={() => t.closePane(pane.id)} aria-label={`Close ${pane.title} pane`}><X /></button>}
       </span>
@@ -626,7 +645,7 @@ export function Overlays() {
       <Dialog size="sm" title={<span className="td-red">Run on production?</span>} label="Confirm production command" onClose={close} dirty={!!typed}
         footer={<><button onClick={close}>Cancel</button><button className="td-danger" disabled={typed !== name} data-reason={`Type ${name} to confirm`} onClick={() => { t.runCommand(o.paneId, o.cmd, true); setTyped(""); }}>Run on {name}</button></>}>
         <p><code style={{ color: "var(--tm-text)" }}>{o.cmd}</code> will run on <strong style={{ color: "var(--tm-text)" }}>{name}</strong> ({p?.path}). This can stop or remove live data.</p>
-        <label className="td-field">Type <strong>{name}</strong> to confirm<input aria-label="Type the host name to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
+        <label className="td-field"><span>Type <strong>{name}</strong> to confirm</span><input aria-label="Type the host name to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
       </Dialog>
     );
   }

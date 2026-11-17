@@ -72,6 +72,8 @@ function SplitPanes() {
     </section>
   );
   if (!multi || !a || !b) return <div className="td-split single">{a && pane(a)}</div>;
+  // 3–4 panes: an even grid (2×2 or 3 across); maximize still shows only the focused pane.
+  if (tab.panes.length > 2) return <div className={cx("td-split-grid", `n${tab.panes.length}`, max && "max")}>{tab.panes.map((p) => <div key={p.id} className={cx("td-split-cell", max && t.focusedPaneId !== p.id && "is-hidden")} {...(max && t.focusedPaneId !== p.id ? { inert: true } : {})}>{pane(p)}</div>)}</div>;
   const min = cols ? 260 : 120;
   return (
     <Group groupRef={g} orientation={cols ? "horizontal" : "vertical"} className={cx("td-split-group", max && "max")}
@@ -265,7 +267,7 @@ function AppWindow() {
         <button aria-label={(mode === "narrow" ? sheetNav : t.navOpen) ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={mode === "narrow" ? sheetNav : t.navOpen} onClick={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(!t.navOpen))}><PanelLeft /></button>
         <div className="td-brand"><span className="td-mark"><TerminalIcon /></span> tauminus</div>
         <div className="td-breadcrumb"><span className="td-crumb-host">{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span><span className="td-crumb-sep">/</span><b className="td-trunc" data-full={`${h.name} · ${t.project.path}`}>{t.project.path}</b>{prod && <span className="td-prod-label">· production</span>}</div>
-        <button onClick={() => t.openPalette("all")} aria-label="Command palette" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
+        <button onClick={() => t.openPalette("all")} aria-label={`Search commands (${shortcutLabel("palette", t.platform)})`} data-tip="Search commands" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
         <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>
         <WindowControls />
       </header>
