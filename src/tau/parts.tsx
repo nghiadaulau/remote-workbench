@@ -63,7 +63,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({});
   return (<>
     <div className="td-search"><Search /><input data-find aria-label="Search hosts and projects" placeholder="Find host or project…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-    X<span>Needs you</span><span className={cx("td-count", t.attention.length > 0 && "td-amber")}>{t.attention.length}</span></button>
+    <button className={cx("td-attention", t.attention.length > 0 && "has")} onClick={() => t.setOverlay({ kind: "attention" })}><MessageCircleQuestion /><span>Needs you</span><span className={cx("td-count", t.attention.length > 0 && "td-amber")}>{t.attention.length}</span></button>
     <div className="td-launch-label">Hosts</div>
     <div className="td-nav-tree">
       {groups.map((h) => {
