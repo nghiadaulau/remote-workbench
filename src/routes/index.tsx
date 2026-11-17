@@ -27,6 +27,7 @@ function Seg<T extends string>({ label, value, set, items }: { label: string; va
 /** Review layer: lives in its own strip below the simulated screen, never over app actions. */
 function ReviewLayer() {
   const t = useTau(); const [open, setOpen] = useState(true);
+  useEffect(() => { if (window.innerWidth < 480) setOpen(false); }, []);
   return (
     <div className="td-review-bar" aria-label="Prototype review controls">
       <div className="td-review-pill">
@@ -35,7 +36,6 @@ function ReviewLayer() {
           <Seg label="Device" value={t.device} set={t.setDevice} items={[["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]]} />
           <Seg<ThemePref> label="Theme" value={t.theme} set={t.setTheme} items={[["system", "System", Laptop2], ["dark", "Dark", Moon], ["light", "Light", Sun]]} />
           {t.device === "desktop" && <Seg<Platform> label="Platform" value={t.platform} set={t.setPlatform} items={[["windows", "Windows", Monitor], ["mac", "macOS", Laptop2]]} />}
-          <span className="td-review-slot">Scenarios arrive in a later round</span>
           <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
         </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
       </div>

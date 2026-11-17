@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { ArrowLeft, ArrowRight, ArrowUp, Archive, Braces, Check, ChevronRight, Cloud, ContactRound, Download, FileJson, FileText, Folder, FolderSync, History, KeyRound, Laptop, List, LockKeyhole, PanelsTopLeft, Plus, RefreshCw, Server, Terminal as TerminalIcon, Users, X } from "lucide-react";
-import { hostRecords, initialKeys, initialSnippets, initialTransfers, initialTunnels, sessionLogs, sftpEntries, type Transfer } from "./data";
+import { hostRecords, initialKeys, initialSnippets, initialTunnels, sessionLogs, sftpEntries } from "./data";
 import { useTau, type ToolSection } from "./store";
 import { cx } from "./parts";
 
@@ -68,7 +68,7 @@ function HostsView({ say }: { say: (s: string) => void }) {
 
 function SftpView({ say }: { say: (s: string) => void }) {
   const [sel, setSel] = useState<[string, string]>(["left", "settings.json"]);
-  const [queue, setQueue] = useState<Transfer[]>(initialTransfers);
+  const tau = useTau(); const queue = tau.transfers; const setQueue = tau.setTransfers;
   const move = (dir: "up" | "down") => {
     const id = `x${Date.now()}`;
     setQueue((q) => [{ id, file: sel[1], size: sftpEntries.find((e) => e[1] === sel[1])?.[2] ?? "", route: dir === "up" ? "This computer → dev-box" : "dev-box → This computer", state: "active" }, ...q]);

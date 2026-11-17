@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AGENT_CMD, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
+import { AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
 export type Startup = "restore" | "new" | "tools";
@@ -48,6 +48,8 @@ export function startupAction(setting: Startup, hasSaved: boolean): "restore" | 
 
 const DESTRUCTIVE = /\b(rm\s+-rf?|drop\s+(table|database)|reboot|shutdown|systemctl\s+(restart|stop)|kubectl\s+delete|git\s+push\s+(-f|--force)|truncate)\b/i;
 export const isDestructive = (cmd: string) => DESTRUCTIVE.test(cmd);
+
+export const canLaunchAgent = (h: Pick<Host, "agents" | "status">, agent: string) => h.agents.includes(agent) && h.status === "connected";
 
 export interface Attention { id: string; kind: "input" | "offline"; text: string; sub: string; hostId: string; projectId: string; tabId?: string; paneId?: string }
 
@@ -98,7 +100,10 @@ function useTauState() {
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [device, setDevice] = useState<"desktop" | "mobile">("desktop");
   const [mobileView, setMobileView] = useState<MobileView>("Terminal");
-  const [inspector, setInspector] = useState<InspectorTab>("Changes");
+  const [inspector, setInspector] = useState<InspectorTab>("Files");
+  const [transfers, setTransfers] = useState<Transfer[]>(initialTransfers);
+  const [recent, setRecent] = useState<string[]>([]);
+  const noteRecent = useCallback((id: string) => setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 4)), []);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [navOpen, setNavOpen] = useState(true);
   const [ports, setPorts] = useState<Port[]>(basePorts);
@@ -131,9 +136,10 @@ function useTauState() {
 
   const openProject = useCallback((pid: string, tabId?: string, paneId?: string) => {
     setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null);
+    if (!projects.find((x) => x.id === pid)?.branch) setInspector((i) => (i === "Changes" ? "Files" : i));
     if (tabId) setSelected((s) => ({ ...s, [pid]: tabId }));
     if (tabId && paneId) setFocused((f) => ({ ...f, [tabId]: paneId }));
-  }, []);
+  }, [projects]);
 
   const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setDoc(null); setLauncher(false); }, [projectId]);
 
@@ -150,7 +156,11 @@ function useTauState() {
     return addTab(pid, { type: "terminal", name: shellLabel(sh) === "PowerShell" ? "pwsh" : sh, layout: "rows", panes: [shellPane(p.hostId, p.path, sh, [{ k: "muted", t: `${hosts.find((h) => h.id === p.hostId)!.name} · ${p.path} · ${sh}` }])] });
   }, [addTab, projectId, projects, shells, hosts]);
 
-  const newAgentTab = useCallback((agent: string) => addTab(projectId, { type: "agent", name: agent, layout: "rows", panes: [agentPane(agent, project.path)] }), [addTab, projectId, project.path]);
+  /** Only agents preflight found on the host can launch; otherwise returns null and nothing starts. */
+  const newAgentTab = useCallback((agent: string) => {
+    if (!canLaunchAgent(host, agent)) return null;
+    return addTab(projectId, { type: "agent", name: agent, layout: "rows", panes: [agentPane(agent, project.path)] });
+  }, [addTab, projectId, project.path, host]);
 
   const openRouteTab = useCallback((type: "preview" | "settings") => {
     const existing = (tabs[projectId] ?? []).find((t) => t.type === type);
@@ -281,7 +291,7 @@ function useTauState() {
       if (saved.extraHosts?.length) setHosts((hs) => [...hs, ...saved!.extraHosts.filter((x) => !hs.some((y) => y.id === x.id))]);
       if (saved.extraProjects?.length) setProjects((ps) => [...ps, ...saved!.extraProjects.filter((x) => !ps.some((y) => y.id === x.id))]);
       setTabs(saved.tabs); setSelected(saved.selected ?? {}); setProjectId(saved.projectId ?? HOME_PROJECT);
-      setInspector(saved.inspector ?? "Changes"); setInspectorOpen(saved.inspectorOpen ?? true); if (saved.shells) setShells((x) => ({ ...x, ...saved!.shells })); setHintDismissed(!!saved.hintDismissed);
+      setInspector(saved.inspector ?? "Files"); setInspectorOpen(saved.inspectorOpen ?? true); if (saved.shells) setShells((x) => ({ ...x, ...saved!.shells })); setHintDismissed(!!saved.hintDismissed);
       return "restore" as const;
     }
     setProjectId(HOME_PROJECT);
@@ -303,7 +313,7 @@ function useTauState() {
     hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected,
     maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
-    shells, setShell, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    shells, setShell, transfers, setTransfers, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };
 }

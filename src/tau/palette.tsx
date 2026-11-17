@@ -1,36 +1,57 @@
-import { useMemo, useState } from "react";
-import { Bot, Columns2, Folder, Globe, PanelRight, Server, Settings2, Terminal as TerminalIcon, Wrench } from "lucide-react";
-import { shortcutLabel, useTau } from "./store";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { buildCommands, groupCommands, type Command } from "./commands";
+import { Dialog } from "./dialog";
+import { useTau } from "./store";
 
 export function Palette() {
   const t = useTau();
   const [q, setQ] = useState(""); const [i, setI] = useState(0);
-  const items = useMemo(() => {
-    const close = () => t.setPalette(false);
-    const base = [
-      { label: "New local terminal", hint: shortcutLabel("newTerminal", t.platform), icon: TerminalIcon, run: () => t.newLocalTerminal() },
-      { label: "Connect SSH host…", hint: "", icon: Server, run: () => t.setOverlay({ kind: "addhost" }) },
-      { label: "Split or change layout", hint: shortcutLabel("split", t.platform), icon: Columns2, run: () => t.toggleSplit() },
-      { label: "Toggle sidebar", hint: shortcutLabel("nav", t.platform), icon: PanelRight, run: () => t.setNavOpen(!t.navOpen) },
-      { label: "Toggle files and changes", hint: "", icon: PanelRight, run: () => t.setInspectorOpen(!t.inspectorOpen) },
-      { label: "Open web preview", hint: t.project.name, icon: Globe, run: () => t.openRouteTab("preview") },
-      { label: "Host & terminal settings", hint: t.host.name, icon: Settings2, run: () => t.openRouteTab("settings") },
-      { label: "Host tools", hint: "", icon: Wrench, run: () => t.setTools("Hosts") },
-      ...t.host.agents.map((a) => ({ label: `Start ${a}`, hint: t.host.name, icon: Bot, run: () => t.newAgentTab(a) })),
-      ...t.projects.map((p) => ({ label: `${t.hosts.find((h) => h.id === p.hostId)!.name} / ${p.name}`, hint: p.path, icon: Folder, run: () => t.openProject(p.id) })),
-    ];
-    return base.filter((x) => `${x.label} ${x.hint}`.toLowerCase().includes(q.toLowerCase())).map((x) => ({ ...x, run: () => { close(); x.run(); } }));
-  }, [q, t]);
+  const list = useRef<HTMLDivElement>(null);
+  const lastPointer = useRef<{ x: number; y: number } | null>(null);
+  const [reason, setReason] = useState<string | null>(null);
+  const sections = useMemo(() => groupCommands(buildCommands({
+    platform: t.platform, host: t.host, project: t.project, hosts: t.hosts, projects: t.projects, navOpen: t.navOpen, inspectorOpen: t.inspectorOpen, theme: t.theme, attentionCount: t.attention.length,
+    canSplit: !!t.tab && (t.tab.type === "terminal" || t.tab.type === "agent"),
+    newLocalTerminal: t.newLocalTerminal, newShellTab: (s) => t.newShellTab(s), newAgentTab: t.newAgentTab, toggleSplit: t.toggleSplit, setNavOpen: t.setNavOpen, setInspectorOpen: t.setInspectorOpen,
+    openRouteTab: t.openRouteTab, openProject: (id) => t.openProject(id), reconnect: t.reconnect, addHost: () => t.setOverlay({ kind: "addhost" }), openTools: t.setTools, openAttention: () => t.setOverlay({ kind: "attention" }), setTheme: t.setTheme,
+  }), q, t.recent), [q, t]);
+  const flat = sections.flatMap((s) => s.items);
+  const close = () => t.setPalette(false);
+  const run = (c: Command | undefined) => {
+    if (!c) return;
+    if (c.disabled) { setReason(`${c.label}: ${c.disabled}`); return; }
+    t.noteRecent(c.id); close(); c.run();
+  };
+  useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [i, q]);
+  let n = -1;
   return (
-    <div className="td-overlay" style={{ alignItems: "flex-start", padding: 0 }} onMouseDown={(e) => { if (e.target === e.currentTarget) t.setPalette(false); }}>
-      <div className="td-palette anim-in" role="dialog" aria-label="Command palette">
-        <input autoFocus aria-label="Search commands" placeholder="Type a command or project…" value={q} onChange={(e) => { setQ(e.target.value); setI(0); }}
-          onKeyDown={(e) => { if (e.key === "Escape") t.setPalette(false); if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => Math.min(x + 1, items.length - 1)); } if (e.key === "ArrowUp") { e.preventDefault(); setI((x) => Math.max(x - 1, 0)); } if (e.key === "Enter") items[i]?.run(); }} />
-        <div className="td-palette-list" role="listbox">
-          {items.map((x, n) => <button key={x.label} role="option" aria-selected={n === i} onMouseEnter={() => setI(n)} onClick={x.run}><x.icon />{x.label}<small>{x.hint}</small></button>)}
-          {!items.length && <div className="td-empty">No matches</div>}
-        </div>
+    <Dialog size="palette" bare label="Command palette" onClose={close}>
+      <input data-autofocus className="td-palette-input" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="td-palette-list" aria-activedescendant={flat[i] ? `cmd-${flat[i]!.id}` : undefined}
+        placeholder="Type a command, host or project…" value={q} onChange={(e) => { setQ(e.target.value); setI(0); setReason(null); }}
+        onKeyDown={(e) => {
+          if (e.key === "ArrowDown" || e.key === "ArrowUp") setReason(null);
+          if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => (flat.length ? (x + 1) % flat.length : 0)); }
+          if (e.key === "ArrowUp") { e.preventDefault(); setI((x) => (flat.length ? (x - 1 + flat.length) % flat.length : 0)); }
+          if (e.key === "Enter") { e.preventDefault(); run(flat[i]); }
+        }} />
+      <div ref={list} id="td-palette-list" className="td-palette-list" role="listbox" aria-label="Commands">
+        {sections.map((s) => (
+          <div key={s.group} role="group" aria-labelledby={`grp-${s.group}`}>
+            <div className="td-palette-group" id={`grp-${s.group}`} role="presentation">{s.group}</div>
+            {s.items.map((c) => { n++; const idx = n; const sel = idx === i; return (
+              <div key={`${s.group}-${c.id}`} id={`cmd-${c.id}`} role="option" aria-selected={sel} aria-disabled={c.disabled ? true : undefined} className="td-palette-row"
+                onMouseMove={(e) => { const p = { x: e.clientX, y: e.clientY }; if (lastPointer.current && (lastPointer.current.x !== p.x || lastPointer.current.y !== p.y) && !sel) setI(idx); lastPointer.current = p; }}
+                onMouseDown={(e) => e.preventDefault()} onClick={() => { setI(idx); run(c); }}>
+                <c.icon /><span className="td-palette-label">{c.label}</span>
+                {c.disabled ? <small className="td-palette-reason">{c.disabled}</small> : c.target && <small className="td-palette-target">{c.target}</small>}
+                {c.shortcut && <kbd>{c.shortcut}</kbd>}
+              </div>
+            ); })}
+          </div>
+        ))}
+        {!flat.length && <div className="td-empty td-palette-empty">No command or project matches “{q}”. Try a host name, a project, or “terminal”.</div>}
       </div>
-    </div>
+      <div className="td-palette-foot" role="status">{reason ?? <><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>Enter</kbd> run</span><span><kbd>Esc</kbd> close</span></>}</div>
+    </Dialog>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageCircleQuestion } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "lucide-react";
 import { useTau, type MobileView } from "./store";
-import { initialKeys, initialTransfers, shellLabel } from "./data";
+import { initialKeys, shellLabel } from "./data";
 import { AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, Onboarding, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
 
 const NAV: [MobileView, typeof TerminalIcon][] = [["Terminal", TerminalIcon], ["Files", Folder], ["Changes", GitPullRequest], ["Ports", Plug], ["More", Ellipsis]];
@@ -46,12 +46,12 @@ export function Mobile() {
       <textarea id="td-prompt-input" value={text} onChange={(e) => setText(e.target.value)} placeholder={pane?.kind === "agent" ? "Continue with the offline retry…" : "git status"} autoFocus />
       <button className="td-primary" disabled={!text.trim() || !pane} onClick={send}>Send to terminal <ArrowUp /></button></div>
   );
-  else if (v === "Transfers") body = <div className="td-mobile-content"><h3>SFTP transfers</h3>{initialTransfers.map((x) => <div key={x.id} className="td-port"><div>{x.file}</div><div className="td-port-route">{x.route}</div><div className={cx("td-small", x.state === "done" ? "td-green" : "td-amber")} style={{ marginTop: 12 }}>{x.state === "done" ? `Transferred · ${x.size}` : "Permission denied · retry from desktop"}</div></div>)}<button className="td-agent-result" onClick={() => go("Files")}><Folder /> Browse project files</button></div>;
+  else if (v === "Transfers") body = <div className="td-mobile-content"><h3>SFTP transfers</h3>{t.transfers.map((x) => <div key={x.id} className="td-port"><div>{x.file}</div><div className="td-port-route">{x.route}</div><div className={cx("td-small", x.state === "done" ? "td-green" : "td-amber")} style={{ marginTop: 12 }}>{x.state === "done" ? `Transferred · ${x.size}` : "Permission denied · retry from desktop"}</div></div>)}<button className="td-agent-result" onClick={() => go("Files")}><Folder /> Browse project files</button></div>;
   else if (v === "Keychain") body = <div className="td-mobile-content"><h3>Keychain</h3>{initialKeys.map((k) => <button key={k.name} className="td-agent-result" onClick={() => t.toast(`${k.name} · public key copied`)}><KeyRound /><span>{k.name}<small>{k.sub}</small></span></button>)}</div>;
   else if (v === "Sharing") body = <div className="td-mobile-content"><h3>Share session</h3><div className="td-port"><div>{pane?.title ?? "Terminal"} · {t.project.name}</div><div className="td-muted td-small" style={{ marginTop: 8 }}>You have input control.</div></div><button className="td-primary" onClick={() => t.toast("Demo invite copied · view-only · 1 hour")}>Create view-only invite</button></div>;
   else body = (
     <div className="td-mobile-content"><h3>Workspace tools</h3>
-      {([["Needs you", MessageCircleQuestion, `Needs you · ${t.attention.length}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Keychain", KeyRound, "Keychain"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"], ["Sharing", Users, "Share session"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
+      {([["Needs you", MessageSquareDot, `Needs you · ${t.attention.length}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Keychain", KeyRound, "Keychain"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"], ["Sharing", Users, "Share session"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
       <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add SSH host</button>
       <p className="td-small td-muted" style={{ marginTop: 12 }}>Phones resume sessions running on your computer or hosts; there is no phone-native shell.</p></div>
   );
@@ -70,7 +70,7 @@ export function Mobile() {
           <div className="td-phone-input"><input aria-label="Command" placeholder={pane.kind === "agent" ? "Message agent…" : "Type a command…"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(); }} /></div>
           <div className="td-keybar">{["Esc", "Ctrl", "Tab", "↑", "↓"].map((k) => <button key={k} aria-pressed={k === "Ctrl" ? ctrl : undefined} onClick={() => key(k)}>{k}</button>)}<button onClick={() => go("Compose")} aria-label="Expand input"><TextCursorInput /></button></div>
         </>}
-        <nav className="td-phone-nav" aria-label="Workspace views">{NAV.map(([id, I]) => <button key={id} className={v === id ? "active" : undefined} aria-current={v === id ? "page" : undefined} onClick={() => { if (id === "Changes") t.setDoc(null); go(id); }}><I />{id}{id === "More" && t.attention.length > 0 && <span className="td-amber">·</span>}</button>)}</nav>
+        <nav className="td-phone-nav" aria-label="Workspace views">{NAV.map(([id, I]) => <button key={id} className={v === id ? "active" : undefined} aria-current={v === id ? "page" : undefined} onClick={() => { if (id === "Changes") t.setDoc(null); go(id); }}><I />{id}</button>)}</nav>
         <div className="td-phone-home" />
         {t.toastMsg && <div className="td-toast" role="status">{t.toastMsg}</div>}
         <Overlays /><Onboarding />
