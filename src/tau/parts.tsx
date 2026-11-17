@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, MessageCircleQuestion, Power, CircleCheck, CircleSlash, AppWindow, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
+import { ArrowLeft, MessageCircleQuestion, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
 import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, shareParticipants, type Pane, type Tab } from "./data";
 import { useTau, type InspectorTab, type Startup } from "./store";
 
@@ -388,7 +388,27 @@ export function Overlays() {
       <button className="td-primary" disabled={!addr.trim()} onClick={() => { t.setOverlay(null); t.setOnboarding({ address: addr.trim() }); }}>Connect and run preflight</button>
     </Popover>
   );
-  if (o.kind === "quit") return <Popover title="Quit tauminus?" onClose={close}><p>Connections and local forwards stop. Persistent sessions remain on their host. Local shells on this computer end.</p><div className="td-popover-actions"><button onClick={() => { close(); t.toast("Quit is simulated in the prototype"); }}>Quit (simulated)</button><button className="td-primary" data-autofocus onClick={close}>Keep running</button></div></Popover>;
+  if (o.kind === "quit") {
+    const localTabs = t.projects.filter((p) => p.hostId === LOCAL_ID).flatMap((p) => t.tabs[p.id] ?? []).filter((x) => x.type === "terminal" || x.type === "agent");
+    const forwards = t.ports.filter((p) => p.on).length;
+    const keep = t.hosts.filter((h) => h.kind !== "local" && (h.runtime === "tmux" || h.runtime === "Herdr"));
+    const lost = t.hosts.filter((h) => h.kind !== "local" && !(h.runtime === "tmux" || h.runtime === "Herdr"));
+    return (
+      <Popover title="Quit tauminus?" onClose={close}>
+        <div className="td-quit-h">Stops on this computer</div>
+        <ul className="td-quit-list">
+          <li><CircleSlash className="td-red" /><span>{localTabs.length} local terminal{localTabs.length === 1 ? "" : "s"} and agents on This device</span></li>
+          <li><CircleSlash className="td-red" /><span>{forwards} active port forward{forwards === 1 ? "" : "s"} and any running SFTP transfers</span></li>
+          {lost.map((h) => <li key={h.id}><CircleSlash className="td-red" /><span>Plain SSH sessions on {h.name}</span></li>)}
+        </ul>
+        <div className="td-quit-h">Keeps running on hosts</div>
+        <ul className="td-quit-list">
+          {keep.length ? keep.map((h) => <li key={h.id}><CircleCheck className="td-green" /><span>{h.name} · {h.runtime} session, reattaches on next launch</span></li>) : <li><span className="td-muted">No host uses tmux or Herdr</span></li>}
+        </ul>
+        <div className="td-popover-actions"><button className="td-primary" data-autofocus onClick={close}>Keep running</button><button className="td-danger" onClick={t.quitApp}><Power /> Quit tauminus</button></div>
+      </Popover>
+    );
+  }
   if (o.kind === "confirm") {
     const found = t.findPane(o.paneId); const p = found && t.projects.find((x) => x.id === found.tab.projectId); const h = p && t.hosts.find((x) => x.id === p.hostId);
     const name = h?.name ?? "";
