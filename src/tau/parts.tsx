@@ -391,8 +391,8 @@ export function Overlays() {
   if (o.kind === "quit") {
     const localTabs = t.projects.filter((p) => p.hostId === LOCAL_ID).flatMap((p) => t.tabs[p.id] ?? []).filter((x) => x.type === "terminal" || x.type === "agent");
     const forwards = t.ports.filter((p) => p.on).length;
-    const keep = t.hosts.filter((h) => h.kind !== "local" && (h.runtime === "tmux" || h.runtime === "Herdr"));
-    const lost = t.hosts.filter((h) => h.kind !== "local" && !(h.runtime === "tmux" || h.runtime === "Herdr"));
+    const keep = t.hosts.filter((h) => h.kind !== "local" && (h.runtime === "tmux" || h.runtime === "herdr"));
+    const lost = t.hosts.filter((h) => h.kind !== "local" && !(h.runtime === "tmux" || h.runtime === "herdr"));
     return (
       <Popover title="Quit tauminus?" onClose={close}>
         <div className="td-quit-h">Stops on this computer</div>
