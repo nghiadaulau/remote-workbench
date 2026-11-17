@@ -1,3 +1,4 @@
+import { CancelAgent } from "./agents-ui";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
@@ -481,7 +482,7 @@ export function PaneStatusInline({ pane }: { pane: Pane }) {
   const t = useTau(); const s = paneStatus(pane);
   const fail = pane.lines.some((l) => l.k === "err") && pane.status !== "passed";
   const st = t.host.status !== "connected" ? { text: t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected", cls: "td-amber" } : pane.question ? { text: "Needs input", cls: "td-amber" } : fail && pane.kind === "shell" ? { text: "Exited 1", cls: "td-red" } : s;
-  return (<span className="td-tab-status"><ShareMarks paneId={pane.id} /><span className={st.cls}>{st.text}</span><button onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })} aria-label={`Share ${pane.title} session`}><Share2 /></button></span>);
+  return (<span className="td-tab-status"><ShareMarks paneId={pane.id} /><span className={st.cls}>{st.text}</span>{pane.kind === "agent" && <CancelAgent paneId={pane.id} />}<button onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })} aria-label={`Share ${pane.title} session`}><Share2 /></button></span>);
 }
 
 export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane; canMax?: boolean; canClose?: boolean }) {
@@ -495,12 +496,22 @@ export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane
       <span className="td-pane-end">
         <ShareMarks paneId={pane.id} />
         {pane.question ? <span className="td-amber" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><NeedsInput />Needs input</span> : <span className={st.cls}>{t.host.status !== "connected" ? <span className="td-amber">{t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected"}</span> : st.text}</span>}
+        {pane.kind === "agent" && <CancelAgent paneId={pane.id} />}
         <button onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })} aria-label={`Share ${pane.title} session`}><Share2 /></button>
         {canMax && <button onClick={() => { t.focusPane(tab.id, pane.id); t.setMaximized(isMax ? null : tab.id); }} aria-label={isMax ? "Restore panes" : `Maximize ${pane.title} pane`}>{isMax ? <Minimize2 /> : <Maximize2 />}</button>}
         {canClose && <button onClick={() => t.closePane(pane.id)} aria-label={`Close ${pane.title} pane`}><X /></button>}
       </span>
     </div>
   );
+}
+
+/** tmux sessions with more windows than fit as panes: pick the window shown in this tab. */
+export function WindowSwitcher({ tab }: { tab: Tab }) {
+  const t = useTau(); if (!tab.windows) return null;
+  return (<div className="td-winbar" role="tablist" aria-label={`${tab.runtime?.kind ?? "tmux"} windows in ${tab.name}`}>
+    <span className="td-muted td-small">{tab.windows.length} windows</span>
+    {tab.windows.map((w) => <button key={w.index} role="tab" aria-selected={tab.activeWindow === w.index} className={cx(tab.activeWindow === w.index && "on")} onClick={() => t.switchWindow(tab.id, w.index)}><span className="td-mono">{w.index}</span> {w.name}</button>)}
+  </div>);
 }
 
 /* ---------- Inspector content ---------- */

@@ -43,12 +43,25 @@ function ReviewLayer() {
           <ShareEvents />
           <span className="td-review-group"><label className="td-review-select"><span>Updates scenario</span><select aria-label="Updates scenario" value={t.depScenario} onChange={(e) => t.setDepScenario(e.target.value as DepScenario)}>{DEP_SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <button className="td-review-btn" onClick={() => t.openSettings("updates")}>Open Updates</button></span>
+          <DemoScenarios />
           <Notes />
           <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
         </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
       </div>
     </div>
   );
+}
+
+const DEMOS: [string, string][] = [["start", "Start screen"], ["first", "First launch (clears saved state)"], ["restore", "Restore on next launch (reload)"], ["local-only", "This computer only, no hosts"], ["empty", "No project session"], ["rail", "Sidebar as rail"], ["collapsed", "Tree collapsed"], ["tray", "Closed to tray"]];
+/** Prototype-only: jump to a review scenario; Reset demo is the only action that restores the mock data. */
+function DemoScenarios() {
+  const t = useTau(); const [k, setK] = useState("start");
+  return (<span className="td-review-group">
+    <label className="td-review-select"><span>Scenario</span><select aria-label="Demo scenario" value={k} onChange={(e) => setK(e.target.value)}>{DEMOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+    <button className="td-review-btn" onClick={() => t.applyDemo(k)}>Apply</button>
+    <label className="td-review-select"><span>Agent cancel</span><select aria-label="Agent cancel result" value={t.cancelScenario} onChange={(e) => t.setCancelScenario(e.target.value as "confirm" | "fail")}><option value="confirm">Confirms</option><option value="fail">Not confirmed</option></select></label>
+    <button className="td-review-btn" onClick={() => { if (window.confirm("Reset demo? All mock data, layout and settings return to the initial state.")) t.applyDemo("reset"); }}>Reset demo</button>
+  </span>);
 }
 
 /** Prototype notes: what is simulated. A popover so the strip stays one line. */

@@ -1,4 +1,4 @@
-import { STATUS, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
+import { STATUS, canCancel, resolveCancel, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
 import type { Edit, FNode } from "./files-logic";
@@ -13,7 +13,7 @@ export type Startup = "restore" | "new" | "tools";
 export interface Settings { startup: Startup; showStart?: boolean }
 export const defaultSettings: Settings = { startup: "restore", showStart: true };
 export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Terminal tools";
-export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you";
+export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you" | "Agents";
 export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share"; paneId: string }
   | { kind: "session-info"; tabId: string } | { kind: "assign"; key: string }
@@ -492,8 +492,9 @@ function useTauState() {
     const existing = Object.values(tabs).flat().find((t) => t.discoveredKey === key);
     if (existing) { openProject(existing.projectId, existing.id); return; }
     const inv = inventory[s.hostId]; const ver = inv?.runtimes.find((r) => r.name.toLowerCase().includes(s.runtime))?.version;
-    const panes = s.windows.slice(0, 4).map((w) => ({ ...shellPane(s.hostId, w.cwd ?? p.path, "bash", [{ k: "muted" as const, t: `${s.runtime} ${s.name}:${w.index} ${w.name} · attached · output preserved` }], `${w.index}: ${w.name}`), ...(w.cwd ? { cwd: w.cwd } : {}) }));
-    const t: Tab = { id: uid("t"), projectId, type: "terminal", name: `${s.name}`, layout: panes.length > 2 ? "rows" : "cols", panes, runtime: { kind: s.runtime, ...(ver ? { version: ver } : {}), session: s.name, sessionId: s.id, ...(s.windows.length === 1 ? { window: String(s.windows[0]!.index) } : {}) }, discoveredKey: key };
+    const many = s.windows.length > 4;
+    const panes = (many ? s.windows.slice(0, 1) : s.windows).map((w) => ({ ...shellPane(s.hostId, w.cwd ?? p.path, "bash", [{ k: "muted" as const, t: `${s.runtime} ${s.name}:${w.index} ${w.name} · attached · output preserved` }], `${w.index}: ${w.name}`), ...(w.cwd ? { cwd: w.cwd } : {}) }));
+    const t: Tab = { id: uid("t"), projectId, type: "terminal", name: `${s.name}`, layout: panes.length > 2 ? "rows" : "cols", panes, runtime: { kind: s.runtime, ...(ver ? { version: ver } : {}), session: s.name, sessionId: s.id, ...(s.windows.length === 1 ? { window: String(s.windows[0]!.index) } : {}) }, discoveredKey: key, ...(many ? { windows: s.windows, activeWindow: s.windows[0]!.index } : {}) };
     setTabs((m) => ({ ...m, [projectId]: [...(m[projectId] ?? []), t] }));
     openProject(projectId, t.id);
     toast(`Attached ${s.runtime} session ${s.name} on ${hosts.find((h) => h.id === s.hostId)?.name} to ${p.name}`);
@@ -530,6 +531,51 @@ function useTauState() {
     }, 800);
   }, [sessions, hosts, projects, openProject, toast, attaching, mapPane]);
 
+  /** Show another tmux window in a tab that has more windows than panes. Output per window is kept. */
+  const winLines = useRef<Record<string, Line[]>>({});
+  const switchWindow = useCallback((tabId: string, index: number) => {
+    setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, ts.map((x) => {
+      if (x.id !== tabId || !x.windows) return x;
+      const w = x.windows.find((y) => y.index === index); const pane = x.panes[0]; if (!w || !pane) return x;
+      winLines.current[`${tabId}:${x.activeWindow}`] = pane.lines;
+      const lines = winLines.current[`${tabId}:${index}`] ?? [{ k: "muted" as const, t: `${x.runtime?.kind ?? "tmux"} ${x.name}:${w.index} ${w.name} · attached · output preserved` }];
+      return { ...x, activeWindow: index, panes: [{ ...pane, title: `${w.index}: ${w.name}`, lines, ...(w.cwd ? { cwd: w.cwd } : {}) }] };
+    })])));
+  }, []);
+  /** Cancel an agent session: Cancelling… until the mock confirms; a failed confirmation restores the previous status. */
+  const [cancelScenario, setCancelScenario] = useState<"confirm" | "fail">("confirm");
+  const cancelSession = useCallback((sessionId: string) => {
+    const s = sessions.find((x) => x.id === sessionId); if (!s || !canCancel(s.status)) return;
+    const prev = s.status; const h = hosts.find((x) => x.id === s.hostId);
+    if (h?.status !== "connected") { toast(`Cannot cancel ${s.name}: ${h?.name} is ${h ? connectionOf(h).toLowerCase() : "unknown"}`); return; }
+    const apply = (st: AgentStatus, cause?: string) => {
+      if (s.paneId) mapPane(s.paneId, (x) => {
+        const { question: _q, ...noQ } = x; const base = st === "cancelled" ? noQ : x;
+        const line: Line = st === "cancelling" ? { k: "muted", t: "Cancel requested · waiting for the agent to confirm" } : st === "cancelled" ? { k: "out", t: "Task cancelled by user (confirmed)" } : { k: "err", t: cause ?? "" };
+        return { ...base, agentStatus: st, since: hhmm(), ...(cause ? { cause } : {}), lines: [...x.lines, line] };
+      });
+      else setDetached((d) => d.map((x) => (x.id === sessionId ? { ...x, status: st, since: hhmm(), ...(cause ? { cause } : {}) } : x)));
+    };
+    apply("cancelling");
+    const ok = cancelScenario === "confirm";
+    setTimeout(() => { const r = resolveCancel(prev, ok, `${s.agent} on ${h.name} did not acknowledge within 10 s`); apply(r.status, r.cause); toast(ok ? `${s.name} cancelled on ${h.name}` : `${s.name}: cancel not confirmed · back to ${STATUS[prev].label}`); }, 1300);
+  }, [sessions, hosts, mapPane, toast, cancelScenario]);
+  /** Review-layer demo states. Reset demo clears stored state and reloads; the rest change only what they name. */
+  const applyDemo = useCallback((k: string) => {
+    if (k === "first" || k === "reset") { try { Object.keys(localStorage).filter((x) => x.startsWith("tau.")).forEach((x) => localStorage.removeItem(x)); } catch { /* ignore */ } window.location.reload(); return; }
+    if (k === "restore") { window.location.reload(); return; }
+    if (k === "local-only" || k === "empty") {
+      setHosts((hs) => hs.filter((h) => h.kind === "local")); setProjects((ps) => ps.filter((p) => p.hostId === LOCAL_ID));
+      setDetached([]); setDiscovered([]); setProjectId(HOME_PROJECT); setStartOpen(false);
+      setQueue((q) => ({ ...q, jobs: q.jobs.filter((j) => j.from.hostId === LOCAL_ID && j.to.hostId === LOCAL_ID) })); setTunnels((ts) => ts.filter((x) => x.hostId === LOCAL_ID));
+      setTabs((m) => (k === "empty" ? Object.fromEntries(Object.keys(m).map((x) => [x, []])) : Object.fromEntries(Object.entries(m).filter(([pid]) => baseProjects.find((p) => p.id === pid)?.hostId === LOCAL_ID))));
+      toast(k === "empty" ? "Demo: This computer only, no open tabs" : "Demo: This computer only, no SSH hosts"); return;
+    }
+    if (k === "rail") { setNavOpen(false); return; }
+    if (k === "collapsed") { setNavOpen(true); setClosed(Object.fromEntries([...hosts.map((h) => [nodeKey("h", h.id), true]), ...projects.map((p) => [nodeKey("p", p.id), true])])); return; }
+    if (k === "tray") { setLife("tray"); return; }
+    if (k === "start") { setStartOpen(true); return; }
+  }, [hosts, projects, toast]);
   const setShell = useCallback((hostId: string, sh: string) => { setShells((s) => ({ ...s, [hostId]: sh })); }, []);
 
   /** Add a host. Connected hosts come with their preflight; saved-only hosts have no shells until a preflight runs. */
@@ -613,6 +659,7 @@ function useTauState() {
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };

@@ -22,7 +22,9 @@ export interface Pane { id: string; title: string; kind: "shell" | "agent"; shel
   /** Agent panes only: reported task status and session metadata. */
   cwd?: string; agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string }
 export type TabType = "terminal" | "agent" | "preview" | "settings";
-export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string }
+export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string;
+  /** tmux windows when there are more than fit as panes; the tab shows one at a time with a switcher. */
+  windows?: { index: number; name: string; cwd?: string }[]; activeWindow?: number }
 
 export const AGENTS = ["Claude Code", "Codex", "OpenCode", "Hermes", "oh-my-pi", "Pi", "Cursor"] as const;
 export const AGENT_CMD: Record<string, string> = { "Claude Code": "claude", Codex: "codex", OpenCode: "opencode", Hermes: "hermes", "oh-my-pi": "omp", Pi: "pi", Cursor: "agent" };
@@ -226,12 +228,13 @@ export const initialInventory = (): Record<string, HostInventory> => ({
   staging: { hostId: "staging", runtimes: [{ name: "tmux", version: "3.4" }], scannedAt: "14:02" },
 });
 export const initialDiscovered = (): DiscoveredSession[] => [
+  { hostId: "pi-lab", runtime: "tmux", id: "$1", name: "ops", created: "07:55", windows: [{ index: 0, name: "ha-logs", cwd: "~/home-assistant" }, { index: 1, name: "zigbee2mqtt", cwd: "~/home-assistant" }, { index: 2, name: "sensors", cwd: "~/sensors" }, { index: 3, name: "restic", cwd: "~/backup-scripts" }, { index: 4, name: "htop" }, { index: 5, name: "journal" }] },
   { hostId: "dev-box", runtime: "tmux", id: "$3", name: "synapse", created: "09:12", windows: [{ index: 0, name: "dev", cwd: "~/synapse" }, { index: 1, name: "logs", cwd: "/home/vinh/synapse/logs" }] },
   { hostId: "dev-box", runtime: "tmux", id: "$5", name: "work", created: "08:47", windows: [{ index: 0, name: "api", cwd: "~/synapse" }, { index: 1, name: "runbooks", cwd: "~/cloudops-copilot" }, { index: 2, name: "htop" }] },
 ];
 /** What the next Rescan finds per host (mock). Keyed by attempt so Retry can resolve a permission error. */
 export function scanResult(hostId: string, attempt: number): { inv: Omit<HostInventory, "scannedAt">; sessions: DiscoveredSession[] } | null {
-  if (hostId === "dev-box") return { inv: { hostId, runtimes: [{ name: "tmux", version: "3.4" }] }, sessions: [...initialDiscovered(), { hostId, runtime: "tmux", id: "$7", name: "scratch", created: "14:11", windows: [{ index: 0, name: "zsh", cwd: "~/tmp/scratch" }] }] };
+  if (hostId === "dev-box") return { inv: { hostId, runtimes: [{ name: "tmux", version: "3.4" }] }, sessions: [...initialDiscovered().filter((x) => x.hostId === hostId), { hostId, runtime: "tmux", id: "$7", name: "scratch", created: "14:11", windows: [{ index: 0, name: "zsh", cwd: "~/tmp/scratch" }] }] };
   if (hostId === "db-replica") return attempt < 1
     ? { inv: { hostId, runtimes: [{ name: "tmux", version: "3.3a" }], error: "tmux found, session list denied: permission error on /tmp/tmux-1001" }, sessions: [] }
     : { inv: { hostId, runtimes: [{ name: "tmux", version: "3.3a" }] }, sessions: [{ hostId, runtime: "tmux", id: "$2", name: "lag-watch", created: "12:30", windows: [{ index: 0, name: "psql", cwd: "/var/lib/postgresql/replication" }] }] };

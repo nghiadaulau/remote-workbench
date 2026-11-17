@@ -1362,3 +1362,22 @@
 .tm .td-set-upd>button,.tm .td-set-upd .td-primary{justify-self:start;width:auto}
 .tm .td-agents-tools .td-seg{display:flex;width:100%}
 .tm .td-agents-tools .td-seg>button{flex:1 1 0;justify-content:center}
+
+/* Round 11: window switcher, agent cancel, phone chrome */
+.tm .td-phone-status svg{width:14px;height:14px;margin-left:4px}
+.tm .td-winbar{display:flex;align-items:center;gap:var(--sp-1);padding:var(--sp-1) var(--sp-2);border-bottom:1px solid var(--tm-line);overflow-x:auto;flex-shrink:0;scrollbar-width:thin}
+.tm .td-winbar button{height:var(--ctl-h-sm);padding:0 var(--sp-2);border-radius:var(--r-sm);color:var(--tm-text-2);font-size:var(--fs-sm);white-space:nowrap;flex-shrink:0}
+.tm .td-winbar button:hover{background:var(--tm-hover)}
+.tm .td-winbar button.on{background:var(--tm-select);color:var(--tm-text);font-weight:var(--fw-medium)}
+.tm .td-winbar button:focus-visible{box-shadow:var(--focus-ring)}
+.tm .td-agent-rows li{position:relative}
+.tm .td-agent-cancel{position:absolute;right:4px;top:4px;opacity:0}
+.tm .td-agent-rows li:hover .td-agent-cancel,.tm .td-agent-cancel:focus-visible{opacity:1}
+.tm .td-mobile-page .td-agent-cancel{opacity:1;width:44px;height:44px}
+.tm .td-mobile-page .td-winbar button{height:44px}
+.tm .td-prod-banner{display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-1) var(--sp-3);background:var(--tm-danger-bg);color:var(--tm-red);font-size:var(--fs-xs);font-weight:var(--fw-medium);flex-shrink:0}
+.tm .td-prod-banner svg{width:14px;height:14px}
+@media (orientation:landscape) and (max-height:500px){.tm .td-phone-nav button{min-height:44px;padding-block:2px}.tm .td-phone-nav svg{display:none}}
+.tm .td-phone-head > button{min-width:44px;min-height:44px}
+.tm .td-phone-context button{min-height:44px}
+.tm .td-keybar button{min-height:44px}

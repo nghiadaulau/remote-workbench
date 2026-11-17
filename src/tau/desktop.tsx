@@ -1,3 +1,4 @@
+import { WindowSwitcher } from "./parts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop, Grip, WifiOff, RefreshCw } from "lucide-react";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
@@ -49,6 +50,7 @@ function Work() {
           <button onClick={() => t.setOverlay({ kind: "addhost" })}>Connect SSH host</button><button onClick={() => t.openProject("local-tauminus")}>Open a project</button>
           <button className="td-hint-close" aria-label="Dismiss hint" onClick={() => t.setHintDismissed(true)}><X /></button></div>
       )}
+      <WindowSwitcher tab={tab} />
       <SplitPanes key={tab.id} />
     </div>
   );

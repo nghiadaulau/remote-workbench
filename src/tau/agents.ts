@@ -42,7 +42,7 @@ export function sessionsFrom(tabs: Record<string, Tab[]>, projects: Project[], d
   return [...out, ...detached.filter((d) => !out.some((o) => o.id === d.id))];
 }
 export function paneSession(pane: Pane, t: Tab, p: Project): AgentSession {
-  return { id: pane.sessionId ?? pane.id, agent: pane.agent ?? pane.title, name: pane.task ?? t.name, hostId: p.hostId, projectId: p.id, status: pane.question ? "needs-input" : pane.agentStatus ?? "unknown", since: pane.since ?? "", started: pane.started ?? 0, tabId: t.id, paneId: pane.id, ...(pane.cause ? { cause: pane.cause } : {}) };
+  return { id: pane.sessionId ?? pane.id, agent: pane.agent ?? pane.title, name: pane.task ?? t.name, hostId: p.hostId, projectId: p.id, status: pane.agentStatus === "cancelling" ? "cancelling" : pane.question ? "needs-input" : pane.agentStatus ?? "unknown", since: pane.since ?? "", started: pane.started ?? 0, tabId: t.id, paneId: pane.id, ...(pane.cause ? { cause: pane.cause } : {}) };
 }
 
 const RANK: Record<AgentStatus, number> = { "needs-input": 0, failed: 0, working: 1, cancelling: 1, idle: 2, starting: 3, unknown: 3, completed: 4, cancelled: 4 };
@@ -71,6 +71,12 @@ export const onTabClosed = (s: AgentSession): AgentSession => { const { tabId: _
 export const onConnectionLost = (s: AgentSession): AgentSession => s;
 /** A running process alone proves nothing about the task. */
 export const statusFromProcess = (_processAlive: boolean): AgentStatus => "unknown";
+/** Cancel is possible while the task could still be running. */
+export const canCancel = (st: AgentStatus) => !isFinished(st) && st !== "failed" && st !== "cancelling" && st !== "unknown";
+/** Resolve a pending cancel: confirmed → Cancelled; not confirmed → back to the status before the request, with the reason. */
+export function resolveCancel(prev: AgentStatus, confirmed: boolean, reason?: string): { status: AgentStatus; cause?: string } {
+  return confirmed ? { status: "cancelled" } : { status: prev, cause: `Cancel not confirmed: ${reason ?? "agent did not respond"}` };
+}
 /** A cancel request is pending until the agent confirms it. */
 export const requestCancel = (s: AgentSession): AgentSession => (isFinished(s.status) || s.status === "failed" ? s : { ...s, status: "cancelling" });
 

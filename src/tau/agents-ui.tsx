@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Asterisk, Ban, Bot, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, Code, Feather, Hexagon, MessageSquareDot, MousePointer2, Pi, Search, WifiOff, type LucideIcon } from "lucide-react";
-import { STATUS, agentStatusUnavailable, filterSessions, isStale, unavailableText, offlineText, type AgentFilter, type AgentStatus } from "./agents";
+import { Asterisk, Ban, Bot, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, Code, Feather, Hexagon, MessageSquareDot, MousePointer2, Pi, Search, WifiOff, type LucideIcon , CircleStop } from "lucide-react";
+import { STATUS, agentStatusUnavailable, filterSessions, isStale, unavailableText, offlineText, type AgentFilter, type AgentStatus , canCancel } from "./agents";
 import { useTau } from "./store";
 
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -23,6 +23,13 @@ export function StatusMark({ status, iconOnly, stale, short }: { status: AgentSt
 const FILTERS: [AgentFilter, string][] = [["active", "All active"], ["input", "Needs input"], ["recent", "Recent"]];
 
 /** Cross-host agent sessions. Same rows in the sidebar region, the rail flyout and (round 11) mobile. */
+/** Cancel for an agent pane; hidden once the task is finished, failed or already cancelling. */
+export function CancelAgent({ paneId }: { paneId: string }) {
+  const t = useTau(); const s = t.sessions.find((x) => x.paneId === paneId);
+  if (!s || !canCancel(s.status)) return null;
+  return <button onClick={() => t.cancelSession(s.id)} data-tip={`Cancel task on ${t.hosts.find((h) => h.id === s.hostId)?.name}`} aria-label={`Cancel ${s.name}`}><CircleStop /></button>;
+}
+
 export function AgentsList({ onPick }: { onPick?: () => void }) {
   const t = useTau(); const [f, setF] = useState<AgentFilter>("active"); const [q, setQ] = useState("");
   const rows = filterSessions(t.sessions, f, q, t.hosts, t.projects);
@@ -54,6 +61,7 @@ export function AgentsList({ onPick }: { onPick?: () => void }) {
                   </span>
                 </span>
               </button>
+              {canCancel(s.status) && !stale && <button className="td-icon-btn td-agent-cancel" data-tip={`Cancel ${s.name}`} aria-label={`Cancel ${s.name} on ${h.name}`} onClick={() => t.cancelSession(s.id)}><CircleStop /></button>}
             </li>
           );
         })}
