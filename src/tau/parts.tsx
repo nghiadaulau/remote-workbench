@@ -4,6 +4,7 @@ import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench
 import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, shareParticipants, type Pane, type Tab } from "./data";
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
+import { AddHostDialog } from "./addhost";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
 import { Boxes, Info, Radar, ScanSearch } from "lucide-react";
@@ -118,6 +119,25 @@ function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
   return <span className={cx("td-dot", h.status === "reconnecting" && "amber")} role="img" aria-label={h.status} data-tip={h.status === "reconnecting" ? "Reconnecting" : "Connected"} />;
 }
 
+/** Draggable boundary between Hosts and Agents. Same look and keys as the workspace separators. */
+function RegionDivider() {
+  const t = useTau(); const ref = useRef<HTMLDivElement>(null);
+  const drag = (e: React.PointerEvent) => {
+    const col = ref.current?.closest(".td-side-col") as HTMLElement | null; if (!col) return;
+    e.preventDefault(); (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    const r = col.getBoundingClientRect(); const bottom = col.querySelector(".td-sidebar-bottom")?.getBoundingClientRect().top ?? r.bottom;
+    const top = col.querySelector(".td-region")?.getBoundingClientRect().top ?? r.top;
+    const move = (ev: PointerEvent) => t.setRegionPct(((bottom - ev.clientY) / (bottom - top)) * 100);
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
+  const key = (e: React.KeyboardEvent) => {
+    const m: Record<string, number> = { ArrowUp: t.regionPct + 5, ArrowDown: t.regionPct - 5, Home: 75, End: 20 };
+    if (e.key in m) { e.preventDefault(); t.setRegionPct(m[e.key]!); }
+  };
+  return <div ref={ref} className="td-region-sep" role="separator" aria-orientation="horizontal" aria-label="Resize Hosts and Agents" aria-valuenow={t.regionPct} aria-valuemin={20} aria-valuemax={75} tabIndex={0} onPointerDown={drag} onKeyDown={key} />;
+}
+
 export function RuntimeIcon({ kind }: { kind: "tmux" | "herdr" }) { return kind === "herdr" ? <Boxes className="td-rt-ico" aria-hidden /> : <Layers className="td-rt-ico" aria-hidden />; }
 /** Runtime marker on a tab row. Plain terminals show nothing; the info popover states it. */
 function RuntimeMark({ tab }: { tab: Tab }) {
@@ -225,7 +245,8 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
         })}
       </div>}
     </section>
-    <section className={cx("td-region td-region-agents", t.isOpen("r:agents") && "open")} aria-label="Agents">
+    {regionOpen && t.isOpen("r:agents") && <RegionDivider />}
+    <section className={cx("td-region td-region-agents", t.isOpen("r:agents") && "open")} aria-label="Agents" style={regionOpen && t.isOpen("r:agents") ? { flex: `0 0 ${t.regionPct}%`, height: "auto" } : undefined}>
       <div className="td-region-head">
         <button className="td-region-toggle" aria-expanded={t.isOpen("r:agents")} onClick={() => t.toggleNode("r:agents")}><ChevronRight className={cx("td-region-chev", t.isOpen("r:agents") && "open")} />Agents<span className="td-count">{t.sessions.length}</span>{t.needsInput > 0 && <NeedsInput count={t.needsInput} />}</button>
       </div>
@@ -623,22 +644,12 @@ export function AttentionItems({ onGo }: { onGo?: () => void }) {
 
 export function Overlays() {
   const t = useTau(); const o = t.overlay;
-  const [addr, setAddr] = useState("");
   const [typed, setTyped] = useState("");
   const [shareState, setShareState] = useState<{ control: string; sharing: boolean }>({ control: "You", sharing: true });
   if (!o) return null;
   const close = () => { t.setOverlay(null); setTyped(""); };
   if (o.kind === "attention") return <Dialog size="md" title="Needs input" description={`${t.needsInput} waiting for a reply across all hosts`} onClose={close}><AttentionItems /></Dialog>;
-  if (o.kind === "addhost") {
-    const go = () => { if (!addr.trim()) return; t.setOverlay(null); t.setOnboarding({ address: addr.trim() }); setAddr(""); };
-    return (
-      <Dialog size="md" title="Add host" description="Tauminus connects over SSH and runs a preflight to find shells, agents and tmux or Herdr." onClose={() => { close(); setAddr(""); }} dirty={!!addr.trim()}
-        footer={<><button onClick={() => { close(); setAddr(""); }}>Cancel</button><button className="td-primary" disabled={!addr.trim()} data-reason="Enter an SSH address" onClick={go}>Connect and run preflight</button></>}>
-        <label className="td-field">SSH address<input aria-label="SSH address" placeholder="user@hostname" value={addr} onChange={(e) => setAddr(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") go(); }} /></label>
-        <p className="td-small td-muted">Found in ~/.ssh/config: <button className="td-link" onClick={() => setAddr("vinh@build-01.internal")}>build-01</button> <button className="td-link" onClick={() => setAddr("ci@timeout.example")}>ci-runner</button></p>
-      </Dialog>
-    );
-  }
+  if (o.kind === "addhost") return <AddHostDialog onClose={close} />;
   if (o.kind === "quit") {
     const localTabs = t.projects.filter((p) => p.hostId === LOCAL_ID).flatMap((p) => t.tabs[p.id] ?? []).filter((x) => x.type === "terminal" || x.type === "agent");
     const forwards = t.ports.filter((p) => p.on).length;
@@ -712,85 +723,6 @@ export function Overlays() {
   return null;
 }
 
-/* ---------- SSH onboarding ---------- */
-export function Onboarding() {
-  const t = useTau(); const ob = t.onboarding;
-  const [step, setStep] = useState<"connecting" | "fingerprint" | "failed" | "password" | "environment" | "sessions" | "installing" | "ready">("connecting");
-  const [shell, setShell] = useState("bash");
-  const [runtime, setRuntime] = useState<"tmux" | "herdr" | "ssh">("tmux");
-  const [pw, setPw] = useState("");
-  const addr = ob?.address ?? "";
-  const user = addr.includes("@") ? addr.split("@")[0]! : "vinh";
-  const hostPart = addr.includes("@") ? addr.split("@")[1]! : addr;
-  const name = hostPart.split(".")[0] || "new-host";
-  const herdr = /herdr/.test(addr), neither = /bare|fresh/.test(addr);
-  useEffect(() => {
-    if (!ob) return; setStep("connecting");
-    const id = setTimeout(() => setStep(/timeout|fail/.test(addr) ? "failed" : /pass/.test(addr) ? "password" : "fingerprint"), 900);
-    setRuntime(herdr ? "herdr" : neither ? "ssh" : "tmux");
-    return () => clearTimeout(id);
-  }, [ob]); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!ob) return null;
-  const close = () => t.setOnboarding(null);
-  const stepLabel = step === "sessions" || step === "installing" ? "Sessions" : step === "ready" ? "Ready" : step === "environment" ? "Environment" : step === "failed" ? "Connection failed" : step === "password" ? "Authenticate" : step === "fingerprint" ? "Verify host" : "Connecting";
-  const connected = ["environment", "sessions", "installing", "ready"].includes(step);
-  return (
-    <div className="td-overlay td-setup-overlay" onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
-      <div className="td-onboard anim-in" role="dialog" aria-label="Host onboarding">
-        <div className="td-onboard-header"><Server /> Add host <small>{name} · {user}@{hostPart}</small><button onClick={close} aria-label="Close onboarding" style={{ marginLeft: 8 }}><X /></button></div>
-        <div className="td-steps">{connected ? <span className="td-green">✓ Connected</span> : <span>SSH</span>}<ChevronRight /><b>{stepLabel}</b></div>
-        {step === "connecting" && <><h3>Connecting to {hostPart}…</h3><p>Using your SSH agent and ~/.ssh/config.</p><div className="td-check"><RefreshCw className="live" /> Resolving host and negotiating keys</div></>}
-        {step === "failed" && (<>
-          <h3>Couldn't reach {hostPart}.</h3><p>Connection timed out after 10 s. The host may be behind a bastion, or port 22 is filtered.</p>
-          <div className="td-check" style={{ color: "var(--tm-red)" }}><X /> Network timeout · no response on {hostPart}:22<small>Not an authentication error</small></div>
-          <div className="td-runtime-options"><label className="td-runtime-option"><input type="radio" name="fix" defaultChecked /><span><strong>Retry through bastion (ProxyJump)</strong><small>Uses the Development group's jump host.</small></span></label></div>
-          <div className="td-onboard-footer"><button onClick={close}><ArrowLeft /> Edit address</button><button className="td-primary" onClick={() => { setStep("connecting"); setTimeout(() => setStep("fingerprint"), 900); }}>Retry via bastion</button></div>
-        </>)}
-        {step === "password" && (<>
-          <h3>Password required.</h3><p>No key in your agent was accepted by {hostPart}. You can use a password once and install a key afterwards.</p>
-          <label className="td-shell-label">Password for {user}<input type="password" className="td-host-input" aria-label="Password" value={pw} onChange={(e) => setPw(e.target.value)} /></label>
-          <div className="td-onboard-footer"><small>Never written to history or logs.</small><button className="td-primary" disabled={!pw} onClick={() => setStep("fingerprint")}>Sign in</button></div>
-        </>)}
-        {step === "fingerprint" && (<>
-          <h3>Verify this host.</h3><p>First connection to {hostPart}. Compare the fingerprint with your server before trusting it.</p>
-          <div className="td-command-code" style={{ font: "12px/1.9 'JetBrains Mono',monospace", padding: 12, background: "var(--tm-bg)", border: "1px solid var(--tm-line)", borderRadius: 6, margin: "0 0 18px" }}>ED25519  SHA256:q3Vt9r0kX1mLw2Hc8YpZf4oJ7nB6sA5dE0uT2gRiK9s</div>
-          <div className="td-onboard-footer"><button onClick={close}>Cancel</button><button className="td-primary" onClick={() => setStep("environment")}>Trust and connect</button></div>
-        </>)}
-        {step === "environment" && (<>
-          <h3>Your host is ready to configure.</h3><p>Preflight found these shells and coding agents on {name}.</p>
-          <div className="td-check"><Check /> Ubuntu · SSH connected<small>Checked just now</small></div>
-          <label className="td-shell-label">Default terminal<select value={shell} onChange={(e) => setShell(e.target.value)}><option value="bash">bash</option><option value="zsh">zsh</option><option value="pwsh">pwsh · PowerShell</option></select></label>
-          <p className="td-small td-muted">bash, zsh and PowerShell detected. Used for new terminals on this host.</p>
-          <h4 className="td-setup-agent-heading">Coding agents</h4>
-          <div className="td-setup-agents">{AGENTS.map((a, i) => <div key={a} className="td-detected-row"><span>{a}</span><small className={i < 5 ? "td-green" : "td-muted"}>{i < 5 ? "Detected" : "Not installed"}</small></div>)}</div>
-          <div className="td-onboard-footer" style={{ marginTop: 18 }}><small>Available directly from New tab.</small><button className="td-primary" onClick={() => setStep("sessions")}>Continue <ArrowRight /></button></div>
-        </>)}
-        {(step === "sessions" || step === "installing") && (<>
-          <h3>Keep your work running.</h3><p>Default terminal: <strong>{shell}</strong> · {name}</p>
-          <div className="td-check">{herdr || neither ? <span className="td-muted">–</span> : <Check />} {herdr || neither ? "tmux not installed" : "tmux detected"}<small>{herdr || neither ? "" : "3 running sessions"}</small></div>
-          <div className="td-check">{herdr ? <Check /> : <span className="td-muted">–</span>} {herdr ? "Herdr Core detected" : "Herdr Core not installed"}<small>{herdr ? "2 sessions · compatible" : "Compatible"}</small></div>
-          <div className="td-runtime-options">
-            {([...(herdr ? [["herdr", "Use existing Herdr", "Attach existing Herdr sessions. No installation needed."]] : neither ? [] : [["tmux", "Use existing tmux", "Attach existing sessions. No installation needed."]]), ...(herdr ? [] : [["herdr", "Install Herdr Core", "Install automatically after you continue. Existing tmux sessions stay available."]]), ["ssh", "Continue with SSH only", "Terminal, files and forwarding without persistent sessions."]] as [string, string, string][]).map(([v, title, d]) => (
-              <label key={v} className="td-runtime-option"><input type="radio" name="td-runtime" value={v} checked={runtime === v} onChange={() => setRuntime(v as typeof runtime)} /><span><strong>{title}</strong><small>{d}</small></span></label>
-            ))}
-          </div>
-          <div className="td-onboard-footer"><button onClick={() => setStep("environment")}><ArrowLeft /> Environment</button>
-            <button className="td-primary" disabled={step === "installing"} onClick={() => { if (runtime === "herdr" && !herdr) { setStep("installing"); setTimeout(() => setStep("ready"), 1500); } else setStep("ready"); }}>{step === "installing" ? "Installing…" : runtime === "herdr" ? (herdr ? "Use Herdr" : "Install and verify") : runtime === "tmux" ? "Use tmux" : "Continue"}</button></div>
-        </>)}
-        {step === "ready" && (<>
-          <h3>Your host is ready.</h3><p>{name} · {shell} by default</p>
-          <div className="td-install-result">
-            <div className="td-check"><Check /> {runtime === "herdr" ? (herdr ? "Existing Herdr sessions available" : "Herdr Core installed and verified") : runtime === "tmux" ? "Existing tmux sessions available" : "SSH connection verified"}</div>
-            <div className="td-check"><Check /> Shell preference saved for this host</div>
-            <div className="td-check"><Check /> Coding agents available in New tab</div>
-            <div className="td-check"><Check /> Existing sessions preserved</div>
-          </div>
-          <div className="td-onboard-footer"><button onClick={() => setStep("environment")}><ArrowLeft /> Environment</button><button className="td-primary" onClick={() => { t.addHost({ name, user, addr: hostPart, runtime, shell }); t.toast(`Host ready · default terminal ${shell}`); }}>Open host</button></div>
-        </>)}
-      </div>
-    </div>
-  );
-}
 
 export const AgentCmd = AGENT_CMD;
 
@@ -807,6 +739,7 @@ function SidebarMore() {
       <button ref={btn} className="td-icon-only" aria-label="More sidebar actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}><MoreHorizontal /></button>
       {open && <div ref={menu} className="td-menu td-side-menu anim-in" role="menu" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); btn.current?.focus(); } }}>
         <button role="menuitem" className="td-launch-item" onClick={() => { setOpen(false); t.resetLayout(); btn.current?.focus(); }}><LayoutTemplate /><span>Reset layout</span><small>sizes only</small></button>
+        <button role="menuitem" className="td-launch-item" onClick={() => { setOpen(false); t.setStartOpen(true); }}><LayoutTemplate /><span>Open start screen</span></button>
       </div>}
     </span>
   );

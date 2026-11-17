@@ -1,0 +1,49 @@
+import { FolderOpen, History, Server, SquareTerminal } from "lucide-react";
+import { useTau } from "./store";
+import { STATUS } from "./agents";
+
+/** Start screen: four paths into work. Rows, not cards; recent data comes from the store. */
+export function StartScreen() {
+  const t = useTau();
+  const recentProjects = [...t.recent.filter((r) => r.startsWith("nav.project.")).map((r) => r.slice(12)), ...t.projects.filter((p) => p.hostId !== "local" || p.id !== "local-home").map((p) => p.id)]
+    .filter((id, i, a) => a.indexOf(id) === i).map((id) => t.projects.find((p) => p.id === id)).filter((p): p is NonNullable<typeof p> => !!p).slice(0, 4);
+  const recentSessions = [...t.sessions].filter((s) => s.since).sort((a, b) => b.since.localeCompare(a.since)).slice(0, 3);
+  const hn = (id: string) => t.hosts.find((h) => h.id === id)?.name ?? "";
+  const close = () => t.setStartOpen(false);
+  const show = t.settings.showStart !== false;
+  return (
+    <main className="td-start" aria-label="Start">
+      <div className="td-start-inner">
+        <h2 className="td-start-title">Start</h2>
+        <p className="td-start-sub">Pick up where you left off, or open something new.</p>
+        <section className="td-start-path">
+          <SquareTerminal aria-hidden />
+          <div><h3>Open local terminal</h3><p>{t.shells["local"] === "pwsh" ? "PowerShell" : t.shells["local"]} on This computer. No account or SSH needed.</p></div>
+          <button className="td-start-act" autoFocus onClick={() => { close(); t.newLocalTerminal(); }}>Open terminal</button>
+        </section>
+        <section className="td-start-path">
+          <Server aria-hidden />
+          <div><h3>Connect host</h3><p>SSH with a preflight for shells, agents and tmux or Herdr. Or import from ~/.ssh/config.</p></div>
+          <button className="td-start-act" onClick={() => t.setOverlay({ kind: "addhost" })}>Add host…</button>
+        </section>
+        <section className="td-start-path">
+          <FolderOpen aria-hidden />
+          <div><h3>Open project</h3><p>Recent projects across hosts.</p></div>
+          <button className="td-start-act" onClick={() => t.openPalette("projects")}>Browse…</button>
+          <ul className="td-start-recent">{recentProjects.map((p) => <li key={p.id}><button onClick={() => { close(); t.openProject(p.id); }}>{p.name}<span className="td-muted td-mono td-small">{hn(p.hostId)} · {p.path}</span></button></li>)}</ul>
+        </section>
+        <section className="td-start-path">
+          <History aria-hidden />
+          <div><h3>Resume session</h3><p>Last agent sessions with host and time. Persistent sessions reattach.</p></div>
+          <button className="td-start-act" onClick={close}>Restore workspace</button>
+          <ul className="td-start-recent">{recentSessions.map((s) => <li key={s.id}><button onClick={() => { close(); t.goSession(s.id); }}>{s.name}<span className="td-muted td-small">{hn(s.hostId)} · {STATUS[s.status].label}</span><small>{s.since}</small></button></li>)}</ul>
+        </section>
+        <div className="td-start-foot">
+          <label><input type="checkbox" checked={show} onChange={(e) => t.setSettings({ ...t.settings, showStart: e.target.checked })} /> Show at startup</label>
+          <span className="td-small td-dim">When restore is on and a workspace exists, the workspace opens instead.</span>
+          <button onClick={close}>Close</button>
+        </div>
+      </div>
+    </main>
+  );
+}

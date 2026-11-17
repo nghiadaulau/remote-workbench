@@ -2,7 +2,8 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop, Grip, WifiOff, RefreshCw } from "lucide-react";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
-import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Onboarding, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { StartScreen } from "./start";
+import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { HostTools } from "./tools";
 import { Palette } from "./palette";
 
@@ -263,7 +264,8 @@ function AppWindow() {
         <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>
         <WindowControls />
       </header>
-      <Body plusRef={plusRef} sheetNav={sheetNav} setSheetNav={setSheetNav} sheetInsp={sheetInsp} setSheetInsp={setSheetInsp} onMode={setMode} />
+      {t.startOpen && <StartScreen />}
+      <div style={{ display: t.startOpen ? "none" : "contents" }}><Body plusRef={plusRef} sheetNav={sheetNav} setSheetNav={setSheetNav} sheetInsp={sheetInsp} setSheetInsp={setSheetInsp} onMode={setMode} /></div>
       <footer className="td-footer">
         <span><Link2 /> {h.kind === "local" ? "Local shell" : `${h.runtime} · ${h.status}`}</span>
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
@@ -277,7 +279,7 @@ function AppWindow() {
         onKeyDown={(e) => { const d = e.shiftKey ? 80 : 20; const m: Record<string, [number, number]> = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }; const v = m[e.key]; if (v) { e.preventDefault(); sizeBy(v[0], v[1]); } }}><Grip /></button>}
       {t.tools && <HostTools />}
       <Overlays />
-      <Onboarding />
+      
       {t.palette && <Palette />}
     </div>
   );

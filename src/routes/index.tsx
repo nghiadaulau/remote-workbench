@@ -5,6 +5,7 @@ import { TauProvider, readSettings, useTau, type Platform, type ThemePref } from
 import { Desktop } from "@/tau/desktop";
 import { Mobile } from "@/tau/mobile";
 import { cx } from "@/tau/parts";
+import { SCENARIOS, type Scenario } from "@/tau/addhost-logic";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -36,6 +37,8 @@ function ReviewLayer() {
           <Seg label="Device" value={t.device} set={t.setDevice} items={[["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]]} />
           <Seg<ThemePref> label="Theme" value={t.theme} set={t.setTheme} items={[["system", "System", Laptop2], ["dark", "Dark", Moon], ["light", "Light", Sun]]} />
           {t.device === "desktop" && <Seg<Platform> label="Platform" value={t.platform} set={t.setPlatform} items={[["windows", "Windows", Monitor], ["mac", "macOS", Laptop2]]} />}
+          <label className="td-review-select"><span>Add host scenario</span><select aria-label="Add host scenario" value={t.scenario} onChange={(e) => t.setScenario(e.target.value as Scenario)}>{SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
+          <button className="td-review-btn" onClick={() => t.setOverlay({ kind: "addhost" })}>Open Add host</button>
           <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
         </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
       </div>

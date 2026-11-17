@@ -2,7 +2,8 @@ import { useState } from "react";
 import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "lucide-react";
 import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
-import { AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, Onboarding, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
+import { StartScreen } from "./start";
+import { AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
 
 const NAV: [MobileView, typeof TerminalIcon][] = [["Terminal", TerminalIcon], ["Files", Folder], ["Changes", GitPullRequest], ["Ports", Plug], ["More", Ellipsis]];
 
@@ -55,6 +56,7 @@ export function Mobile() {
       <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add SSH host</button>
       <p className="td-small td-muted" style={{ marginTop: 12 }}>Phones resume sessions running on your computer or hosts; there is no phone-native shell.</p></div>
   );
+  if (t.startOpen) body = <StartScreen />;
   return (
     <div className="tm td-mobile-page">
       <div className={cx("td-phone", h.env === "production" && "td-prod")}>
@@ -73,7 +75,7 @@ export function Mobile() {
         <nav className="td-phone-nav" aria-label="Workspace views">{NAV.map(([id, I]) => <button key={id} className={v === id ? "active" : undefined} aria-current={v === id ? "page" : undefined} onClick={() => { if (id === "Changes") t.setDoc(null); go(id); }}><I />{id}</button>)}</nav>
         <div className="td-phone-home" />
         {t.toastMsg && <div className="td-toast" role="status">{t.toastMsg}</div>}
-        <Overlays /><Onboarding />
+        <Overlays />
       </div>
     </div>
   );

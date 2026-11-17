@@ -38,7 +38,8 @@ export function within(cwd: string, root: string, h: Pick<Host, "os" | "home">) 
 /** Project for a CWD: same host only, deepest root by directory boundary. Home-folder projects are not used as catch-alls. */
 export function matchProject(cwd: string | undefined, hostId: string, projects: Project[], hosts: Host[]): { projectId: string; exact: boolean } | null {
   const h = hosts.find((x) => x.id === hostId); if (!h || !cwd) return null;
-  const hits = projects.filter((p) => p.hostId === hostId && within(cwd, p.path, h)).sort((a, b) => normPath(b.path, h).length - normPath(a.path, h).length);
+  const home = normPath(h.home, h);
+  const hits = projects.filter((p) => p.hostId === hostId && normPath(p.path, h) !== home && within(cwd, p.path, h)).sort((a, b) => normPath(b.path, h).length - normPath(a.path, h).length);
   const best = hits[0]; if (!best) return null;
   return { projectId: best.id, exact: normPath(cwd, h) === normPath(best.path, h) };
 }

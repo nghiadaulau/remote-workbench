@@ -5,8 +5,8 @@ import { initialInventory, initialDiscovered, scanResult, initialDetached, msysP
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
 export type Startup = "restore" | "new" | "tools";
-export interface Settings { startup: Startup }
-export const defaultSettings: Settings = { startup: "restore" };
+export interface Settings { startup: Startup; showStart?: boolean }
+export const defaultSettings: Settings = { startup: "restore", showStart: true };
 export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Terminal tools";
 export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you";
 export type Overlay =
@@ -41,6 +41,13 @@ export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boole
 const KEY = "tau.v2";
 const THEME_KEY = "tau.v2.theme";
 const SETTINGS_KEY = "tau.v2.settings";
+export const CONFIRMED_KEY = "tau.v2.confirmed";
+export const REGIONS_KEY = "tau.v2.regions";
+/** Agents region share of the sidebar (%), Hosts gets the rest. */
+export const REGION_LIMITS = { min: 20, max: 75, def: 40 } as const;
+export const clampRegion = (v: number) => Math.round(Math.min(REGION_LIMITS.max, Math.max(REGION_LIMITS.min, Number.isFinite(v) ? v : REGION_LIMITS.def)));
+/** Start screen at launch: shown unless restore is on and a workspace exists; first launch always shows it. */
+export const showStartAtLaunch = (s: Settings, hasWorkspace: boolean) => !hasWorkspace || (s.showStart !== false && !(s.startup === "restore" && hasWorkspace));
 export const LAYOUT_KEY = "tau.v2.layout";
 export const TREE_KEY = "tau.v2.tree";
 /** Rail width and drag thresholds. Collapse once a drag goes below RAIL_COLLAPSE_AT; expand only past RAIL_EXPAND_AT. */
@@ -172,6 +179,14 @@ function useTauState() {
   const [inventory, setInventory] = useState<Record<string, HostInventory>>(initialInventory);
   const [discovered, setDiscovered] = useState<DiscoveredSession[]>(initialDiscovered);
   const [confirmed, setConfirmed] = useState<Record<string, string>>({});
+  const confirmedLoaded = useRef(false);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(CONFIRMED_KEY) ?? "{}"); if (v && typeof v === "object") setConfirmed(Object.fromEntries(Object.entries(v).filter(([, x]) => typeof x === "string")) as Record<string, string>); } catch { /* ignore */ } confirmedLoaded.current = true; }, []);
+  useEffect(() => { if (!confirmedLoaded.current) return; try { localStorage.setItem(CONFIRMED_KEY, JSON.stringify(confirmed)); } catch { /* ignore */ } }, [confirmed]);
+  const [regionPct, setRegionPctState] = useState<number>(REGION_LIMITS.def);
+  useEffect(() => { try { const v = localStorage.getItem(REGIONS_KEY); if (v) setRegionPctState(clampRegion(Number(v))); } catch { /* ignore */ } }, []);
+  const setRegionPct = useCallback((v: number) => { const c = clampRegion(v); setRegionPctState(c); try { localStorage.setItem(REGIONS_KEY, String(c)); } catch { /* ignore */ } }, []);
+  const [scenario, setScenario] = useState<import("./addhost-logic").Scenario>("success");
+  const [startOpen, setStartOpen] = useState(false);
   const [scanning, setScanning] = useState<Record<string, boolean>>({});
   const scanAttempts = useRef<Record<string, number>>({});
   const sessions = useMemo(() => sortSessions(sessionsFrom(tabs, projects, detached)), [tabs, projects, detached]);
@@ -186,7 +201,7 @@ function useTauState() {
     setReveal((r) => ({ tabId, n: (r?.n ?? 0) + 1 }));
   }, [projects]);
   const openProject = useCallback((pid: string, tabId?: string, paneId?: string) => {
-    setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null);
+    setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null); setStartOpen(false);
     noteRecent(tabId ? `nav.tab.${tabId}` : `nav.project.${pid}`);
     if (tabId) revealPath(pid, tabId);
     if (!projects.find((x) => x.id === pid)?.branch) setInspector((i) => (i === "Changes" ? "Files" : i));
@@ -398,14 +413,18 @@ function useTauState() {
 
   const setShell = useCallback((hostId: string, sh: string) => { setShells((s) => ({ ...s, [hostId]: sh })); }, []);
 
-  const addHost = useCallback((o: { name: string; user: string; addr: string; runtime: Host["runtime"]; shell: string }) => {
+  /** Add a host. Connected hosts come with their preflight; saved-only hosts have no shells until a preflight runs. */
+  const addHost = useCallback((o: { name: string; user: string; addr: string; runtime: Host["runtime"]; shell: string; shells?: string[]; agents?: string[]; os?: string; connected?: boolean; inventory?: { name: string; version: string }[] }) => {
     const id = `h-${o.name}-${Date.now().toString(36)}`;
-    const h: Host = { id, name: o.name, kind: "ssh", os: "Ubuntu 24.04", user: o.user, addr: o.addr, shells: ["bash", "zsh", "pwsh"], defaultShell: o.shell, agents: ["Claude Code", "Codex", "OpenCode", "Hermes", "oh-my-pi"], runtime: o.runtime, status: "connected", home: `/home/${o.user}` };
+    const connected = o.connected !== false;
+    const h: Host = { id, name: o.name, kind: "ssh", os: o.os ?? "Unknown until preflight", user: o.user, addr: o.addr, shells: o.shells ?? (connected ? [o.shell] : []), defaultShell: o.shell, agents: o.agents ?? [], runtime: o.runtime, status: connected ? "connected" : "offline", home: `/home/${o.user}`, group: "Added" };
     const p: Project = { id: `${id}-home`, hostId: id, name: "~", path: "~" };
     setHosts((hs) => [...hs, h]); setProjects((ps) => [...ps, p]); setShells((s) => ({ ...s, [id]: o.shell }));
+    if (o.inventory) setInventory((m) => ({ ...m, [id]: { hostId: id, runtimes: o.inventory!, scannedAt: hhmm() } }));
+    if (!connected || !o.shell) { setTabs((m) => ({ ...m, [p.id]: [] })); setOverlay(null); return { hostId: id, projectId: p.id }; }
     const t: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: o.shell, layout: "rows", panes: [shellPane(id, "~", o.shell, [{ k: "muted", t: `${o.name} · ${o.runtime === "ssh" ? "SSH" : o.runtime} · ${o.shell}` }])] };
     setTabs((m) => ({ ...m, [p.id]: [t] })); setSelected((s) => ({ ...s, [p.id]: t.id }));
-    setProjectId(p.id); setOnboarding(null); setOverlay(null); setTools(null);
+    setProjectId(p.id); setOnboarding(null); setOverlay(null); setTools(null); setStartOpen(false);
     return { hostId: id, projectId: p.id };
   }, []);
 
@@ -438,6 +457,7 @@ function useTauState() {
     let saved: Saved | null = null;
     try { saved = JSON.parse(localStorage.getItem(KEY) ?? "null"); } catch { saved = null; }
     const action = startupAction(s.startup, !!saved?.tabs);
+    setStartOpen(showStartAtLaunch(s, !!saved?.tabs));
     if (action === "restore" && saved) {
       if (saved.extraHosts?.length) setHosts((hs) => [...hs, ...saved!.extraHosts.filter((x) => !hs.some((y) => y.id === x.id))]);
       if (saved.extraProjects?.length) setProjects((ps) => [...ps, ...saved!.extraProjects.filter((x) => !ps.some((y) => y.id === x.id))]);
@@ -461,7 +481,7 @@ function useTauState() {
   }, [booted, device, projectId, tabs, selected, inspector, inspectorOpen, shells, hosts, projects, hintDismissed]);
 
   return {
-    hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected, sessions, needsInput, connIssues, goSession, attaching, inventory, discovered, confirmed, scanning, rescan, attachDiscovered, createProjectFrom, placements,
+    hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected, sessions, needsInput, connIssues, regionPct, setRegionPct, scenario, setScenario, startOpen, setStartOpen, goSession, attaching, inventory, discovered, confirmed, scanning, rescan, attachDiscovered, createProjectFrom, placements,
     maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,

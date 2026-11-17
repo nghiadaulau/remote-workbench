@@ -13,7 +13,7 @@ export interface CommandCtx {
   canSplit: boolean;
   /** Every open tab across projects, so recent tabs can be reopened from the palette. */
   openTabs?: { id: string; name: string; projectId: string; target: string }[];
-  resetLayout?: () => void;
+  resetLayout?: () => void; openStart?: () => void;
   /** Agent sessions on every host; going to one never starts a new agent. */
   rescan?: (hostId: string) => void; scanning?: Record<string, boolean>;
   sessions?: { id: string; name: string; agent: string; target: string; status: string; disabled?: string }[]; goSession?: (id: string) => void;
@@ -27,6 +27,7 @@ export function buildCommands(c: CommandCtx): Command[] {
     { id: "nav.sidebar", group: "Navigate", label: c.navOpen ? "Hide sidebar" : "Show sidebar", shortcut: shortcutLabel("nav", c.platform), icon: PanelLeft, run: () => c.setNavOpen(!c.navOpen) },
     { id: "nav.inspector", group: "Navigate", label: c.inspectorOpen ? "Hide files and changes" : "Show files and changes", icon: PanelRight, run: () => c.setInspectorOpen(!c.inspectorOpen) },
     { id: "nav.attention", group: "Navigate", label: "Needs input", target: `${c.attentionCount} waiting for a reply`, icon: MessageSquareDot, run: c.openAttention },
+    ...(c.openStart ? [{ id: "nav.start", group: "Navigate" as const, label: "Open start screen", target: "Local terminal, hosts, recent work", keywords: "home welcome start", icon: LayoutTemplate, run: c.openStart }] : []),
     { id: "nav.reset-layout", group: "Navigate", label: "Reset layout", target: "Sidebar, inspector and split sizes", keywords: "resize width default", icon: LayoutTemplate, run: () => c.resetLayout?.() },
     ...(c.openTabs ?? []).map((x): Command => ({ id: `nav.tab.${x.id}`, group: "Project & sessions", label: x.name, target: x.target, keywords: "tab session", icon: TerminalIcon, run: () => c.openProject(x.projectId, x.id) })),
     ...c.projects.map((p): Command => ({ id: `nav.project.${p.id}`, group: "Project & sessions", label: p.name, target: `${hn(p.hostId)} · ${p.path}`, keywords: "project open switch", icon: Folder, run: () => c.openProject(p.id) })),

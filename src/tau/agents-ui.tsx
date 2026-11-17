@@ -47,11 +47,11 @@ export function AgentsList({ onPick }: { onPick?: () => void }) {
                 <AgentIcon agent={s.agent} />
                 <span className="td-agent-main">
                   <span className="td-agent-name td-trunc" data-full={s.name}>{s.name}</span>
-                  <span className="td-agent-meta td-trunc" data-full={`${s.agent} · ${h.name} · ${p?.name ?? ""}`}>{h.name} · {p?.name}{s.cause && s.status !== "unknown" ? ` · ${s.cause}` : ""}</span>
-                </span>
-                <span className="td-agent-end">
-                  {t.attaching === s.id ? <span className="td-muted td-small">Attaching…</span> : <StatusMark status={s.status} short stale={stale} />}
-                  <span className="td-agent-time">{stale ? <WifiOff aria-label="Stale: host disconnected" /> : s.since}</span>
+                  <span className="td-agent-sub">
+                    <span className="td-agent-meta td-trunc" data-full={`${s.agent} · ${h.name} · ${p?.name ?? ""}${s.cause ? ` · ${s.cause}` : ""}`}>{h.name} · {p?.name}{s.cause && s.status !== "unknown" ? ` · ${s.cause}` : ""}</span>
+                    {t.attaching === s.id ? <span className="td-muted td-small">Attaching…</span> : <StatusMark status={s.status} short stale={stale} />}
+                    <span className="td-agent-time">{stale ? <WifiOff aria-label="Stale: host disconnected" /> : s.since}</span>
+                  </span>
                 </span>
               </button>
             </li>

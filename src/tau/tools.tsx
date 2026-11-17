@@ -36,16 +36,17 @@ export function HostTools() {
 function HostsView({ say }: { say: (s: string) => void }) {
   const t = useTau();
   const [sel, setSel] = useState("dev-box");
-  const rec = hostRecords.find((r) => r.id === sel)!;
+  const records = [...hostRecords, ...t.hosts.filter((h) => h.kind === "ssh" && !hostRecords.some((r) => r.id === h.id)).map((h) => ({ id: h.id, name: h.name, sub: `${h.user}@${h.addr}`, proto: "SSH", group: h.group ?? "Added" }))];
+  const rec = records.find((r) => r.id === sel) ?? records[0]!;
   const live = t.hosts.find((h) => h.id === sel);
-  const groups = [...new Set(hostRecords.map((r) => r.group))];
+  const groups = [...new Set(records.map((r) => r.group))];
   return (<>
     <h3>Hosts &amp; connections</h3><p className="td-feature-sub">Saved machines, shared settings and the way you connect. This computer needs no connection.</p>
     <div className="td-feature-columns"><section>
       <div className="td-feature-actions" style={{ marginTop: 0, marginBottom: 18 }}><button onClick={() => say("Import from ~/.ssh/config is simulated · 2 hosts found")}><Download /> Import</button><button onClick={() => say("Cloud inventory is simulated in the prototype")}><Cloud /> Cloud inventory</button><button onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> New host</button></div>
       <button className="td-host-record" onClick={() => { t.openProject("local-home"); }}><Laptop /><span>This computer<small>Local · {t.hosts[0]!.os} · no SSH</small></span><span className="td-tag">Local</span></button>
       {groups.map((g) => (<div key={g}><h4>{g} <span className="td-tag">Group</span></h4>
-        {hostRecords.filter((r) => r.group === g).map((r) => { const h = t.hosts.find((x) => x.id === r.id); return (
+        {records.filter((r) => r.group === g).map((r) => { const h = t.hosts.find((x) => x.id === r.id); return (
           <button key={r.id} className={cx("td-host-record", sel === r.id && "selected")} onClick={() => setSel(r.id)}><Server /><span>{r.name}<small>{r.sub}{h ? ` · ${h.status}` : ""}</small></span><span className="td-tag">{r.proto}</span></button>); })}
       </div>))}
       <div className="td-share-summary">Group defaults<br /><strong>Work identity · bastion jump host</strong><br />Individual hosts can override inherited settings.</div>
