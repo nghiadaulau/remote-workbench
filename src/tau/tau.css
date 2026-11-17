@@ -1359,3 +1359,6 @@
   .tm .td-set-head{flex-direction:column}
   .tm .td-dep-act{justify-content:flex-start}
 }
+.tm .td-set-upd>button,.tm .td-set-upd .td-primary{justify-self:start;width:auto}
+.tm .td-agents-tools .td-seg{display:flex;width:100%}
+.tm .td-agents-tools .td-seg>button{flex:1 1 0;justify-content:center}

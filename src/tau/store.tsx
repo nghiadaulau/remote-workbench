@@ -40,7 +40,8 @@ let activePrefs: Prefs = EMPTY_PREFS;
 export const setActivePrefs = (p: Prefs) => { activePrefs = p; };
 export const shortcutLabel = (id: ShortcutId, p: Platform, prefs: Prefs = activePrefs) => bindingOf(prefs, id, p);
 export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey?: boolean }, p: Platform, prefs: Prefs = activePrefs): ShortcutId | null {
-  const c = comboFromEvent({ ...e, altKey: !!e.altKey }, p); if (!c) return null;
+  if (typeof e.key !== "string") return null;
+  const c = comboFromEvent({ key: e.key, ctrlKey: e.ctrlKey, metaKey: e.metaKey, shiftKey: e.shiftKey, altKey: !!e.altKey }, p); if (!c) return null;
   return (Object.keys(SHORTCUTS) as ShortcutId[]).find((id) => bindingOf(prefs, id, p) === c) ?? null;
 }
 
