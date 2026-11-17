@@ -1,8 +1,9 @@
-import { Bot, Columns2, Folder, Globe, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon } from "lucide-react";
+import { LayoutTemplate, Bot, Columns2, Folder, Globe, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon } from "lucide-react";
 import { AGENTS, type Host, type Project } from "./data";
 import { canLaunchAgent, shortcutLabel, type Platform, type ThemePref, type ToolSection } from "./store";
 
-export const GROUPS = ["Recent", "Navigate", "Terminal & agents", "Project & sessions", "Host tools", "Settings"] as const;
+/** Display order with an empty query: Recent (this session) first, then where work happens. */
+export const GROUPS = ["Recent", "Project & sessions", "Terminal & agents", "Navigate", "Host tools", "Settings"] as const;
 export type Group = (typeof GROUPS)[number];
 export interface Command { id: string; group: Exclude<Group, "Recent">; label: string; target?: string; shortcut?: string; icon: LucideIcon; disabled?: string; keywords?: string; run: () => void }
 
@@ -10,8 +11,11 @@ export interface Command { id: string; group: Exclude<Group, "Recent">; label: s
 export interface CommandCtx {
   platform: Platform; host: Host; project: Project; hosts: Host[]; projects: Project[]; navOpen: boolean; inspectorOpen: boolean; theme: ThemePref; attentionCount: number;
   canSplit: boolean;
+  /** Every open tab across projects, so recent tabs can be reopened from the palette. */
+  openTabs?: { id: string; name: string; projectId: string; target: string }[];
+  resetLayout?: () => void;
   newLocalTerminal: () => void; newShellTab: (s?: string) => void; newAgentTab: (a: string) => unknown; toggleSplit: () => void; setNavOpen: (v: boolean) => void; setInspectorOpen: (v: boolean) => void;
-  openRouteTab: (k: "preview" | "settings") => void; openProject: (id: string) => void; reconnect: (id: string) => void; addHost: () => void; openTools: (s: ToolSection) => void; openAttention: () => void; setTheme: (t: ThemePref) => void;
+  openRouteTab: (k: "preview" | "settings") => void; openProject: (id: string, tabId?: string) => void; reconnect: (id: string) => void; addHost: () => void; openTools: (s: ToolSection) => void; openAttention: () => void; setTheme: (t: ThemePref) => void;
 }
 
 export function buildCommands(c: CommandCtx): Command[] {
@@ -20,7 +24,9 @@ export function buildCommands(c: CommandCtx): Command[] {
     { id: "nav.sidebar", group: "Navigate", label: c.navOpen ? "Hide sidebar" : "Show sidebar", shortcut: shortcutLabel("nav", c.platform), icon: PanelLeft, run: () => c.setNavOpen(!c.navOpen) },
     { id: "nav.inspector", group: "Navigate", label: c.inspectorOpen ? "Hide files and changes" : "Show files and changes", icon: PanelRight, run: () => c.setInspectorOpen(!c.inspectorOpen) },
     { id: "nav.attention", group: "Navigate", label: "Needs you", target: `${c.attentionCount} waiting`, icon: MessageSquareDot, run: c.openAttention },
-    ...c.projects.map((p): Command => ({ id: `nav.project.${p.id}`, group: "Navigate", label: p.name, target: `${hn(p.hostId)} · ${p.path}`, keywords: "project open switch", icon: Folder, run: () => c.openProject(p.id) })),
+    { id: "nav.reset-layout", group: "Navigate", label: "Reset layout", target: "Sidebar, inspector and split sizes", keywords: "resize width default", icon: LayoutTemplate, run: () => c.resetLayout?.() },
+    ...(c.openTabs ?? []).map((x): Command => ({ id: `nav.tab.${x.id}`, group: "Project & sessions", label: x.name, target: x.target, keywords: "tab session", icon: TerminalIcon, run: () => c.openProject(x.projectId, x.id) })),
+    ...c.projects.map((p): Command => ({ id: `nav.project.${p.id}`, group: "Project & sessions", label: p.name, target: `${hn(p.hostId)} · ${p.path}`, keywords: "project open switch", icon: Folder, run: () => c.openProject(p.id) })),
     { id: "term.local", group: "Terminal & agents", label: "New local terminal", target: "This computer", shortcut: shortcutLabel("newTerminal", c.platform), icon: TerminalIcon, run: c.newLocalTerminal },
     ...(c.host.kind !== "local" ? [{ id: "term.host", group: "Terminal & agents" as const, label: "New terminal", target: `${c.host.name} · ${c.project.path}`, icon: TerminalIcon, ...(c.host.status !== "connected" ? { disabled: `${c.host.name} is ${c.host.status}` } : {}), run: () => c.newShellTab() }] : []),
     ...AGENTS.map((a): Command => {

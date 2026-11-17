@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
+import { LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
 import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, shareParticipants, type Pane, type Tab } from "./data";
 import { useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
@@ -106,6 +106,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
     <div className="td-sidebar-bottom">
       <button onClick={() => { t.setTools("Hosts"); onPick?.(); }}><Settings2 /> Host tools</button>
       <button onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add host</button>
+      <SidebarMore />
     </div>
   </>);
 }
@@ -122,6 +123,8 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
   const t = useTau(); const h = t.host;
   const done = () => onDone?.();
   const down = h.status !== "connected";
+  const missing = AGENTS.filter((a) => !h.agents.includes(a));
+  const [showMissing, setShowMissing] = useState(false);
   const menuKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
     const i = items.indexOf(document.activeElement as HTMLElement);
@@ -138,12 +141,11 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
         <button key={s} role="menuitem" className="td-launch-item" disabled={down} data-reason={`${h.name} is ${h.status}`} onClick={() => { t.newShellTab(s); done(); }}><TerminalIcon /><span>{shellLabel(s)}</span>{t.shells[h.id] === s && <small>default</small>}</button>
       ))}
       <div className="td-launch-label" role="presentation">Coding agents</div>
-      {AGENTS.map((a) => {
-        const ok = h.agents.includes(a);
-        return ok
-          ? <button key={a} role="menuitem" className="td-launch-item" disabled={down} data-reason={`${h.name} is ${h.status}`} onClick={() => { if (t.newAgentTab(a)) done(); }}><Bot /><span>{a}</span><small className="td-mono">{AGENT_CMD[a]}</small></button>
-          : <div key={a} className="td-launch-item is-missing"><Bot /><span>{a}</span><small>Not installed</small><button role="menuitem" className="td-link" onClick={() => { t.openRouteTab("settings"); done(); }} aria-label={`Setup instructions for ${a} on ${h.name}`}>Setup</button></div>;
-      })}
+      {AGENTS.filter((a) => h.agents.includes(a)).map((a) => (
+        <button key={a} role="menuitem" className="td-launch-item" disabled={down} data-reason={`${h.name} is ${h.status}`} onClick={() => { if (t.newAgentTab(a)) done(); }}><Bot /><span>{a}</span><small className="td-mono">{AGENT_CMD[a]}</small></button>
+      ))}
+      {missing.length > 0 && <button role="menuitem" className="td-launch-item td-launch-more" aria-expanded={showMissing} onClick={() => setShowMissing((v) => !v)}><ChevronRight className={showMissing ? "rot" : undefined} /><span>{missing.length} more agent{missing.length === 1 ? "" : "s"} not installed on {h.name}</span></button>}
+      {showMissing && missing.map((a) => <div key={a} className="td-launch-item is-missing"><Bot /><span>{a}</span><small>Not installed</small><button role="menuitem" className="td-link" onClick={() => { t.openRouteTab("settings"); done(); }} aria-label={`Setup instructions for ${a} on ${h.name}`}>Setup</button></div>)}
       <div className="td-launch-label" role="presentation">Preview &amp; settings</div>
       <button role="menuitem" className="td-launch-item" onClick={() => { t.openRouteTab("preview"); done(); }}><Globe /><span>Web preview</span><small>{t.project.name}</small></button>
       <button role="menuitem" className="td-launch-item" onClick={() => { t.openRouteTab("settings"); done(); }}><Settings2 /><span>Host settings</span><small>{h.name}</small></button>
@@ -556,3 +558,21 @@ export function Onboarding() {
 }
 
 export const AgentCmd = AGENT_CMD;
+
+/** Sidebar footer overflow menu, anchored to its trigger. */
+function SidebarMore() {
+  const t = useTau(); const [open, setOpen] = useState(false); const btn = useRef<HTMLButtonElement>(null); const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return; menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const down = (e: PointerEvent) => { const n = e.target as Node; if (!menu.current?.contains(n) && !btn.current?.contains(n)) setOpen(false); };
+    document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+  return (
+    <span className="td-side-more">
+      <button ref={btn} className="td-icon-only" aria-label="More sidebar actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}><MoreHorizontal /></button>
+      {open && <div ref={menu} className="td-menu td-side-menu anim-in" role="menu" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); btn.current?.focus(); } }}>
+        <button role="menuitem" className="td-launch-item" onClick={() => { setOpen(false); t.resetLayout(); btn.current?.focus(); }}><LayoutTemplate /><span>Reset layout</span><small>sizes only</small></button>
+      </div>}
+    </span>
+  );
+}

@@ -16,7 +16,12 @@ const ctx = (over: Partial<CommandCtx> = {}): CommandCtx => ({
 describe("command palette", () => {
   it("without a query lists groups in fixed order, Recent first when present", () => {
     const g = groupCommands(buildCommands(ctx()), "", ["term.local"]).map((s) => s.group);
-    expect(g).toEqual(["Recent", "Navigate", "Terminal & agents", "Project & sessions", "Host tools", "Settings"]);
+    expect(g).toEqual(["Recent", "Project & sessions", "Terminal & agents", "Navigate", "Host tools", "Settings"]);
+  });
+  it("without history the palette starts with Project & sessions, not Hide sidebar", () => {
+    const secs = groupCommands(buildCommands(ctx()), "", []);
+    expect(secs[0]!.group).toBe("Project & sessions");
+    expect(secs[0]!.items[0]!.label).not.toBe("Hide sidebar");
   });
   it("a query keeps headings and puts the best-matching group first", () => {
     const secs = groupCommands(buildCommands(ctx()), "terminal");
@@ -25,7 +30,7 @@ describe("command palette", () => {
   });
   it("matches projects by host name without gluing the path into the label", () => {
     const secs = groupCommands(buildCommands(ctx()), "gpu-lab");
-    const nav = secs.find((s) => s.group === "Navigate")!;
+    const nav = secs.find((s) => s.group === "Project & sessions")!;
     expect(nav.items.map((c) => c.label)).toContain("NLP");
     expect(nav.items.find((c) => c.label === "NLP")!.target).toBe("gpu-lab · ~/NLP");
   });

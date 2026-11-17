@@ -38,6 +38,21 @@ export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boole
 const KEY = "tau.v2";
 const THEME_KEY = "tau.v2.theme";
 const SETTINGS_KEY = "tau.v2.settings";
+export const LAYOUT_KEY = "tau.v2.layout";
+
+/** Panel widths in px per device (mobile never inherits desktop sizes) and first-pane ratio (%) per tab. */
+export interface PanelWidths { sidebar: number; inspector: number }
+export interface LayoutPrefs { desktop: PanelWidths; mobile: PanelWidths; panes: Record<string, number> }
+export const LAYOUT_DEFAULTS: LayoutPrefs = { desktop: { sidebar: 232, inspector: 248 }, mobile: { sidebar: 300, inspector: 320 }, panes: {} };
+export const PANEL_LIMITS = { sidebar: { min: 184, max: 420 }, inspector: { min: 200, max: 460 }, pane: { min: 15, max: 85 } } as const;
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
+export function readLayout(raw: string | null): LayoutPrefs {
+  try {
+    const j = JSON.parse(raw ?? "null") as Partial<LayoutPrefs> | null; if (!j) return LAYOUT_DEFAULTS;
+    const w = (d: PanelWidths, x?: Partial<PanelWidths>): PanelWidths => ({ sidebar: clamp(Number(x?.sidebar) || d.sidebar, PANEL_LIMITS.sidebar.min, PANEL_LIMITS.sidebar.max), inspector: clamp(Number(x?.inspector) || d.inspector, PANEL_LIMITS.inspector.min, PANEL_LIMITS.inspector.max) });
+    return { desktop: w(LAYOUT_DEFAULTS.desktop, j.desktop), mobile: w(LAYOUT_DEFAULTS.mobile, j.mobile), panes: Object.fromEntries(Object.entries(j.panes ?? {}).filter(([, v]) => typeof v === "number").map(([k, v]) => [k, clamp(v, PANEL_LIMITS.pane.min, PANEL_LIMITS.pane.max)])) };
+  } catch { return LAYOUT_DEFAULTS; }
+}
 
 /** Desktop startup rule: restore when possible, else a fresh local shell. Host tools only when chosen. */
 export function startupAction(setting: Startup, hasSaved: boolean): "restore" | "new" | "tools" {
@@ -103,7 +118,10 @@ function useTauState() {
   const [inspector, setInspector] = useState<InspectorTab>("Files");
   const [transfers, setTransfers] = useState<Transfer[]>(initialTransfers);
   const [recent, setRecent] = useState<string[]>([]);
-  const noteRecent = useCallback((id: string) => setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 4)), []);
+  const noteRecent = useCallback((id: string) => setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 5)), []);
+  const [layout, setLayout] = useState<LayoutPrefs>(LAYOUT_DEFAULTS);
+  const [layoutRev, setLayoutRev] = useState(0);
+  const layoutLoaded = useRef(false);
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [navOpen, setNavOpen] = useState(true);
   const [ports, setPorts] = useState<Port[]>(basePorts);
@@ -136,12 +154,31 @@ function useTauState() {
 
   const openProject = useCallback((pid: string, tabId?: string, paneId?: string) => {
     setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null);
+    noteRecent(tabId ? `nav.tab.${tabId}` : `nav.project.${pid}`);
     if (!projects.find((x) => x.id === pid)?.branch) setInspector((i) => (i === "Changes" ? "Files" : i));
     if (tabId) setSelected((s) => ({ ...s, [pid]: tabId }));
     if (tabId && paneId) setFocused((f) => ({ ...f, [tabId]: paneId }));
-  }, [projects]);
+  }, [projects, noteRecent]);
 
-  const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setDoc(null); setLauncher(false); }, [projectId]);
+  const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setDoc(null); setLauncher(false); noteRecent(`nav.tab.${id}`); }, [projectId, noteRecent]);
+
+  // Layout: read after hydration, persist after that. Only explicit drags or Reset change it.
+  useEffect(() => { try { setLayout(readLayout(localStorage.getItem(LAYOUT_KEY))); } catch { /* ignore */ } layoutLoaded.current = true; }, []);
+  useEffect(() => { if (!layoutLoaded.current) return; try { localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout)); } catch { /* ignore */ } }, [layout]);
+  const setPanelWidth = useCallback((which: keyof PanelWidths, px: number) => {
+    const lim = PANEL_LIMITS[which]; const v = Math.round(clamp(px, lim.min, lim.max));
+    setLayout((l) => (l[device][which] === v ? l : { ...l, [device]: { ...l[device], [which]: v } }));
+  }, [device]);
+  const setPaneRatio = useCallback((tabId: string, pct: number) => {
+    const v = Math.round(clamp(pct, PANEL_LIMITS.pane.min, PANEL_LIMITS.pane.max) * 10) / 10;
+    setLayout((l) => (l.panes[tabId] === v ? l : { ...l, panes: { ...l.panes, [tabId]: v } }));
+  }, []);
+  /** Sizes back to defaults on this device and for every split. Never closes tabs or sessions. */
+  const resetLayout = useCallback(() => {
+    setLayout((l) => ({ ...l, [device]: LAYOUT_DEFAULTS[device], panes: {} }));
+    setLayoutRev((r) => r + 1); setNavOpen(true); setMaximized(null);
+    toast(`Layout reset · sidebar, inspector and split sizes back to defaults on ${device}`);
+  }, [device, toast]);
 
   const addTab = useCallback((pid: string, t: Omit<Tab, "id" | "projectId">) => {
     const nt: Tab = { ...t, id: uid("t"), projectId: pid };
@@ -313,6 +350,7 @@ function useTauState() {
     hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected,
     maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
+    layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, setTransfers, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };

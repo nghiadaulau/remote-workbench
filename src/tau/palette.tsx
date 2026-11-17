@@ -13,7 +13,8 @@ export function Palette() {
     platform: t.platform, host: t.host, project: t.project, hosts: t.hosts, projects: t.projects, navOpen: t.navOpen, inspectorOpen: t.inspectorOpen, theme: t.theme, attentionCount: t.attention.length,
     canSplit: !!t.tab && (t.tab.type === "terminal" || t.tab.type === "agent"),
     newLocalTerminal: t.newLocalTerminal, newShellTab: (s) => t.newShellTab(s), newAgentTab: t.newAgentTab, toggleSplit: t.toggleSplit, setNavOpen: t.setNavOpen, setInspectorOpen: t.setInspectorOpen,
-    openRouteTab: t.openRouteTab, openProject: (id) => t.openProject(id), reconnect: t.reconnect, addHost: () => t.setOverlay({ kind: "addhost" }), openTools: t.setTools, openAttention: () => t.setOverlay({ kind: "attention" }), setTheme: t.setTheme,
+    openRouteTab: t.openRouteTab, openProject: (id, tabId) => t.openProject(id, tabId), resetLayout: t.resetLayout,
+    openTabs: Object.entries(t.tabs).flatMap(([pid, ts]) => { const p = t.projects.find((x) => x.id === pid); const h = p && t.hosts.find((x) => x.id === p.hostId); return p && h ? ts.map((x) => ({ id: x.id, name: x.name, projectId: pid, target: `${h.name} · ${p.name}` })) : []; }), reconnect: t.reconnect, addHost: () => t.setOverlay({ kind: "addhost" }), openTools: t.setTools, openAttention: () => t.setOverlay({ kind: "attention" }), setTheme: t.setTheme,
   }), q, t.recent), [q, t]);
   const flat = sections.flatMap((s) => s.items);
   const close = () => t.setPalette(false);
@@ -25,7 +26,7 @@ export function Palette() {
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [i, q]);
   let n = -1;
   return (
-    <Dialog size="palette" bare label="Command palette" onClose={close}>
+    <Dialog size="palette" anchor="top" bare label="Command palette" onClose={close}>
       <input data-autofocus className="td-palette-input" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="td-palette-list" aria-activedescendant={flat[i] ? `cmd-${flat[i]!.id}` : undefined}
         placeholder="Type a command, host or project…" value={q} onChange={(e) => { setQ(e.target.value); setI(0); setReason(null); }}
         onKeyDown={(e) => {

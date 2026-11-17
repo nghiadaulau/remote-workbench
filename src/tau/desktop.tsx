@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop } from "lucide-react";
-import { matchShortcut, shortcutLabel, useTau } from "./store";
+import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop, Grip } from "lucide-react";
+import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
+import { PANEL_LIMITS, matchShortcut, shortcutLabel, useTau } from "./store";
 import { PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, NeedsInput, Onboarding, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { HostTools } from "./tools";
 import { Palette } from "./palette";
@@ -46,16 +47,55 @@ function Work() {
           <button onClick={() => t.setOverlay({ kind: "addhost" })}>Connect SSH host</button><button onClick={() => t.openProject("local-tauminus")}>Open a project</button>
           <button className="td-hint-close" aria-label="Dismiss hint" onClick={() => t.setHintDismissed(true)}><X /></button></div>
       )}
-      <div className={cx("td-split", !multi && "single", multi && tab.layout === "cols" && "side-by-side", max && "max")}>
-        {tab.panes.map((p) => (
-          <section key={p.id} className={cx("td-pane", t.focusedPaneId === p.id && "focused")} onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
-            {multi && <PaneHead tab={tab} pane={p} canMax canClose />}
-            <PaneBody pane={p} />
-          </section>
-        ))}
-      </div>
+      <SplitPanes key={tab.id} />
     </div>
   );
+}
+
+/** Split panes in a resizable group. Maximize collapses the other pane instead of unmounting it, so content,
+ * input and focus survive; restore puts back the saved ratio for this tab. */
+function SplitPanes() {
+  const t = useTau(); const tab = t.tab!; const multi = tab.panes.length > 1; const max = t.maximized === tab.id;
+  const g = useGroupRef(); const cols = tab.layout === "cols";
+  const ratio = t.layout.panes[tab.id] ?? 50; const [a, b] = tab.panes;
+  // Reset layout returns this split to 50/50. Maximize is pure CSS so the saved ratio is never touched.
+  useEffect(() => { if (t.layoutRev && multi && a && b) g.current?.setLayout({ [a.id]: 50, [b.id]: 50 }); }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const pane = (p: typeof a & object) => (
+    <section className={cx("td-pane", t.focusedPaneId === p.id && "focused")} onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
+      {multi && <PaneHead tab={tab} pane={p} canMax canClose />}
+      <PaneBody pane={p} />
+      <PaneSize />
+    </section>
+  );
+  if (!multi || !a || !b) return <div className="td-split single">{a && pane(a)}</div>;
+  const min = cols ? 260 : 120;
+  return (
+    <Group groupRef={g} orientation={cols ? "horizontal" : "vertical"} className={cx("td-split-group", max && "max")}
+      onLayoutChanged={(l, m) => { if (m.isUserInteraction && !max && l[a.id] !== undefined) t.setPaneRatio(tab.id, l[a.id]!); }}>
+      <Panel id={a.id} defaultSize={`${ratio}%`} minSize={min} className={cx("td-split-panel", max && t.focusedPaneId === b.id && "is-hidden")} {...(max && t.focusedPaneId === b.id ? { inert: true } : {})}>{pane(a)}</Panel>
+      <Separator className={cx("td-sep", cols ? "v" : "h")} disabled={max} aria-label={cols ? "Resize panes side by side" : "Resize panes top and bottom"} />
+      <Panel id={b.id} defaultSize={`${100 - ratio}%`} minSize={min} className={cx("td-split-panel", max && t.focusedPaneId !== b.id && "is-hidden")} {...(max && t.focusedPaneId !== b.id ? { inert: true } : {})}>{pane(b)}</Panel>
+    </Group>
+  );
+}
+
+/** Shows cols×rows in the pane corner while its size changes, like a real terminal, then hides. */
+function PaneSize() {
+  const ref = useRef<HTMLSpanElement>(null); const [txt, setTxt] = useState<string | null>(null);
+  useEffect(() => {
+    const pane = ref.current?.parentElement; const term = pane?.querySelector<HTMLElement>(".td-terminal"); if (!pane || !term) return;
+    const cs = getComputedStyle(term); const ctx = document.createElement("canvas").getContext("2d");
+    if (ctx) ctx.font = `${cs.fontSize} ${cs.fontFamily}`;
+    const cw = ctx?.measureText("M").width || 7.8; const lh = parseFloat(cs.lineHeight) || 20;
+    let first = true; let tm: ReturnType<typeof setTimeout> | undefined;
+    const ro = new ResizeObserver(() => {
+      const w = term.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); const h = term.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      if (first) { first = false; return; }
+      setTxt(`${Math.max(1, Math.floor(w / cw))}×${Math.max(1, Math.floor(h / lh))}`); clearTimeout(tm); tm = setTimeout(() => setTxt(null), 900);
+    });
+    ro.observe(term); return () => { ro.disconnect(); clearTimeout(tm); };
+  }, []);
+  return <span ref={ref} className="td-pane-size" aria-hidden={!txt} role="status">{txt}</span>;
 }
 
 /** Anchored under the + button. Escape or an outside click closes it and focus returns to +. */
@@ -76,6 +116,57 @@ function Launcher({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | nu
   return (
     <div ref={ref} className="td-launcher td-menu anim-in" style={pos ? { left: pos.left, top: pos.top } : { visibility: "hidden" }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } }}>
       <LaunchContent onDone={() => t.setLauncher(false)} />
+    </div>
+  );
+}
+
+type Mode = "wide" | "medium" | "narrow";
+const MAIN_MIN = 520;
+
+/** Three columns when they fit; otherwise the inspector becomes a sheet over the work area, then the sidebar too. */
+function Body({ plusRef, sheetNav, setSheetNav, sheetInsp, setSheetInsp, onMode }: { plusRef: React.RefObject<HTMLButtonElement | null>; sheetNav: boolean; setSheetNav: (v: boolean) => void; sheetInsp: boolean; setSheetInsp: (v: boolean) => void; onMode: (m: Mode) => void }) {
+  const t = useTau(); const w = t.widths;
+  const el = useRef<HTMLDivElement>(null); const [bw, setBw] = useState(1280);
+  useLayoutEffect(() => { const n = el.current; if (!n) return; const ro = new ResizeObserver(() => setBw(n.clientWidth)); ro.observe(n); setBw(n.clientWidth); return () => ro.disconnect(); }, []);
+  const mode: Mode = bw >= w.sidebar + w.inspector + MAIN_MIN ? "wide" : bw >= w.sidebar + MAIN_MIN ? "medium" : "narrow";
+  const side = usePanelRef(), insp = usePanelRef();
+  const sideDocked = mode !== "narrow" && t.navOpen, inspDocked = mode === "wide" && t.inspectorOpen;
+  useEffect(() => { onMode(mode); if (mode !== "narrow") setSheetNav(false); if (mode === "wide") setSheetInsp(false); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const s = side.current, i = insp.current;
+    if (s) { if (sideDocked && s.isCollapsed()) { s.expand(); s.resize(w.sidebar); } else if (!sideDocked && !s.isCollapsed()) s.collapse(); }
+    if (i) { if (inspDocked && i.isCollapsed()) { i.expand(); i.resize(w.inspector); } else if (!inspDocked && !i.isCollapsed()) i.collapse(); }
+  }, [sideDocked, inspDocked]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (t.layoutRev) { side.current?.resize(w.sidebar); insp.current?.resize(w.inspector); } }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inspector = <><div className="td-inspector-tabs">{(["Files", "Changes", "Ports"] as const).map((x) => <button key={x} className={t.inspector === x ? "active" : undefined} aria-pressed={t.inspector === x} onClick={() => t.setInspector(x)}>{x}</button>)}</div><div className="td-inspector-content"><InspectorBody kind={t.inspector} /></div></>;
+  return (
+    <div ref={el} className={cx("td-body", `mode-${mode}`)}>
+      <Group orientation="horizontal" className="td-body-group" onLayoutChanged={(_l, m) => {
+        if (!m.isUserInteraction) return;
+        const s = side.current, i = insp.current;
+        if (s && mode !== "narrow") { if (s.isCollapsed()) { if (t.navOpen) t.setNavOpen(false); } else { if (!t.navOpen) t.setNavOpen(true); t.setPanelWidth("sidebar", s.getSize().inPixels); } }
+        if (i && mode === "wide" && !i.isCollapsed()) t.setPanelWidth("inspector", i.getSize().inPixels);
+      }}>
+        <Panel id="sidebar" panelRef={side} defaultSize={sideDocked ? w.sidebar : 0} minSize={PANEL_LIMITS.sidebar.min} maxSize={PANEL_LIMITS.sidebar.max} collapsible collapsedSize={0} groupResizeBehavior="preserve-pixel-size" className="td-panel-side" {...(!sideDocked ? { inert: true } : {})}>
+          <nav className="td-sidebar" aria-label="Hosts"><Sidebar /></nav>
+        </Panel>
+        <Separator className={cx("td-sep", "v", !sideDocked && "hidden")} disabled={mode === "narrow"} aria-label="Resize sidebar" />
+        <Panel id="main" minSize={MAIN_MIN - 120} groupResizeBehavior="preserve-relative-size" className="td-panel-main">
+          <main className="td-main">
+            {!sideDocked && mode !== "narrow" && <button className="td-reopen-handle" aria-label="Show sidebar" data-kbd={shortcutLabel("nav", t.platform)} onClick={() => t.setNavOpen(true)}><PanelLeft /></button>}
+            <Tabs plusRef={plusRef} />
+            <Work />
+            {t.launcher && <Launcher plusRef={plusRef} />}
+            {t.toastMsg && <div className="td-toast" role="status">{t.toastMsg}</div>}
+            {mode !== "wide" && sheetInsp && <aside className="td-inspector td-sheet right anim-in" aria-label="Files changes and ports"><button className="td-sheet-close" aria-label="Close files and changes" onClick={() => setSheetInsp(false)}><X /></button>{inspector}</aside>}
+          </main>
+        </Panel>
+        <Separator className={cx("td-sep", "v", !inspDocked && "hidden")} disabled={!inspDocked} aria-label="Resize files and changes" />
+        <Panel id="inspector" panelRef={insp} defaultSize={inspDocked ? w.inspector : 0} minSize={PANEL_LIMITS.inspector.min} maxSize={PANEL_LIMITS.inspector.max} collapsible collapsedSize={0} groupResizeBehavior="preserve-pixel-size" className="td-panel-insp" {...(!inspDocked ? { inert: true } : {})}>
+          <aside className="td-inspector" aria-label="Files changes and ports">{inspDocked && inspector}</aside>
+        </Panel>
+      </Group>
+      {sheetNav && <nav className="td-sidebar td-sheet left anim-in" aria-label="Hosts"><Sidebar onPick={() => setSheetNav(false)} /></nav>}
     </div>
   );
 }
@@ -107,34 +198,40 @@ function AppWindow() {
   }, [t]);
   const prod = h.env === "production";
   const plusRef = useRef<HTMLButtonElement>(null);
+  const [mode, setMode] = useState<Mode>("wide"); const [sheetNav, setSheetNav] = useState(false); const [sheetInsp, setSheetInsp] = useState(false);
+  const inspShown = mode === "wide" ? t.inspectorOpen : sheetInsp;
+  const [frame, setFrame] = useState<{ w: number; h: number } | null>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const sizeBy = (dw: number, dh: number, base?: { w: number; h: number }) => {
+    const r = root.current?.getBoundingClientRect(); const area = root.current?.parentElement?.parentElement?.getBoundingClientRect(); if (!r || !area) return;
+    const b = base ?? { w: r.width, h: r.height };
+    setFrame({ w: Math.round(Math.min(area.width - 16, Math.max(560, b.w + dw))), h: Math.round(Math.min(area.height - 16, Math.max(420, b.h + dh))) });
+  };
+  const grip = (e: React.PointerEvent) => {
+    e.preventDefault(); const r = root.current!.getBoundingClientRect(); const x0 = e.clientX, y0 = e.clientY; const base = { w: r.width, h: r.height };
+    // Window grows from its centre, so a corner drag moves each edge by the pointer delta.
+    const move = (ev: PointerEvent) => sizeBy((ev.clientX - x0) * 2, (ev.clientY - y0) * 2, base);
+    const up = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up); };
+    window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+  };
   return (
-    <div className={cx("tm td-app", !t.navOpen && "no-nav", !t.inspectorOpen && "no-inspector", prod && "td-prod")}>
+    <div ref={root} style={!t.frameMax && frame ? { maxWidth: frame.w, maxHeight: frame.h } : undefined} className={cx("tm td-app", mode === "narrow" && "narrow-top", !t.navOpen && "no-nav", !t.inspectorOpen && "no-inspector", prod && "td-prod")}>
       <header className="td-top">
-        <button aria-label={t.navOpen ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={t.navOpen} onClick={() => t.setNavOpen(!t.navOpen)}><PanelLeft /></button>
+        <button aria-label={(mode === "narrow" ? sheetNav : t.navOpen) ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={mode === "narrow" ? sheetNav : t.navOpen} onClick={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(!t.navOpen))}><PanelLeft /></button>
         <div className="td-brand"><span className="td-mark"><TerminalIcon /></span> tauminus</div>
         <div className="td-breadcrumb"><span className="td-crumb-host">{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span><span className="td-crumb-sep">/</span><b>{t.project.path}</b>{prod && <span className="td-prod-label">· production</span>}</div>
-        <button onClick={() => t.setPalette(true)} aria-label="Command palette" className="td-palette-btn"><Search /> Search commands <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
-        <button aria-label={t.inspectorOpen ? "Hide files and changes" : "Show files and changes"} aria-pressed={t.inspectorOpen} onClick={() => t.setInspectorOpen(!t.inspectorOpen)}><PanelRight /></button>
+        <button onClick={() => t.setPalette(true)} aria-label="Command palette" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
+        <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>
         <WindowControls />
       </header>
-      <div className="td-body">
-        <nav className="td-sidebar" aria-label="Hosts"><Sidebar /></nav>
-        <main className="td-main">
-          <Tabs plusRef={plusRef} />
-          <Work />
-          {t.launcher && <Launcher plusRef={plusRef} />}
-          {t.toastMsg && <div className="td-toast" role="status">{t.toastMsg}</div>}
-        </main>
-        <aside className="td-inspector" aria-label="Files changes and ports">
-          <div className="td-inspector-tabs">{(["Files", "Changes", "Ports"] as const).map((x) => <button key={x} className={t.inspector === x ? "active" : undefined} aria-pressed={t.inspector === x} onClick={() => t.setInspector(x)}>{x}</button>)}</div>
-          <div className="td-inspector-content"><InspectorBody kind={t.inspector} /></div>
-        </aside>
-      </div>
+      <Body plusRef={plusRef} sheetNav={sheetNav} setSheetNav={setSheetNav} sheetInsp={sheetInsp} setSheetInsp={setSheetInsp} onMode={setMode} />
       <footer className="td-footer">
         <span><Link2 /> {h.kind === "local" ? "Local shell" : `${h.runtime} · ${h.status}`}</span>
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
         <span className="td-footer-right">{t.attention.length > 0 ? `${t.attention.length} need${t.attention.length === 1 ? "s" : ""} you` : "Nothing needs you"}</span>
       </footer>
+      {!t.frameMax && <button className="td-window-grip" aria-label="Resize window" data-kbd="Drag, or use arrow keys" onPointerDown={grip}
+        onKeyDown={(e) => { const d = e.shiftKey ? 80 : 20; const m: Record<string, [number, number]> = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }; const v = m[e.key]; if (v) { e.preventDefault(); sizeBy(v[0], v[1]); } }}><Grip /></button>}
       {t.tools && <HostTools />}
       <Overlays />
       <Onboarding />

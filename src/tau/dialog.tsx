@@ -9,9 +9,12 @@ export type DialogSize = "sm" | "md" | "lg" | "palette";
 /**
  * The one dialog used by every modal. Centred in the app window (the nearest positioned `.tm` container),
  * full-screen when that container is narrow or short. Traps focus and returns it to the opener.
+ * Exception: `anchor="top"` (command palette only) fixes the top edge where the full-height dialog would sit
+ * when centred, so the box never jumps as its result count changes.
  * `dirty` makes Escape / Close ask before discarding, inside the same dialog (no stacked modal).
  */
-export function Dialog({ title, description, size = "md", onClose, footer, children, label, dirty, bare, className }: {
+export function Dialog({ title, description, size = "md", onClose, footer, children, label, dirty, bare, className, anchor = "center" }: {
+  anchor?: "center" | "top";
   title?: ReactNode; description?: ReactNode | undefined; size?: DialogSize; onClose: () => void; footer?: ReactNode; children?: ReactNode; label?: string | undefined; dirty?: boolean; bare?: boolean; className?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -36,7 +39,7 @@ export function Dialog({ title, description, size = "md", onClose, footer, child
   };
   const name = label ?? (typeof title === "string" ? title : "Dialog");
   return (
-    <div className="td-scrim" onMouseDown={(e) => { if (e.target === e.currentTarget) tryClose(); }}>
+    <div className={cx("td-scrim", anchor === "top" && "anchor-top")} onMouseDown={(e) => { if (e.target === e.currentTarget) tryClose(); }}>
       <div ref={ref} className={cx("td-dialog anim-in", `size-${size}`, className)} role="dialog" aria-modal="true" aria-label={name} onKeyDown={onKey} onFocus={(e) => { const el = e.target as HTMLElement; if (el.matches("input,textarea")) setTimeout(() => el.scrollIntoView({ block: "center" }), 250); }}>
         {asking ? (<>
           <div className="td-dialog-head"><h2>Discard unsaved input?</h2></div>
