@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop, Grip } from "lucide-react";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
-import { PANEL_LIMITS, matchShortcut, shortcutLabel, useTau } from "./store";
-import { PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, NeedsInput, Onboarding, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
+import { Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, NeedsInput, Onboarding, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { HostTools } from "./tools";
 import { Palette } from "./palette";
 
@@ -15,7 +15,7 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
         return (
           <div key={x.id} className={cx("td-tab-wrap", on && "active")}>
             <button className={cx("td-tab", on && "active")} role="tab" aria-selected={on} onClick={() => t.selectTab(x.id)} onAuxClick={(e) => { if (e.button === 1) t.setOverlay({ kind: "close-tab", tabId: x.id }); }}>
-              <TabIcon tab={x} />{x.name}{x.panes.some((p) => p.question) && <NeedsInput />}
+              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>{x.panes.some((p) => p.question) && <NeedsInput />}
             </button>
             <button className="td-tab-close" aria-label={`Close ${x.name}`} onClick={() => (x.type === "preview" || x.type === "settings" ? t.closeTab(x.id, "end") : t.setOverlay({ kind: "close-tab", tabId: x.id }))}><X /></button>
           </div>
@@ -120,6 +120,21 @@ function Launcher({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | nu
   );
 }
 
+/** Narrow-window sheet over the work area. Escape or a click outside closes it; focus returns to the opener. */
+function Sheet({ side, label, onClose, children }: { side: "left" | "right"; label: string; onClose: () => void; children: React.ReactNode }) {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const opener = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>("input,button:not(.td-sheet-close)")?.focus();
+    const down = (e: PointerEvent) => { const n = e.target as Node; if (ref.current?.contains(n) || opener?.contains(n) || (n as HTMLElement).closest?.(".td-scrim,.td-menu")) return; onClose(); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape" && !document.querySelector(".td-scrim")) { e.stopPropagation(); onClose(); } };
+    document.addEventListener("pointerdown", down); window.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("pointerdown", down); window.removeEventListener("keydown", key, true); if (opener && document.contains(opener)) opener.focus(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const cls = cx(side === "left" ? "td-sidebar" : "td-inspector", "td-sheet", side, "anim-in");
+  return side === "left" ? <nav ref={ref} className={cls} aria-label={label}>{children}</nav> : <aside ref={ref} className={cls} aria-label={label}>{children}</aside>;
+}
+
 type Mode = "wide" | "medium" | "narrow";
 const MAIN_MIN = 520;
 
@@ -128,45 +143,69 @@ function Body({ plusRef, sheetNav, setSheetNav, sheetInsp, setSheetInsp, onMode 
   const t = useTau(); const w = t.widths;
   const el = useRef<HTMLDivElement>(null); const [bw, setBw] = useState(1280);
   useLayoutEffect(() => { const n = el.current; if (!n) return; const ro = new ResizeObserver(() => setBw(n.clientWidth)); ro.observe(n); setBw(n.clientWidth); return () => ro.disconnect(); }, []);
-  const mode: Mode = bw >= w.sidebar + w.inspector + MAIN_MIN ? "wide" : bw >= w.sidebar + MAIN_MIN ? "medium" : "narrow";
+  const sideW = t.navOpen ? w.sidebar : RAIL_W;
+  const mode: Mode = bw >= sideW + w.inspector + MAIN_MIN ? "wide" : bw >= sideW + MAIN_MIN ? "medium" : "narrow";
   const side = usePanelRef(), insp = usePanelRef();
-  const sideDocked = mode !== "narrow" && t.navOpen, inspDocked = mode === "wide" && t.inspectorOpen;
+  // The sidebar never collapses to nothing: it is either the full tree or the icon rail.
+  const rail = mode === "narrow" || !t.navOpen; const inspDocked = mode === "wide" && t.inspectorOpen;
+  const fromDrag = useRef(false); const dragging = useRef(false);
+  useEffect(() => { const up = () => { dragging.current = false; }; window.addEventListener("pointerup", up); return () => window.removeEventListener("pointerup", up); }, []);
   useEffect(() => { onMode(mode); if (mode !== "narrow") setSheetNav(false); if (mode === "wide") setSheetInsp(false); }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const s = side.current, i = insp.current;
-    if (s) { if (sideDocked && s.isCollapsed()) { s.expand(); s.resize(w.sidebar); } else if (!sideDocked && !s.isCollapsed()) s.collapse(); }
-    if (i) { if (inspDocked && i.isCollapsed()) { i.expand(); i.resize(w.inspector); } else if (!inspDocked && !i.isCollapsed()) i.collapse(); }
-  }, [sideDocked, inspDocked]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (t.layoutRev) { side.current?.resize(w.sidebar); insp.current?.resize(w.inspector); } }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (i) setPx(null, inspDocked ? w.inspector : 0);
+  }, [inspDocked]); // eslint-disable-line react-hooks/exhaustive-deps
+  const grp = useGroupRef();
+  const [initSide] = useState(() => (rail ? RAIL_W : w.sidebar)); const [initInsp] = useState(() => (inspDocked ? w.inspector : 0));
+  /** Set the sidebar to an exact pixel width through the group layout (Panel.resize ignores pixel targets mid-transition). */
+  const setPx = (side: number | null, inspector: number | null) => {
+    const g = grp.current, gw = el.current?.clientWidth; if (!g || !gw) return;
+    const l = g.getLayout(); const sp = side === null ? (l["sidebar"] ?? 0) : (side / gw) * 100; const ip = inspector === null ? (l["inspector"] ?? 0) : (inspector / gw) * 100;
+    g.setLayout({ sidebar: sp, main: 100 - sp - ip, inspector: ip });
+  };
+  const sizeSide = (px: number) => setPx(px, null);
+  useEffect(() => { if (fromDrag.current) { fromDrag.current = false; return; } sizeSide(rail ? RAIL_W : w.sidebar); }, [rail]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (t.layoutRev) { setPx(rail ? RAIL_W : w.sidebar, inspDocked ? w.inspector : 0); } }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const inspector = <><div className="td-inspector-tabs">{(["Files", "Changes", "Ports"] as const).map((x) => <button key={x} className={t.inspector === x ? "active" : undefined} aria-pressed={t.inspector === x} onClick={() => t.setInspector(x)}>{x}</button>)}</div><div className="td-inspector-content"><InspectorBody kind={t.inspector} /></div></>;
   return (
     <div ref={el} className={cx("td-body", `mode-${mode}`)}>
-      <Group orientation="horizontal" className="td-body-group" onLayoutChanged={(_l, m) => {
+      <Group groupRef={grp} orientation="horizontal" className="td-body-group" onLayoutChanged={(_l, m) => {
         if (!m.isUserInteraction) return;
         const s = side.current, i = insp.current;
-        if (s && mode !== "narrow") { if (s.isCollapsed()) { if (t.navOpen) t.setNavOpen(false); } else { if (!t.navOpen) t.setNavOpen(true); t.setPanelWidth("sidebar", s.getSize().inPixels); } }
+        if (s && mode !== "narrow") {
+          const px = s.getSize().inPixels;
+          if (rail) { if (px !== RAIL_W) sizeSide(RAIL_W); }
+          else if (px < PANEL_LIMITS.sidebar.min) { sizeSide(PANEL_LIMITS.sidebar.min); t.setPanelWidth("sidebar", PANEL_LIMITS.sidebar.min); }
+          else t.setPanelWidth("sidebar", px);
+        }
         if (i && mode === "wide" && !i.isCollapsed()) t.setPanelWidth("inspector", i.getSize().inPixels);
       }}>
-        <Panel id="sidebar" panelRef={side} defaultSize={sideDocked ? w.sidebar : 0} minSize={PANEL_LIMITS.sidebar.min} maxSize={PANEL_LIMITS.sidebar.max} collapsible collapsedSize={0} groupResizeBehavior="preserve-pixel-size" className="td-panel-side" {...(!sideDocked ? { inert: true } : {})}>
-          <nav className="td-sidebar" aria-label="Hosts"><Sidebar /></nav>
+        <Panel id="sidebar" panelRef={side} defaultSize={initSide} minSize={RAIL_W} maxSize={PANEL_LIMITS.sidebar.max} groupResizeBehavior="preserve-pixel-size"
+          onResize={(sz, _id, prev) => {
+            if (!prev || !dragging.current || mode === "narrow") return;
+            // Drag hysteresis: collapse below RAIL_COLLAPSE_AT, expand again only above RAIL_EXPAND_AT.
+            const next = railHysteresis(sz.inPixels, !t.navOpen);
+            if (next !== !t.navOpen) { fromDrag.current = true; t.setNavOpen(!next); }
+          }} className="td-panel-side">
+          {rail ? <Rail onExpand={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(true))} expandLabel={mode === "narrow" ? "Show hosts" : "Expand sidebar"} />
+            : <nav className="td-sidebar" aria-label="Hosts"><Sidebar /></nav>}
         </Panel>
-        <Separator className={cx("td-sep", "v", !sideDocked && "hidden")} disabled={mode === "narrow"} aria-label="Resize sidebar" />
+        <Separator className={cx("td-sep", "v")} disabled={mode === "narrow"} onPointerDown={() => { dragging.current = true; }} onKeyDown={() => { dragging.current = true; }} onKeyUp={() => { dragging.current = false; }} aria-label="Resize sidebar" />
         <Panel id="main" minSize={MAIN_MIN - 120} groupResizeBehavior="preserve-relative-size" className="td-panel-main">
           <main className="td-main">
-            {!sideDocked && mode !== "narrow" && <button className="td-reopen-handle" aria-label="Show sidebar" data-kbd={shortcutLabel("nav", t.platform)} onClick={() => t.setNavOpen(true)}><PanelLeft /></button>}
             <Tabs plusRef={plusRef} />
             <Work />
             {t.launcher && <Launcher plusRef={plusRef} />}
             {t.toastMsg && <div className="td-toast" role="status">{t.toastMsg}</div>}
-            {mode !== "wide" && sheetInsp && <aside className="td-inspector td-sheet right anim-in" aria-label="Files changes and ports"><button className="td-sheet-close" aria-label="Close files and changes" onClick={() => setSheetInsp(false)}><X /></button>{inspector}</aside>}
+            {mode !== "wide" && sheetInsp && <Sheet side="right" label="Files changes and ports" onClose={() => setSheetInsp(false)}><button className="td-sheet-close" aria-label="Close files and changes" onClick={() => setSheetInsp(false)}><X /></button>{inspector}</Sheet>}
           </main>
         </Panel>
         <Separator className={cx("td-sep", "v", !inspDocked && "hidden")} disabled={!inspDocked} aria-label="Resize files and changes" />
-        <Panel id="inspector" panelRef={insp} defaultSize={inspDocked ? w.inspector : 0} minSize={PANEL_LIMITS.inspector.min} maxSize={PANEL_LIMITS.inspector.max} collapsible collapsedSize={0} groupResizeBehavior="preserve-pixel-size" className="td-panel-insp" {...(!inspDocked ? { inert: true } : {})}>
+        <Panel id="inspector" panelRef={insp} defaultSize={initInsp} minSize={PANEL_LIMITS.inspector.min} maxSize={PANEL_LIMITS.inspector.max} collapsible collapsedSize={0} groupResizeBehavior="preserve-pixel-size" className="td-panel-insp" {...(!inspDocked ? { inert: true } : {})}>
           <aside className="td-inspector" aria-label="Files changes and ports">{inspDocked && inspector}</aside>
         </Panel>
       </Group>
-      {sheetNav && <nav className="td-sidebar td-sheet left anim-in" aria-label="Hosts"><Sidebar onPick={() => setSheetNav(false)} /></nav>}
+      {sheetNav && <Sheet side="left" label="Hosts" onClose={() => setSheetNav(false)}><Sidebar onPick={() => setSheetNav(false)} /></Sheet>}
     </div>
   );
 }
@@ -188,7 +227,7 @@ function AppWindow() {
     const k = (e: KeyboardEvent) => {
       if (t.life !== "open") return;
       const id = matchShortcut(e, t.platform);
-      if (id === "palette") { e.preventDefault(); t.setPalette(true); }
+      if (id === "palette") { e.preventDefault(); t.openPalette("all"); }
       else if (id === "newTerminal") { e.preventDefault(); t.newLocalTerminal(); }
       else if (id === "split") { e.preventDefault(); t.toggleSplit(); }
       else if (id === "nav") { e.preventDefault(); t.setNavOpen(!t.navOpen); }
@@ -219,8 +258,8 @@ function AppWindow() {
       <header className="td-top">
         <button aria-label={(mode === "narrow" ? sheetNav : t.navOpen) ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={mode === "narrow" ? sheetNav : t.navOpen} onClick={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(!t.navOpen))}><PanelLeft /></button>
         <div className="td-brand"><span className="td-mark"><TerminalIcon /></span> tauminus</div>
-        <div className="td-breadcrumb"><span className="td-crumb-host">{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span><span className="td-crumb-sep">/</span><b>{t.project.path}</b>{prod && <span className="td-prod-label">· production</span>}</div>
-        <button onClick={() => t.setPalette(true)} aria-label="Command palette" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
+        <div className="td-breadcrumb"><span className="td-crumb-host">{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span><span className="td-crumb-sep">/</span><b className="td-trunc" data-full={`${h.name} · ${t.project.path}`}>{t.project.path}</b>{prod && <span className="td-prod-label">· production</span>}</div>
+        <button onClick={() => t.openPalette("all")} aria-label="Command palette" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
         <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>
         <WindowControls />
       </header>

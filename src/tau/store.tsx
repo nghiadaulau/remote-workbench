@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
+import { msysPath, AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
 export type Startup = "restore" | "new" | "tools";
@@ -39,6 +39,14 @@ const KEY = "tau.v2";
 const THEME_KEY = "tau.v2.theme";
 const SETTINGS_KEY = "tau.v2.settings";
 export const LAYOUT_KEY = "tau.v2.layout";
+export const TREE_KEY = "tau.v2.tree";
+/** Rail width and drag thresholds. Collapse once a drag goes below RAIL_COLLAPSE_AT; expand only past RAIL_EXPAND_AT. */
+export const RAIL_W = 52;
+export const RAIL_COLLAPSE_AT = 120;
+export const RAIL_EXPAND_AT = 200;
+export const railHysteresis = (width: number, isRail: boolean) => (isRail ? width <= RAIL_EXPAND_AT : width < RAIL_COLLAPSE_AT);
+/** Tree node keys: `h:<hostId>` and `p:<projectId>`. Only explicitly closed nodes are stored, so new hosts start open. */
+export const nodeKey = (kind: "h" | "p", id: string) => `${kind}:${id}`;
 
 /** Panel widths in px per device (mobile never inherits desktop sizes) and first-pane ratio (%) per tab. */
 export interface PanelWidths { sidebar: number; inspector: number }
@@ -76,7 +84,7 @@ function simulate(cmd: string, host: Host, project: Project, shell: string): Lin
   if (!c) return [];
   if (c === "clear" || c === "cls") return "clear";
   if (c === "help") return [out("Simulated shell. Try: ls, pwd, git status, pnpm test, whoami, date, echo …", "muted")];
-  if (c === "pwd") return [out(project.path)];
+  if (c === "pwd") return [out(shell === "bash" && host.kind === "local" ? msysPath(project.path, host.home).replace(/^~/, msysPath(host.home, "")) : shell === "pwsh" ? `Path\n----\n${project.path}` : project.path)];
   if (c === "whoami") return [out(host.user)];
   if (c === "date") return [out(new Date().toUTCString())];
   if (c.startsWith("echo ")) return [out(c.slice(5))];
@@ -122,6 +130,10 @@ function useTauState() {
   const [layout, setLayout] = useState<LayoutPrefs>(LAYOUT_DEFAULTS);
   const [layoutRev, setLayoutRev] = useState(0);
   const layoutLoaded = useRef(false);
+  const [closed, setClosed] = useState<Record<string, true>>({});
+  const treeLoaded = useRef(false);
+  const [reveal, setReveal] = useState<{ tabId: string; n: number } | null>(null);
+  const [paletteScope, setPaletteScope] = useState<"all" | "projects">("all");
   const [inspectorOpen, setInspectorOpen] = useState(true);
   const [navOpen, setNavOpen] = useState(true);
   const [ports, setPorts] = useState<Port[]>(basePorts);
@@ -152,15 +164,31 @@ function useTauState() {
     return list;
   }, [tabs, hosts, projects]);
 
+  /** Open exactly the host and project branches that contain this tab, and ask the tree to scroll to it. */
+  const revealPath = useCallback((pid: string, tabId: string) => {
+    const hid = projects.find((x) => x.id === pid)?.hostId;
+    setClosed((c) => { const n = { ...c }; delete n[nodeKey("p", pid)]; if (hid) delete n[nodeKey("h", hid)]; return n; });
+    setReveal((r) => ({ tabId, n: (r?.n ?? 0) + 1 }));
+  }, [projects]);
   const openProject = useCallback((pid: string, tabId?: string, paneId?: string) => {
     setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null);
     noteRecent(tabId ? `nav.tab.${tabId}` : `nav.project.${pid}`);
+    if (tabId) revealPath(pid, tabId);
     if (!projects.find((x) => x.id === pid)?.branch) setInspector((i) => (i === "Changes" ? "Files" : i));
     if (tabId) setSelected((s) => ({ ...s, [pid]: tabId }));
     if (tabId && paneId) setFocused((f) => ({ ...f, [tabId]: paneId }));
-  }, [projects, noteRecent]);
+  }, [projects, noteRecent, revealPath]);
 
   const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setDoc(null); setLauncher(false); noteRecent(`nav.tab.${id}`); }, [projectId, noteRecent]);
+
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(TREE_KEY) ?? "{}"); if (v && typeof v === "object") setClosed(Object.fromEntries(Object.keys(v).filter((k) => /^[hpr]:/.test(k)).map((k) => [k, true as const]))); } catch { /* ignore */ } treeLoaded.current = true; }, []);
+  useEffect(() => { if (!treeLoaded.current) return; try { localStorage.setItem(TREE_KEY, JSON.stringify(closed)); } catch { /* ignore */ } }, [closed]);
+  const isOpen = useCallback((k: string) => !closed[k], [closed]);
+  const toggleNode = useCallback((k: string, open?: boolean) => setClosed((c) => { const o = open ?? !!c[k]; const n = { ...c }; if (o) delete n[k]; else n[k] = true; return n; }), []);
+  const collapseAll = useCallback(() => setClosed(Object.fromEntries([...hosts.map((h) => [nodeKey("h", h.id), true]), ...projects.map((p) => [nodeKey("p", p.id), true])])), [hosts, projects]);
+  const expandAll = useCallback(() => setClosed({}), []);
+  const revealActive = useCallback(() => { if (tab) revealPath(project.id, tab.id); }, [tab, project.id, revealPath]);
+  const openPalette = useCallback((scope: "all" | "projects" = "all") => { setPaletteScope(scope); setPalette(true); }, []);
 
   // Layout: read after hydration, persist after that. Only explicit drags or Reset change it.
   useEffect(() => { try { setLayout(readLayout(localStorage.getItem(LAYOUT_KEY))); } catch { /* ignore */ } layoutLoaded.current = true; }, []);
@@ -350,6 +378,7 @@ function useTauState() {
     hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected,
     maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
+    closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, setTransfers, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,

@@ -1,8 +1,8 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
 import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, shareParticipants, type Pane, type Tab } from "./data";
-import { useTau, type InspectorTab, type Startup } from "./store";
+import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -14,11 +14,21 @@ export function NeedsInput({ count }: { count?: number }) {
 }
 
 /** Tooltip layer: icon-only buttons (aria-label, no text) and [data-tip] elements. Fixed position, never clipped. */
+/** True when an element's text (or an input's placeholder) is cut off. Truncated chrome text gets a full-value tooltip. */
+function isTruncated(el: HTMLElement) {
+  if (el instanceof HTMLInputElement) {
+    if (el.value) return false; const cs = getComputedStyle(el); const c = document.createElement("canvas").getContext("2d"); if (!c) return false;
+    c.font = `${cs.fontSize} ${cs.fontFamily}`; return c.measureText(el.placeholder).width > el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  }
+  return el.scrollWidth > el.clientWidth + 1;
+}
 export function Tooltips() {
   const [tip, setTip] = useState<{ text: string; kbd?: string | undefined; x: number; y: number; below: boolean } | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const find = (n: EventTarget | null) => {
+      const full = (n as HTMLElement | null)?.closest?.<HTMLElement>("[data-full]");
+      if (full && full.closest(".tm") && isTruncated(full)) return full;
       const el = (n as HTMLElement | null)?.closest?.<HTMLElement>("[data-tip], button[aria-label]");
       if (!el || !el.closest(".tm")) return null;
       if (!el.dataset["tip"] && (el.textContent ?? "").trim()) return null;
@@ -28,7 +38,7 @@ export function Tooltips() {
       clearTimeout(timer);
       timer = setTimeout(() => {
         const r = el.getBoundingClientRect(); const below = r.bottom + 34 < window.innerHeight;
-        const text = el.dataset["tip"] ?? el.getAttribute("aria-label") ?? "";
+        const text = (el.dataset["full"] && isTruncated(el) ? el.dataset["full"] : undefined) ?? el.dataset["tip"] ?? el.getAttribute("aria-label") ?? "";
         const reason = el.hasAttribute("disabled") && el.dataset["reason"] ? ` · ${el.dataset["reason"]}` : "";
         setTip({ text: text + reason, kbd: el.dataset["kbd"], x: Math.min(Math.max(r.left + r.width / 2, 80), window.innerWidth - 80), y: below ? r.bottom + 6 : r.top - 6, below });
       }, delay);
@@ -49,66 +59,185 @@ export function Popover({ title, onClose, children, label }: { title: ReactNode;
 }
 
 /* ---------- Sidebar: Host → Project → Tab ---------- */
+/** Needs-input count per host, derived from the panes in the store. */
+export function hostNeeds(t: ReturnType<typeof useTau>, hostId: string) {
+  return t.attention.filter((a) => a.kind === "input" && a.hostId === hostId).length;
+}
+
+function TreeChevron({ open, label, onToggle }: { open: boolean; label: string; onToggle: () => void }) {
+  return <button className={cx("td-tree-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${label}`} onClick={(e) => { e.stopPropagation(); onToggle(); }}><ChevronRight /></button>;
+}
+
+/** Project → tabs rows. Shared by the tree and the rail flyout so both look the same. */
+export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: string; onPick?: () => void; forceOpen?: boolean }) {
+  const t = useTau(); const p = t.projects.find((x) => x.id === projectId)!;
+  const ts = t.tabs[p.id] ?? []; const sel = t.project.id === p.id;
+  const k = nodeKey("p", p.id); const open = forceOpen || t.isOpen(k);
+  const need = ts.flatMap((x) => x.panes).filter((x) => x.question).length;
+  return (
+    <div className="td-project-group" role="treeitem" aria-expanded={open} aria-selected={sel}>
+      <div className="td-project-row">
+        <TreeChevron open={open} label={p.name} onToggle={() => t.toggleNode(k)} />
+        <button className={cx("td-project", sel && "selected")} onClick={() => { t.openProject(p.id); t.toggleNode(k, true); onPick?.(); }} aria-current={sel ? "true" : undefined}>
+          <Folder /><span className="td-project-title td-trunc" data-full={`${p.name} · ${p.path}`}>{p.name}</span>{need > 0 ? <NeedsInput count={need} /> : <span className="td-count" aria-label={`${ts.length} tabs`}>{ts.length}</span>}
+        </button>
+      </div>
+      {open && <div className="td-tree-tabs" role="group">
+        {ts.map((x) => {
+          const active = sel && t.tab?.id === x.id;
+          return (
+            <button key={x.id} data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
+              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>{x.panes.some((pn) => pn.question) && <NeedsInput />}
+            </button>
+          );
+        })}
+        {!ts.length && <button className="td-tree-tab td-muted" onClick={() => { t.openProject(p.id); t.newShellTab(undefined, p.id); onPick?.(); }}><Plus /><span>New terminal</span></button>}
+      </div>}
+    </div>
+  );
+}
+
+function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
+  const t = useTau();
+  if (h.kind === "local") return null;
+  if (h.status === "offline") return <button className="td-host-action" onClick={(e) => { e.stopPropagation(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name}`}>Reconnect</button>;
+  return <span className={cx("td-dot", h.status === "reconnecting" && "amber")} role="img" aria-label={h.status} data-tip={h.status === "reconnecting" ? "Reconnecting" : "Connected"} />;
+}
+
+function HostsMenu() {
+  const t = useTau(); const [open, setOpen] = useState(false); const btn = useRef<HTMLButtonElement>(null); const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return; menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const down = (e: PointerEvent) => { const n = e.target as Node; if (!menu.current?.contains(n) && !btn.current?.contains(n)) setOpen(false); };
+    document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+  const pick = (fn: () => void) => { setOpen(false); fn(); btn.current?.focus(); };
+  return (
+    <span className="td-region-menu">
+      <button ref={btn} aria-label="More host actions" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((v) => !v)}><MoreHorizontal /></button>
+      {open && <div ref={menu} className="td-menu td-side-menu down anim-in" role="menu" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); btn.current?.focus(); } }}>
+        <button role="menuitem" className="td-launch-item" onClick={() => pick(t.expandAll)}><ChevronsUpDown /><span>Expand all</span></button>
+        <button role="menuitem" className="td-launch-item" disabled={!t.tab} data-reason="No open tab in this project" onClick={() => pick(t.revealActive)}><LocateFixed /><span>Reveal active tab</span><small className="td-trunc">{t.tab?.name}</small></button>
+      </div>}
+    </span>
+  );
+}
+
 export function Sidebar({ onPick }: { onPick?: () => void }) {
   const t = useTau();
   const [q, setQ] = useState("");
+  const tree = useRef<HTMLDivElement>(null);
   const groups = t.hosts.filter((h) => t.projects.some((p) => p.hostId === h.id));
-  const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({});
-  return (<>
-    <div className="td-search"><Search /><input data-find aria-label="Search hosts and projects" placeholder="Find host or project…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-    <button className={cx("td-attention", t.attention.length > 0 && "has")} onClick={() => t.setOverlay({ kind: "attention" })}><MessageSquareDot /><span>Needs you</span><span className={cx("td-count", t.attention.length > 0 && "td-amber")}>{t.attention.length}</span></button>
-    <div className="td-launch-label">Hosts</div>
-    <div className="td-nav-tree">
-      {groups.map((h) => {
-        const ps = t.projects.filter((p) => p.hostId === h.id && `${p.name} ${h.name}`.toLowerCase().includes(q.toLowerCase()));
-        if (!ps.length) return null;
-        return (
-          <details key={h.id} className="td-host" open>
-            <summary>
-              <ChevronRight className="td-chevron" />{h.kind === "local" ? <Laptop /> : <Server />} {h.name}
-              {h.env === "production" && <span className="td-small td-prod-label">prod</span>}
-              {h.kind !== "local" && (h.status === "offline"
-                ? <button className="td-host-action" onClick={(e) => { e.preventDefault(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name}`}>Reconnect</button>
-                : <span className={cx("td-dot", h.status === "reconnecting" && "amber live")} title={h.status} aria-label={h.status} />)}
-            </summary>
-            {ps.map((p) => {
-              const ts = t.tabs[p.id] ?? [];
-              const sel = t.project.id === p.id;
-              const open = openProjects[p.id] ?? sel;
-              const need = ts.flatMap((x) => x.panes).filter((x) => x.question).length;
-              return (
-                <details key={p.id} className="td-project-group" open={open} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== open) setOpenProjects((m) => ({ ...m, [p.id]: o })); }}>
-                  <summary>
-                    <span className="td-project-chevron"><ChevronRight /></span>
-                    <button className={cx("td-project", sel && "selected")} onClick={(e) => { e.preventDefault(); t.openProject(p.id); setOpenProjects((m) => ({ ...m, [p.id]: true })); onPick?.(); }} aria-current={sel ? "true" : undefined}>
-                      <Folder /><span className="td-project-title">{p.name}</span>{need > 0 ? <NeedsInput count={need} /> : <span className="td-count" aria-label={`${ts.length} tabs`}>{ts.length}</span>}
-                    </button>
-                  </summary>
-                  <div className="td-tree-tabs">
-                    {ts.map((x) => {
-                      const active = sel && t.tab?.id === x.id;
-                      const q2 = x.panes.some((pn) => pn.question);
-                      return (
-                        <button key={x.id} className={cx("td-tree-tab", active && "active")} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
-                          <TabIcon tab={x} /><span>{x.name}</span>{q2 && <NeedsInput />}
-                        </button>
-                      );
-                    })}
-                    {!ts.length && <span className="td-tree-tab td-muted">No open tabs</span>}
-                  </div>
-                </details>
-              );
-            })}
-          </details>
-        );
-      })}
+  const regionOpen = t.isOpen("r:hosts");
+  useEffect(() => {
+    if (!t.reveal) return;
+    const id = requestAnimationFrame(() => tree.current?.querySelector(`[data-tab-id="${t.reveal!.tabId}"]`)?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(id);
+  }, [t.reveal]);
+  return (<div className="td-side-col">
+    <div className="td-side-top">
+      <div className="td-search"><Search /><input data-find aria-label="Search hosts and projects" placeholder="Find host or project…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      <button className={cx("td-attention", t.attention.length > 0 && "has")} onClick={() => t.setOverlay({ kind: "attention" })}><MessageSquareDot /><span>Needs you</span><span className={cx("td-count", t.attention.length > 0 && "td-amber")}>{t.attention.length}</span></button>
     </div>
+    <section className={cx("td-region", regionOpen && "open")} aria-label="Hosts">
+      <div className="td-region-head">
+        <button className="td-region-toggle" aria-expanded={regionOpen} onClick={() => t.toggleNode("r:hosts")}><ChevronRight className={cx("td-region-chev", regionOpen && "open")} />Hosts<span className="td-count">{groups.length}</span></button>
+        <button aria-label="Collapse all hosts and projects" onClick={t.collapseAll}><ChevronsDownUp /></button>
+        <HostsMenu />
+      </div>
+      {regionOpen && <div className="td-nav-tree" role="tree" aria-label="Hosts and projects" ref={tree}>
+        {groups.map((h) => {
+          const ps = t.projects.filter((p) => p.hostId === h.id && `${p.name} ${h.name}`.toLowerCase().includes(q.toLowerCase()));
+          if (!ps.length) return null;
+          const k = nodeKey("h", h.id); const open = !!q || t.isOpen(k); const need = hostNeeds(t, h.id);
+          return (
+            <div key={h.id} className={cx("td-host", t.host.id === h.id && "current")} role="treeitem" aria-expanded={open}>
+              <div className="td-host-row">
+                <TreeChevron open={open} label={h.name} onToggle={() => t.toggleNode(k)} />
+                {h.kind === "local" ? <Laptop /> : <Server />}<span className="td-host-name td-trunc" data-full={h.kind === "local" ? h.name : `${h.name} · ${h.user}@${h.addr}`}>{h.name}</span>
+                {h.env === "production" && <span className="td-small td-prod-label">prod</span>}
+                {!open && need > 0 && <NeedsInput count={need} />}
+                <HostStatus h={h} />
+              </div>
+              {open && <div role="group">{ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} forceOpen={!!q} />)}</div>}
+            </div>
+          );
+        })}
+      </div>}
+    </section>
     <div className="td-sidebar-bottom">
-      <button onClick={() => { t.setTools("Hosts"); onPick?.(); }}><Settings2 /> Host tools</button>
+      <button onClick={() => { t.setTools("Hosts"); onPick?.(); }}><Wrench /> Host tools</button>
+      <button data-tip={`Host settings for ${t.host.name}`} onClick={() => { t.openRouteTab("settings"); onPick?.(); }}><Settings2 /><span className="td-trunc">Host settings</span></button>
       <button onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add host</button>
       <SidebarMore />
     </div>
+  </div>);
+}
+
+/** Collapsed sidebar: icon rail. The host list scrolls; the bottom group is pinned. */
+export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLabel: string }) {
+  const t = useTau();
+  const [fly, setFly] = useState<{ hostId: string; top: number } | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  const hs = t.hosts.filter((h) => t.projects.some((p) => p.hostId === h.id));
+  const total = t.attention.filter((a) => a.kind === "input").length;
+  const openFly = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
+    if (fly?.hostId === id) { setFly(null); return; }
+    opener.current = e.currentTarget; const r = e.currentTarget.getBoundingClientRect(); const base = e.currentTarget.closest(".td-body")!.getBoundingClientRect();
+    setFly({ hostId: id, top: r.top - base.top });
+  };
+  return (<>
+    <div className="td-rail" role="navigation" aria-label="Hosts (collapsed)">
+      <button aria-label={expandLabel} data-kbd={shortcutLabel("nav", t.platform)} onClick={onExpand}><PanelLeftOpen /></button>
+      <button aria-label="Find host, project or tab" onClick={() => t.openPalette("projects")}><Search /></button>
+      <div className="td-rail-sep" />
+      <div className="td-rail-hosts">
+        {hs.map((h) => {
+          const need = hostNeeds(t, h.id); const on = t.host.id === h.id;
+          const label = `${h.name} · ${h.kind === "local" ? "local" : `${h.user}@${h.addr}`} · ${h.status}${h.env ? " · production" : ""}${need ? ` · ${need} need${need === 1 ? "s" : ""} input` : ""}`;
+          return (
+            <button key={h.id} className={cx("td-rail-host", on && "active", fly?.hostId === h.id && "open", h.env && "prod")} aria-label={label} aria-current={on ? "true" : undefined} aria-haspopup="dialog" aria-expanded={fly?.hostId === h.id} onClick={(e) => openFly(e, h.id)}>
+              {h.kind === "local" ? <Laptop /> : <Server />}
+              {h.kind !== "local" && <span className={cx("td-rail-dot", h.status)} aria-hidden />}
+              {need > 0 && <span className="td-rail-badge" aria-hidden>{need}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <div className="td-rail-sep" />
+      <button className="td-rail-host" aria-label={`Needs you · ${t.attention.length} waiting`} onClick={() => t.setOverlay({ kind: "attention" })}><MessageSquareDot />{total > 0 && <span className="td-rail-badge" aria-hidden>{t.attention.length}</span>}</button>
+      <div className="td-rail-bottom">
+        <button aria-label="Host tools" onClick={() => t.setTools("Hosts")}><Wrench /></button>
+        <button aria-label={`Host settings · ${t.host.name}`} onClick={() => t.openRouteTab("settings")}><Settings2 /></button>
+        <button aria-label="Add host" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /></button>
+      </div>
+    </div>
+    {fly && <RailFlyout hostId={fly.hostId} top={fly.top} onClose={(refocus) => { setFly(null); if (refocus) opener.current?.focus(); }} opener={opener} />}
   </>);
+}
+
+function RailFlyout({ hostId, top, onClose, opener }: { hostId: string; top: number; onClose: (refocus: boolean) => void; opener: React.RefObject<HTMLElement | null> }) {
+  const t = useTau(); const h = t.hosts.find((x) => x.id === hostId)!; const ref = useRef<HTMLDivElement>(null);
+  const [y, setY] = useState(top);
+  useLayoutEffect(() => {
+    const el = ref.current; const par = el?.offsetParent as HTMLElement | null; if (!el || !par) return;
+    setY(Math.max(8, Math.min(top, par.clientHeight - el.offsetHeight - 8)));
+    el.querySelector<HTMLElement>(".td-project, .td-tree-tab")?.focus();
+  }, [top]);
+  useEffect(() => {
+    const down = (e: PointerEvent) => { const n = e.target as Node; if (ref.current?.contains(n) || opener.current?.contains(n)) return; onClose(false); };
+    document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={ref} className="td-flyout anim-in" role="dialog" aria-label={`${h.name} projects and tabs`} style={{ top: y }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(true); } }}>
+      <div className="td-flyout-head">
+        {h.kind === "local" ? <Laptop /> : <Server />}<strong className="td-trunc" data-full={h.name}>{h.name}</strong>
+        {h.env === "production" && <span className="td-small td-prod-label">prod</span>}<HostStatus h={h} />
+        <button aria-label="Pin sidebar open" onClick={() => { onClose(false); t.setNavOpen(true); }}><Pin /></button>
+      </div>
+      <div className="td-flyout-body">{t.projects.filter((p) => p.hostId === h.id).map((p) => <ProjectRows key={p.id} projectId={p.id} forceOpen onPick={() => onClose(false)} />)}</div>
+    </div>
+  );
 }
 
 export function TabIcon({ tab }: { tab: Tab }) {
@@ -189,14 +318,15 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       </>)}
       {down ? (
         <div className="td-terminal-muted" style={{ marginTop: 14, display: "flex", gap: 8, alignItems: "center" }}><WifiOff />{h.status === "reconnecting" ? "Reconnecting… the session is still running on the host." : `Disconnected. The ${h.runtime} session keeps running on ${h.name}.`}</div>
-      ) : !pane.question && !mobile && (
+      ) : !pane.question && !mobile && (<>
+        {pane.kind === "shell" && promptFor(h.id, p.path, pane.shell ?? "bash", h).includes("\n") && <div className="td-terminal-muted">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n")[0]}</div>}
         <div className="td-terminal-input">
           <span className={cx("td-target")} title={`Commands run on ${h.name}`}>{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span>
-          <span className="td-prompt">{pane.kind === "agent" ? "❯" : promptFor(h.id, p.path, pane.shell ?? "bash").split(" ").slice(-1)[0]}</span>
-          <input aria-label={`Input for ${pane.title}`} placeholder={pane.kind === "agent" ? "Ask the agent…" : "Type a command…"} value={val} onChange={(e) => setVal(e.target.value)}
+          <span className="td-prompt">{pane.kind === "agent" ? "❯" : (promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").pop() ?? "").split(" ").slice(-1)[0]}</span>
+          <input className="td-trunc" data-full={pane.kind === "agent" ? `Ask ${pane.title} on ${h.name}…` : `Type a command for ${h.name}…`} aria-label={`Input for ${pane.title}`} placeholder={pane.kind === "agent" ? `Ask ${pane.title} on ${h.name}…` : `Type a command for ${h.name}…`} value={val} onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); setVal(hist[hist.length - 1]!); } if (e.key === "c" && e.ctrlKey) { setVal(""); } }} />
         </div>
-      )}
+      </>)}
       <div ref={end} />
     </div>
   );

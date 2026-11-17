@@ -38,7 +38,7 @@ function HostsView({ say }: { say: (s: string) => void }) {
   const [sel, setSel] = useState("dev-box");
   const rec = hostRecords.find((r) => r.id === sel)!;
   const live = t.hosts.find((h) => h.id === sel);
-  const groups = ["Development", "Production"];
+  const groups = [...new Set(hostRecords.map((r) => r.group))];
   return (<>
     <h3>Hosts &amp; connections</h3><p className="td-feature-sub">Saved machines, shared settings and the way you connect. This computer needs no connection.</p>
     <div className="td-feature-columns"><section>

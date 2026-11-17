@@ -9,15 +9,16 @@ export function Palette() {
   const list = useRef<HTMLDivElement>(null);
   const lastPointer = useRef<{ x: number; y: number } | null>(null);
   const [reason, setReason] = useState<string | null>(null);
+  const scoped = t.paletteScope === "projects";
   const sections = useMemo(() => groupCommands(buildCommands({
     platform: t.platform, host: t.host, project: t.project, hosts: t.hosts, projects: t.projects, navOpen: t.navOpen, inspectorOpen: t.inspectorOpen, theme: t.theme, attentionCount: t.attention.length,
     canSplit: !!t.tab && (t.tab.type === "terminal" || t.tab.type === "agent"),
     newLocalTerminal: t.newLocalTerminal, newShellTab: (s) => t.newShellTab(s), newAgentTab: t.newAgentTab, toggleSplit: t.toggleSplit, setNavOpen: t.setNavOpen, setInspectorOpen: t.setInspectorOpen,
     openRouteTab: t.openRouteTab, openProject: (id, tabId) => t.openProject(id, tabId), resetLayout: t.resetLayout,
     openTabs: Object.entries(t.tabs).flatMap(([pid, ts]) => { const p = t.projects.find((x) => x.id === pid); const h = p && t.hosts.find((x) => x.id === p.hostId); return p && h ? ts.map((x) => ({ id: x.id, name: x.name, projectId: pid, target: `${h.name} · ${p.name}` })) : []; }), reconnect: t.reconnect, addHost: () => t.setOverlay({ kind: "addhost" }), openTools: t.setTools, openAttention: () => t.setOverlay({ kind: "attention" }), setTheme: t.setTheme,
-  }), q, t.recent), [q, t]);
+  }).filter((c) => !scoped || c.id.startsWith("nav.project.") || c.id.startsWith("nav.tab.")), q, scoped ? [] : t.recent), [q, t, scoped]);
   const flat = sections.flatMap((s) => s.items);
-  const close = () => t.setPalette(false);
+  const close = () => { t.setPalette(false); t.setPaletteScope("all"); };
   const run = (c: Command | undefined) => {
     if (!c) return;
     if (c.disabled) { setReason(`${c.label}: ${c.disabled}`); return; }
@@ -28,7 +29,7 @@ export function Palette() {
   return (
     <Dialog size="palette" anchor="top" bare label="Command palette" onClose={close}>
       <input data-autofocus className="td-palette-input" aria-label="Search commands" role="combobox" aria-expanded="true" aria-controls="td-palette-list" aria-activedescendant={flat[i] ? `cmd-${flat[i]!.id}` : undefined}
-        placeholder="Type a command, host or project…" value={q} onChange={(e) => { setQ(e.target.value); setI(0); setReason(null); }}
+        placeholder={scoped ? "Find a host, project or tab…" : "Type a command, host or project…"} value={q} onChange={(e) => { setQ(e.target.value); setI(0); setReason(null); }}
         onKeyDown={(e) => {
           if (e.key === "ArrowDown" || e.key === "ArrowUp") setReason(null);
           if (e.key === "ArrowDown") { e.preventDefault(); setI((x) => (flat.length ? (x + 1) % flat.length : 0)); }

@@ -25,27 +25,52 @@ export const LOCAL_ID = "local";
 export const HOME_PROJECT = "local-home";
 
 export const hosts: Host[] = [
-  { id: LOCAL_ID, name: "This computer", kind: "local", os: "Windows 11", user: "vinh", addr: "", shells: ["pwsh", "cmd", "bash"], defaultShell: "pwsh", agents: ["Claude Code", "Codex", "OpenCode"], runtime: "local", status: "connected", home: "C:/Users/vinh" },
+  { id: LOCAL_ID, name: "This computer", kind: "local", os: "Windows 11", user: "vinh", addr: "", shells: ["pwsh", "cmd", "bash"], defaultShell: "pwsh", agents: ["Claude Code", "Codex", "OpenCode"], runtime: "local", status: "connected", home: "C:\\Users\\vinh" },
   { id: "dev-box", name: "dev-box", kind: "ssh", os: "Ubuntu 24.04", user: "vinh", addr: "10.24.0.8", shells: ["bash", "zsh", "pwsh"], defaultShell: "bash", agents: ["Claude Code", "Codex", "OpenCode", "Hermes", "oh-my-pi"], runtime: "tmux", status: "connected", home: "/home/vinh", group: "Development" },
   { id: "gpu-lab", name: "gpu-lab", kind: "ssh", os: "Ubuntu 22.04", user: "vinh", addr: "gpu.internal", shells: ["bash", "zsh"], defaultShell: "bash", agents: ["Codex", "OpenCode"], runtime: "herdr", status: "connected", home: "/home/vinh", group: "Development" },
-  { id: "prod-web", name: "prod-web", kind: "ssh", os: "Debian 12", user: "deploy", addr: "prod-web-1.internal", shells: ["bash"], defaultShell: "bash", agents: ["Claude Code"], runtime: "tmux", status: "connected", env: "production", home: "/srv", group: "Production" },
-  { id: "staging", name: "staging", kind: "ssh", os: "Ubuntu 24.04", user: "deploy", addr: "staging.internal", shells: ["bash", "zsh"], defaultShell: "bash", agents: ["Claude Code", "Codex"], runtime: "tmux", status: "offline", home: "/srv", group: "Production" },
+  { id: "prod-web", name: "prod-web", kind: "ssh", os: "Debian 12", user: "deploy", addr: "prod-web-1.internal", shells: ["bash"], defaultShell: "bash", agents: ["Claude Code"], runtime: "tmux", status: "connected", env: "production", home: "/home/deploy", group: "Production" },
+  { id: "ci-runner-02", name: "ci-runner-02", kind: "ssh", os: "Ubuntu 22.04", user: "ci", addr: "10.24.3.12", shells: ["bash"], defaultShell: "bash", agents: ["Codex"], runtime: "ssh", status: "connected", home: "/home/ci", group: "Development" },
+  { id: "db-replica", name: "db-replica", kind: "ssh", os: "Debian 12", user: "postgres", addr: "db-replica-1.internal", shells: ["bash"], defaultShell: "bash", agents: [], runtime: "tmux", status: "connected", env: "production", home: "/var/lib/postgresql", group: "Production" },
+  { id: "edge-ams-1", name: "edge-ams-1", kind: "ssh", os: "Alpine 3.20", user: "ops", addr: "edge-ams-1.cdn.example.net", shells: ["bash"], defaultShell: "bash", agents: [], runtime: "ssh", status: "reconnecting", home: "/home/ops", group: "Edge" },
+  { id: "pi-lab", name: "pi-lab", kind: "ssh", os: "Raspberry Pi OS 12", user: "pi", addr: "192.168.1.42", shells: ["bash", "zsh"], defaultShell: "zsh", agents: ["OpenCode"], runtime: "tmux", status: "connected", home: "/home/pi", group: "Home lab" },
+  { id: "staging", name: "staging", kind: "ssh", os: "Ubuntu 24.04", user: "deploy", addr: "staging.internal", shells: ["bash", "zsh"], defaultShell: "bash", agents: ["Claude Code", "Codex"], runtime: "tmux", status: "offline", home: "/home/deploy", group: "Production" },
 ];
 
 export const projects: Project[] = [
-  { id: HOME_PROJECT, hostId: LOCAL_ID, name: "Home", path: "C:/Users/vinh" },
-  { id: "local-tauminus", hostId: LOCAL_ID, name: "tauminus", path: "C:/work/tauminus", branch: "main", preview: "building" },
-  { id: "local-synapse", hostId: LOCAL_ID, name: "Synapse", path: "C:/work/synapse", branch: "main" },
+  { id: HOME_PROJECT, hostId: LOCAL_ID, name: "Home", path: "C:\\Users\\vinh" },
+  { id: "local-tauminus", hostId: LOCAL_ID, name: "tauminus", path: "C:\\work\\tauminus", branch: "main", preview: "building" },
+  { id: "local-synapse", hostId: LOCAL_ID, name: "Synapse", path: "C:\\work\\synapse", branch: "main" },
   { id: "dev-synapse", hostId: "dev-box", name: "Synapse", path: "~/synapse", branch: "fix/auth-refresh", preview: "healthy" },
   { id: "dev-cloudops", hostId: "dev-box", name: "cloudops-copilot", path: "~/cloudops-copilot", branch: "feat/runbooks", preview: "failed" },
   { id: "gpu-nlp", hostId: "gpu-lab", name: "NLP", path: "~/NLP", branch: "exp/distill-v3" },
   { id: "prod-storefront", hostId: "prod-web", name: "storefront", path: "/srv/storefront", branch: "release/2.14" },
+  { id: "ci-pipelines", hostId: "ci-runner-02", name: "pipelines", path: "/home/ci/pipelines", branch: "main" },
+  { id: "ci-billing", hostId: "ci-runner-02", name: "customer-portal-billing-migration", path: "/home/ci/customer-portal-billing-migration", branch: "chore/stripe-invoice-backfill" },
+  { id: "db-ops", hostId: "db-replica", name: "replication", path: "/var/lib/postgresql/replication" },
+  { id: "edge-config", hostId: "edge-ams-1", name: "edge-config", path: "/home/ops/edge-config", branch: "main" },
+  { id: "edge-logs", hostId: "edge-ams-1", name: "logs", path: "/var/log/nginx" },
+  { id: "pi-home", hostId: "pi-lab", name: "home-assistant", path: "~/home-assistant", branch: "main" },
+  { id: "pi-sensors", hostId: "pi-lab", name: "sensors", path: "~/sensors" },
+  { id: "pi-backup", hostId: "pi-lab", name: "backup-scripts", path: "~/backup-scripts" },
   { id: "staging-api", hostId: "staging", name: "api", path: "/srv/api", branch: "main" },
 ];
 
 const L = (k: LineKind, t: string): Line => ({ k, t });
-const prompt = (h: Host, path: string, shell: string) => (shell === "pwsh" ? `PS ${path}>` : shell === "cmd" ? `${path.replaceAll("/", "\\")}>` : `${h.user}@${h.name === "This computer" ? "vinh-pc" : h.name}:${path} $`);
-export const promptFor = (hostId: string, path: string, shell: string) => prompt(hosts.find((h) => h.id === hostId) ?? hosts[0]!, path, shell);
+const winPath = (p: string) => p.replaceAll("/", "\\");
+/** Git Bash on Windows shows MSYS paths: C:\\work\\x → /c/work/x, home → ~. */
+export const msysPath = (p: string, home: string) => {
+  const m = (x: string) => x.replace(/^([A-Za-z]):[\\/]/, (_, d: string) => `/${d.toLowerCase()}/`).replaceAll("\\", "/").replace(/\/$/, "");
+  const hp = m(home), pp = m(p); return pp === hp ? "~" : pp.startsWith(hp + "/") ? "~" + pp.slice(hp.length) : pp;
+};
+const tilde = (p: string, home: string) => (p === home ? "~" : p.startsWith(home + "/") ? "~" + p.slice(home.length) : p);
+/** Prompt exactly as each shell prints it. Git Bash on Windows is two lines; the last line is where you type. */
+const prompt = (h: Host, path: string, shell: string, branch?: string) => {
+  if (shell === "pwsh") return h.kind === "local" ? `PS ${winPath(path)}>` : `PS ${path}>`;
+  if (shell === "cmd") return `${winPath(path)}>`;
+  if (h.kind === "local") return `${h.user}@vinh-pc MINGW64 ${msysPath(path, h.home)}${branch ? ` (${branch})` : ""}\n$`;
+  return `${h.user}@${h.name}:${tilde(path, h.home)}$`;
+};
+export const promptFor = (hostId: string, path: string, shell: string, host?: Host) => prompt(host ?? hosts.find((h) => h.id === hostId) ?? hosts[0]!, path, shell, projects.find((p) => p.hostId === hostId && p.path === path)?.branch);
 
 let seq = 100;
 export const uid = (p = "t") => `${p}${++seq}`;
@@ -62,30 +87,40 @@ export function initialTabs(): Record<string, Tab[]> {
   const h = (id: string) => hosts.find((x) => x.id === id)!;
   const T = (projectId: string, type: TabType, name: string, panes: Pane[], layout: "rows" | "cols" = "rows"): Tab => ({ id: uid("t"), projectId, type, name, panes, layout });
   return {
-    [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:/Users/vinh", "pwsh", [L("muted", "PowerShell 7.4.6 · This computer"), L("prompt", "PS C:/Users/vinh> ")])])],
+    [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\Users\\vinh", "pwsh", [L("muted", "PowerShell 7.4.6 · This computer"), L("prompt", "PS C:\\Users\\vinh> ")])])],
     "local-tauminus": [
-      T("local-tauminus", "terminal", "pwsh", [shellPane(LOCAL_ID, "C:/work/tauminus", "pwsh", [L("prompt", "PS C:/work/tauminus> git status"), L("out", "On branch main · up to date with origin/main"), L("out", "  modified:   src-tauri/src/pty.rs"), L("prompt", "PS C:/work/tauminus> pnpm tauri dev"), L("muted", "  VITE ready in 412 ms · Compiling tauminus v0.4.0"), L("ok", "  Finished dev profile in 18.4s · window opened")]), shellPane(LOCAL_ID, "C:/work/tauminus", "bash", [L("prompt", "vinh@vinh-pc:C:/work/tauminus $ cargo nextest run"), L("ok", "  PASS [0.21s] pty::resize_preserves_scrollback"), L("err", "  FAIL [1.02s] session::restore_attaches_existing"), L("err", "error: test run failed · 1 failed, 41 passed")], "Tests")], "cols"),
+      T("local-tauminus", "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\work\\tauminus", "pwsh", [L("prompt", "PS C:\\work\\tauminus> git status"), L("out", "On branch main · up to date with origin/main"), L("out", "  modified:   src-tauri/src/pty.rs"), L("prompt", "PS C:\\work\\tauminus> pnpm tauri dev"), L("muted", "  VITE ready in 412 ms · Compiling tauminus v0.4.0"), L("ok", "  Finished dev profile in 18.4s · window opened")]), shellPane(LOCAL_ID, "C:\\work\\tauminus", "bash", [L("muted", "vinh@vinh-pc MINGW64 /c/work/tauminus (main)"), L("prompt", "$ cargo nextest run"), L("ok", "  PASS [0.21s] pty::resize_preserves_scrollback"), L("err", "  FAIL [1.02s] session::restore_attaches_existing"), L("err", "error: test run failed · 1 failed, 41 passed")], "Tests")], "cols"),
       T("local-tauminus", "preview", "Web preview", []),
     ],
-    "local-synapse": [T("local-synapse", "terminal", "bash", [shellPane(LOCAL_ID, "C:/work/synapse", "bash", [L("prompt", "vinh@vinh-pc:C:/work/synapse $ git pull"), L("out", "Already up to date.")])])],
+    "local-synapse": [T("local-synapse", "terminal", "bash", [shellPane(LOCAL_ID, "C:\\work\\synapse", "bash", [L("muted", "vinh@vinh-pc MINGW64 /c/work/synapse (main)"), L("prompt", "$ git pull"), L("out", "Already up to date.")])])],
     "dev-synapse": [
       T("dev-synapse", "agent", "Claude Code", [
         agentPane("Claude Code", "~/synapse", [L("title", "✳ Claude Code"), L("muted", "Synapse · fix/auth-refresh"), L("rule", ""), L("user", "❯ Fix token refresh without signing users out."), L("out", "I traced the refresh flow. Two requests can rotate\nthe same token at once."), L("ok", "✓ Read src/auth/session.ts"), L("ok", "✓ Updated refresh lock and retry handling"), L("ok", "✓ Added 3 regression tests")], { text: "Keep users signed in when the network is offline?", options: ["Keep the session; retry on reconnect", "Sign out after the token expires"] }, "needs-input"),
-        { ...shellPane("dev-box", "~/synapse", "bash", [L("prompt", "vinh@dev-box ~/synapse $ pnpm test"), L("ok", "✓ session.test.ts (12 tests)"), L("ok", "✓ refresh.test.ts (8 tests)"), L("out", "Tests  20 passed · 1.42s")], "Tests"), status: "passed" },
+        { ...shellPane("dev-box", "~/synapse", "bash", [L("prompt", "vinh@dev-box:~/synapse$ pnpm test"), L("ok", "✓ session.test.ts (12 tests)"), L("ok", "✓ refresh.test.ts (8 tests)"), L("out", "Tests  20 passed · 1.42s")], "Tests"), status: "passed" },
       ]),
       T("dev-synapse", "agent", "Codex", [agentPane("Codex", "~/synapse", [L("prompt", "$ codex"), L("title", "Codex"), L("user", "❯ Add rate-limit headers to /api/session"), L("ok", "✓ Updated src/api/session.ts"), L("ok", "✓ Tests passed (6)"), L("out", "Done · 2 files changed, +18 −3")], undefined, "done")]),
       T("dev-synapse", "preview", "Web preview", []),
     ],
     "dev-cloudops": [
-      T("dev-cloudops", "terminal", "bash", [shellPane("dev-box", "~/cloudops-copilot", "bash", [L("prompt", "vinh@dev-box ~/cloudops-copilot $ pnpm build"), L("err", "error TS2345: Argument of type 'Runbook | undefined' is not assignable"), L("err", "  src/runbooks/index.ts:41:18"), L("muted", "Build failed · exit 1")])]),
+      T("dev-cloudops", "terminal", "bash", [shellPane("dev-box", "~/cloudops-copilot", "bash", [L("prompt", "vinh@dev-box:~/cloudops-copilot$ pnpm build"), L("err", "error TS2345: Argument of type 'Runbook | undefined' is not assignable"), L("err", "  src/runbooks/index.ts:41:18"), L("muted", "Build failed · exit 1")])]),
       T("dev-cloudops", "preview", "Web preview", []),
     ],
     "gpu-nlp": [
       T("gpu-nlp", "agent", "Codex", [agentPane("Codex", "~/NLP", [L("title", "Codex"), L("muted", "NLP · exp/distill-v3"), L("rule", ""), L("user", "❯ Evaluate the distilled checkpoint against the baseline."), L("ok", "✓ Loaded checkpoint step-48000"), L("ok", "✓ Ran smoke eval on 200 samples")], { text: "Which evaluation dataset should I use for the full run?", options: ["mmlu-lite (fast, 14k rows)", "full eval suite (2h on 2×A100)"] }, "needs-input")]),
-      T("gpu-nlp", "terminal", "train", [{ ...shellPane("gpu-lab", "~/NLP", "bash", [L("prompt", "vinh@gpu-lab ~/NLP $ python train.py --config distill.yaml"), L("out", "epoch 3/8  step 48000  loss 1.284  lr 2.0e-5"), L("out", "epoch 3/8  step 48200  loss 1.279  lr 2.0e-5"), L("muted", "GPU0 97% · GPU1 96% · 71.2 GiB / 80 GiB")], "train"), status: "running" }]),
+      T("gpu-nlp", "terminal", "train", [{ ...shellPane("gpu-lab", "~/NLP", "bash", [L("prompt", "vinh@gpu-lab:~/NLP$ python train.py --config distill.yaml"), L("out", "epoch 3/8  step 48000  loss 1.284  lr 2.0e-5"), L("out", "epoch 3/8  step 48200  loss 1.279  lr 2.0e-5"), L("muted", "GPU0 97% · GPU1 96% · 71.2 GiB / 80 GiB")], "train"), status: "running" }]),
     ],
-    "prod-storefront": [T("prod-storefront", "terminal", "bash", [shellPane("prod-web", "/srv/storefront", "bash", [L("prompt", "deploy@prod-web:/srv/storefront $ journalctl -u storefront -n 3"), L("out", "Nov 16 13:58 storefront[2211]: GET /checkout 200 41ms"), L("out", "Nov 16 13:58 storefront[2211]: GET /api/cart 200 12ms"), L("out", "Nov 16 13:59 storefront[2211]: worker pool healthy (8/8)")])])],
-    "staging-api": [T("staging-api", "terminal", "bash", [shellPane("staging", "/srv/api", "bash", [L("prompt", "deploy@staging:/srv/api $ tail -f logs/api.log"), L("muted", "Connection lost · tmux session kept running on staging")])])],
+    "prod-storefront": [T("prod-storefront", "terminal", "bash", [shellPane("prod-web", "/srv/storefront", "bash", [L("prompt", "deploy@prod-web:/srv/storefront$ journalctl -u storefront -n 3"), L("out", "Nov 16 13:58 storefront[2211]: GET /checkout 200 41ms"), L("out", "Nov 16 13:58 storefront[2211]: GET /api/cart 200 12ms"), L("out", "Nov 16 13:59 storefront[2211]: worker pool healthy (8/8)")])])],
+    "ci-pipelines": [T("ci-pipelines", "terminal", "bash", [shellPane("ci-runner-02", "/home/ci/pipelines", "bash", [L("prompt", "ci@ci-runner-02:~/pipelines$ ./run.sh nightly"), L("out", "job 4812 nightly-e2e  queued 13:02  started 13:04"), L("ok", "✓ 214 passed · 3 skipped · 11m 02s")])])],
+    "ci-billing": [
+      T("ci-billing", "agent", "Codex: backfill invoices for migrated accounts", [agentPane("Codex", "/home/ci/customer-portal-billing-migration", [L("title", "Codex"), L("muted", "customer-portal-billing-migration · chore/stripe-invoice-backfill"), L("rule", ""), L("user", "❯ Backfill invoice_items for accounts migrated before 2026-09-01."), L("ok", "✓ Found 1,284 accounts with missing invoice_items"), L("ok", "✓ Dry run wrote 0 rows")], { text: "Run the backfill against the replica or production primary?", options: ["Replica only (read-check)", "Production primary", "Stop here"] }, "needs-input")]),
+      T("ci-billing", "terminal", "migration-dry-run-2026-11-17.log", [shellPane("ci-runner-02", "/home/ci/customer-portal-billing-migration", "bash", [L("prompt", "ci@ci-runner-02:~/customer-portal-billing-migration$ tail -n 2 dry-run.log"), L("out", "2026-11-17T12:41:07Z accounts=1284 invoice_items_missing=3907"), L("out", "2026-11-17T12:41:09Z dry_run=true rows_written=0")])]),
+    ],
+    "db-ops": [T("db-ops", "terminal", "bash", [shellPane("db-replica", "/var/lib/postgresql/replication", "bash", [L("prompt", "postgres@db-replica:~/replication$ psql -c 'select now() - pg_last_xact_replay_timestamp() as lag'"), L("out", "      lag"), L("out", " 00:00:00.412")])])],
+    "edge-config": [T("edge-config", "terminal", "bash", [shellPane("edge-ams-1", "/home/ops/edge-config", "bash", [L("prompt", "ops@edge-ams-1:~/edge-config$ nginx -t"), L("muted", "Connection dropped · reconnecting to edge-ams-1.cdn.example.net")])])],
+    "pi-home": [T("pi-home", "terminal", "zsh", [shellPane("pi-lab", "~/home-assistant", "zsh", [L("prompt", "pi@pi-lab:~/home-assistant$ docker compose ps"), L("out", "homeassistant   Up 6 days (healthy)"), L("out", "mosquitto       Up 6 days")])])],
+    "pi-sensors": [],
+    "pi-backup": [],
+    "staging-api": [T("staging-api", "terminal", "bash", [shellPane("staging", "/srv/api", "bash", [L("prompt", "deploy@staging:/srv/api$ tail -f logs/api.log"), L("muted", "Connection lost · tmux session kept running on staging")])])],
   };
 }
 
@@ -144,6 +179,10 @@ export const hostRecords = [
   { id: "gpu-lab", name: "gpu-lab", sub: "vinh@gpu.internal", proto: "SSH", group: "Development" },
   { id: "edge-router", name: "edge-router", sub: "admin@10.24.1.1", proto: "Serial", group: "Development" },
   { id: "prod-web", name: "prod-web", sub: "deploy@prod-web-1.internal", proto: "SSH", group: "Production" },
+  { id: "ci-runner-02", name: "ci-runner-02", sub: "ci@10.24.3.12", proto: "SSH", group: "Development" },
+  { id: "db-replica", name: "db-replica", sub: "postgres@db-replica-1.internal", proto: "SSH", group: "Production" },
+  { id: "edge-ams-1", name: "edge-ams-1", sub: "ops@edge-ams-1.cdn.example.net", proto: "SSH", group: "Edge" },
+  { id: "pi-lab", name: "pi-lab", sub: "pi@192.168.1.42", proto: "Mosh", group: "Home lab" },
   { id: "staging", name: "staging", sub: "deploy@staging.internal", proto: "SSH", group: "Production" },
 ];
 export const sftpEntries: [string, string, string][] = [["folder", "build", "Folder"], ["folder", "config", "Folder"], ["folder", "src", "Folder"], ["json", "settings.json", "2.4 KB"], ["archive", "release.tar.gz", "18.2 MB"], ["text", "README.md", "4.1 KB"]];
