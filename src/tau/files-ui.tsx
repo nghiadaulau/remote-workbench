@@ -4,7 +4,7 @@ import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, Fi
 import { LOCAL_ID } from "./data";
 import { contents, fileChanges, gitMarks, saveDenied, type FileChange } from "./files-data";
 import { GIT_WORD, addNode, baseName, closeGuard, commitCheck, find, flatten, isDirty, listAt, nameError, removeNode, renameNode, revealPath, sideBySide, toggleOpen, tokenize, trySave, type DLine, type FNode, type GitMark, type Row } from "./files-logic";
-import { shortcutLabel, useTau } from "./store";
+import { matchShortcut, shortcutLabel, useTau } from "./store";
 import { Dialog } from "./dialog";
 
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -253,8 +253,7 @@ export function DocumentView() {
     t.setDoc({ mode: "file", file: np }); setSaveAs(null); t.toast(`Saved as ${saveAs.trim()} on ${h.name}`);
   };
   const onKey = (ev: React.KeyboardEvent) => {
-    const mod = t.platform === "mac" ? ev.metaKey : ev.ctrlKey;
-    if (mod && ev.key.toLowerCase() === "s") { ev.preventDefault(); ev.stopPropagation(); save(); }
+    if (matchShortcut(ev, t.platform) === "save") { ev.preventDefault(); ev.stopPropagation(); save(); }
     if (ev.key === "Escape" && !ask) { ev.stopPropagation(); close(); }
   };
   const crumbs = file.split("/");
