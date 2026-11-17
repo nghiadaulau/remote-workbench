@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
 import { initialSnippets, sessionLogs } from "./data";
 import { useTau, type ToolSection } from "./store";
 import { cx } from "./parts";
@@ -116,7 +116,8 @@ function useListing(l: Loc): { entries: FsEntry[] | null; error?: string | undef
 }
 function FilePane({ side, loc, setLoc, sel, setSel, onDropFiles }: { side: "Source" | "Destination"; loc: Loc; setLoc: (l: Loc) => void; sel: string[]; setSel: (s: string[]) => void; onDropFiles: (names: string[]) => void }) {
   const t = useTau(); const { entries, error } = useListing(loc); const [anchor, setAnchor] = useState(0); const [over, setOver] = useState(false);
-  const rows = entries ?? [];
+  const [sort, setSort] = useState<{ k: "name" | "size" | "modified" | "perms"; asc: boolean }>({ k: "name", asc: true });
+  const rows = [...(entries ?? [])].sort((x, y) => (x.kind !== y.kind ? (x.kind === "folder" ? -1 : 1) : (sort.asc ? 1 : -1) * (sort.k === "size" ? x.size - y.size : String(x[sort.k]).localeCompare(String(y[sort.k])))));
   const click = (e: React.MouseEvent, i: number) => {
     const n = rows[i]!.name;
     if (e.shiftKey) { const [a, b] = [Math.min(anchor, i), Math.max(anchor, i)]; setSel(rows.slice(a, b + 1).map((r) => r.name)); }
@@ -142,16 +143,19 @@ function FilePane({ side, loc, setLoc, sel, setSel, onDropFiles }: { side: "Sour
         <button aria-label="Parent folder" data-tip="Parent folder" disabled={crumbs(loc.path).length < 2} onClick={() => { setLoc({ ...loc, path: parentOf(loc.path) }); setSel([]); }}><ArrowUp /></button>
       </div>
       <nav className="td-sftp-crumbs" aria-label={`${side} path`}>{crumbs(loc.path).map((c, i, a) => <span key={c.path}>{i > 0 && <ChevronRight />}<button className="td-mono" aria-current={i === a.length - 1 ? "location" : undefined} onClick={() => { setLoc({ ...loc, path: c.path }); setSel([]); }}>{c.label}</button></span>)}</nav>
-      <div className="td-sftp-cols" aria-hidden><span>Name</span><span>Size</span><span>Modified</span><span>Permissions</span></div>
-      <div className="td-sftp-list" role="listbox" aria-multiselectable aria-label={`${side} files`}>
+      <div className="td-sftp-list">
         {error ? <div className="td-ht-empty"><AlertTriangle /><span>{error}</span></div>
           : !rows.length ? <div className="td-ht-empty"><Folder /><span>Empty folder. Drop files here from the other side.</span></div>
-          : rows.map((r, i) => (
-            <div key={r.name} role="option" tabIndex={i === 0 ? 0 : -1} aria-selected={sel.includes(r.name)} className={cx("td-sftp-row", sel.includes(r.name) && "selected")}
-              draggable={r.kind === "file"} onDragStart={(e) => { const names = sel.includes(r.name) ? sel : [r.name]; if (!sel.includes(r.name)) setSel([r.name]); e.dataTransfer.setData("application/x-tau-files", JSON.stringify({ side, names })); }}
-              onClick={(e) => click(e, i)} onDoubleClick={() => { if (r.kind === "folder") { setLoc({ ...loc, path: join(loc.path, r.name) }); setSel([]); } }} onKeyDown={(e) => key(e, i)}>
-              {r.kind === "folder" ? <Folder /> : <FileText />}<span className="td-sftp-name">{r.name}</span><span>{r.kind === "folder" ? "—" : fmtSize(r.size)}</span><span>{r.modified}</span><span className="td-mono">{r.perms}</span>
-            </div>))}
+          : <table className="td-sftp-table" role="grid" aria-multiselectable aria-label={`${side} files`}>
+            <thead><tr>{(["name", "size", "modified", "perms"] as const).map((k) => <th key={k} className={`c-${k}`} aria-sort={sort.k === k ? (sort.asc ? "ascending" : "descending") : "none"}><button onClick={() => setSort((x) => ({ k, asc: x.k === k ? !x.asc : true }))}>{k === "perms" ? "Permissions" : k[0]!.toUpperCase() + k.slice(1)}{sort.k === k ? (sort.asc ? <ArrowUp /> : <ArrowDown />) : null}</button></th>)}</tr></thead>
+            <tbody>{rows.map((r, i) => (
+              <tr key={r.name} tabIndex={i === 0 ? 0 : -1} aria-selected={sel.includes(r.name)} className={cx("td-sftp-row", sel.includes(r.name) && "selected")}
+                draggable={r.kind === "file"} onDragStart={(e) => { const names = sel.includes(r.name) ? sel : [r.name]; if (!sel.includes(r.name)) setSel([r.name]); e.dataTransfer.setData("application/x-tau-files", JSON.stringify({ side, names })); }}
+                onClick={(e) => click(e, i)} onDoubleClick={() => { if (r.kind === "folder") { setLoc({ ...loc, path: join(loc.path, r.name) }); setSel([]); } }} onKeyDown={(e) => key(e, i)}>
+                <td className="c-name" title={r.name}><span className="td-sftp-name">{r.kind === "folder" ? <Folder /> : <FileText />}<span>{r.name}</span></span></td>
+                <td className="c-size">{r.kind === "folder" ? "" : fmtSize(r.size)}</td><td className="c-modified">{r.modified}</td><td className="c-perms td-mono">{r.perms}</td>
+              </tr>))}</tbody>
+          </table>}
       </div>
     </section>
   );
@@ -319,7 +323,7 @@ function KeysPage({ item, setItem, say }: Nav) {
         <header>{v.locked ? <LockKeyhole /> : <LockKeyholeOpen />}<strong>{v.name}</strong><span className="td-small td-muted">{v.scope}</span>
           {v.locked ? <span className="td-small td-amber td-vault-st">Locked</span> : <button className="td-vault-st" onClick={() => t.setVaults((vs) => vs.map((x) => (x.id === v.id ? { ...x, locked: true } : x)))}>Lock</button>}</header>
         {v.locked ? <form className="td-vault-unlock" onSubmit={(e) => { e.preventDefault(); const next = unlockVault(t.vaults, v.id, pass[v.id] ?? ""); t.setVaults(next); if (!next.find((x) => x.id === v.id)!.locked) { say(`${v.name} unlocked · ${ids.length} identities`); setPass((m) => ({ ...m, [v.id]: "" })); } }}>
-          <label className={cx("td-field", v.error && "invalid")}>Passphrase for {v.name}<input type="password" autoComplete="off" value={pass[v.id] ?? ""} onChange={(e) => setPass((m) => ({ ...m, [v.id]: e.target.value }))} />{v.error ? <span className="td-field-err" role="alert">{v.error}</span> : <span className="td-field-hint">Prototype: any passphrase unlocks; “wrong” shows the error</span>}</label>
+          <label className={cx("td-field", v.error && "invalid")}>Passphrase for {v.name}<input type="password" autoComplete="off" value={pass[v.id] ?? ""} onChange={(e) => setPass((m) => ({ ...m, [v.id]: e.target.value }))} />{v.error ? <span className="td-field-err" role="alert">{v.error}</span> : null}</label>
           <button className="td-primary" type="submit">Unlock</button></form>
           : !ids.length ? <div className="td-ht-empty"><KeyRound /><span>No identities in {v.name}.</span><button onClick={() => { const n = { id: `k${Date.now()}`, name: `Ed25519 · ${v.name.split(" ")[0]}`, type: "Ed25519", vault: v.id, fingerprint: "SHA256:Tq9rB2vL7cXw4KmP0sYd8NfJ3hGa6EuZ1oRi5VnWk2Q", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB7v…Xr4 vinh@vinh-pc" }; t.setIdentities((x) => [...x, n]); say(`Key generated in ${v.name} · private part stays in the vault`); }}><Plus /> Generate key</button></div>
           : <ul className="td-ht-rows">{ids.map((i) => <li key={i.id}><button className="td-ht-rowbtn" onClick={() => setItem(i.id)}><KeyRound /><span>{i.name}<small>{i.type} · {usedBy(i.id, t.hostIdentity).join(", ") || "not used"}</small></span><span className="td-mono td-small td-muted td-fp">{i.fingerprint.slice(0, 19)}…</span><ChevronRight /></button></li>)}</ul>}

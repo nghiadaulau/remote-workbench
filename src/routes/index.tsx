@@ -40,6 +40,7 @@ function ReviewLayer() {
           <span className="td-review-group"><label className="td-review-select"><span>Add host scenario</span><select aria-label="Add host scenario" value={t.scenario} onChange={(e) => t.setScenario(e.target.value as Scenario)}>{SCENARIOS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></label>
           <button className="td-review-btn" onClick={() => t.setOverlay({ kind: "addhost" })}>Open Add host</button></span>
           <ShareEvents />
+          <span className="td-review-slot" title="Prototype notes">Simulated: Git stage &amp; commit, file writes · vault passphrase “wrong” shows the error</span>
           <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
         </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
       </div>

@@ -1,0 +1,98 @@
+/** Mock project trees, Git state and file contents. Paths are project-relative. */
+import type { DLine, FNode, GitMark } from "./files-logic";
+
+const f = (name: string, extra: Partial<FNode> = {}): FNode => ({ name, ...extra });
+const d = (name: string, children: FNode[], extra: Partial<FNode> = {}): FNode => ({ name, dir: true, children, ...extra });
+const many = (prefix: string, n: number, ext: string) => Array.from({ length: n }, (_, i) => f(`${prefix}-${String(i + 1).padStart(3, "0")}.${ext}`));
+
+export const trees: Record<string, FNode[]> = {
+  "local-home": [
+    d("Desktop", []), d("Documents", [f("invoice-2026-10-tauminus-hosting.pdf"), f("ssh-onboarding-notes.md")], { load: "slow" }),
+    d("Downloads", [f("release.tar.gz"), f("settings.json"), f("nginx.conf"), f("db-dump-2026-11-15.sql.gz"), f("README.md"), d("tauminus-0.9.2", [f("tauminus-0.9.2-x64-setup.exe")])]),
+    d(".ssh", [f("config"), f("id_ed25519", { readonly: "Private key · not opened in the editor" }), f("id_ed25519.pub"), f("known_hosts")], { hidden: true }),
+    d("AppData", [], { hidden: true, load: "denied", error: "Access to the path 'C:\\Users\\vinh\\AppData\\Local\\Microsoft\\Credentials' is denied." }),
+    f(".gitconfig", { hidden: true }),
+  ],
+  "local-tauminus": [d("src", [f("terminal.tsx"), f("App.tsx")]), d("src-tauri", [d("src", [f("pty.rs"), f("session.rs")]), f("Cargo.toml")]), f("package.json"), f("README.md"), f(".gitignore", { hidden: true })],
+  "local-synapse": [d("src", [f("session.ts")]), f("package.json")],
+  "dev-synapse": [
+    d("src", [d("auth", [f("session.ts"), f("refresh.ts")]), f("index.ts")]),
+    d("tests", [f("refresh.test.ts"), f("session.test.ts"), d("fixtures", many("token-response", 120, "json"))]),
+    f("package.json"), f("README.md"), f(".env.local", { hidden: true }), d("node_modules", [], { hidden: true, load: "slow" }),
+  ],
+  "dev-cloudops": [
+    d("src", [
+      d("runbooks", [
+        d("providers", [
+          d("aws", [f("ec2-instance-restart-with-health-check.ts"), f("rds-failover-dry-run-with-connection-drain.ts")]),
+          d("gcp", [f("compute-engine-rolling-restart.ts")]),
+        ]),
+        f("index.ts"), f("restart-service.md"), f("legacy.ts"),
+      ]),
+    ]),
+    f("package.json"), f("tsconfig.json"),
+  ],
+  "gpu-nlp": [d("configs", [f("distill.yaml")]), f("train.py"), f("eval.py"), f("README.md")],
+  "prod-storefront": [
+    d("current", [f("server.js", { readonly: "Read-only: owned by root, deploy has read access (-r--r--r--)" }), f(".env.production")]),
+    d("releases", [], { load: "denied", error: "ls: cannot open directory '/srv/storefront/releases': Permission denied" }),
+  ],
+  "ci-pipelines": [d(".github", [d("workflows", [f("build.yml"), f("nightly-e2e.yml")])], { hidden: true }), f("Makefile"), f("README.md")],
+  "ci-billing": [d("scripts", [f("backfill-invoice-items-for-migrated-accounts.ts")]), f("dry-run.log"), f("package.json")],
+  "db-ops": [f("recovery.conf"), f("replica-lag-check.sh")],
+  "edge-config": [d("sites-enabled", [f("api.example.net.conf"), f("static.example.net.conf")]), f("nginx.conf")],
+  "edge-logs": [f("access.log"), f("error.log")],
+  "pi-home": [f("configuration.yaml"), f("automations.yaml"), f("docker-compose.yml")],
+  "pi-sensors": [],
+  "pi-backup": [f("nightly-rsync.sh")],
+  "staging-api": [],
+};
+
+export const gitMarks: Record<string, Record<string, GitMark>> = {
+  "dev-synapse": { "src/auth/session.ts": "M", "src/auth/refresh.ts": "M", "tests/refresh.test.ts": "A", "tests/session.test.ts": "M" },
+  "local-tauminus": { "src-tauri/src/pty.rs": "M" },
+  "dev-cloudops": { "src/runbooks/index.ts": "M", "src/runbooks/restart-service.md": "A", "src/runbooks/legacy.ts": "D", "src/runbooks/providers/aws/ec2-instance-restart-with-health-check.ts": "R", "src/runbooks/providers/gcp/compute-engine-rolling-restart.ts": "U" },
+  "gpu-nlp": { "configs/distill.yaml": "M" },
+  "prod-storefront": { "current/.env.production": "M" },
+};
+
+export const contents: Record<string, string> = {
+  "src/auth/session.ts": "import { rotateToken } from './refresh';\n\nlet refreshPromise: Promise<string> | null = null;\n\n// One refresh in flight; concurrent callers share it.\nexport async function refreshSession() {\n  if (refreshPromise) return refreshPromise;\n  refreshPromise = rotateToken().finally(() => {\n    refreshPromise = null;\n  });\n  return refreshPromise;\n}\n",
+  "src/auth/refresh.ts": "export async function rotateToken() {\n  const res = await fetch('/api/token/refresh', { method: 'POST' });\n  if (res.status === 503) return retryOnReconnect();\n  return (await res.json()).token;\n}\n",
+  "src-tauri/src/pty.rs": "pub fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {\n    self.master.resize(PtySize { cols, rows, ..Default::default() })?;\n    self.scrollback.reflow(cols);\n    Ok(())\n}\n",
+  "src/runbooks/index.ts": "export function findRunbook(id: string): Runbook {\n  const r = runbooks.get(id);\n  if (!r) throw new Error(`Unknown runbook ${id}`);\n  return r;\n}\n",
+  "src/runbooks/providers/aws/ec2-instance-restart-with-health-check.ts": "import { EC2 } from '@aws-sdk/client-ec2';\n\n// Restart one instance, then wait for the target group to report healthy.\nexport async function restartWithHealthCheck(id: string, targetGroup: string) {\n  await new EC2({}).rebootInstances({ InstanceIds: [id] });\n  return waitHealthy(targetGroup, { timeoutMs: 300000 });\n}\n",
+  "src/runbooks/providers/gcp/compute-engine-rolling-restart.ts": "export async function rollingRestart(group: string) {\n<<<<<<< HEAD\n  const batch = 1;\n=======\n  const batch = Math.ceil(size / 4);\n>>>>>>> origin/main\n  return restartGroup(group, { batch });\n}\n",
+  "configs/distill.yaml": "teacher: checkpoints/base-7b\nstudent: checkpoints/distill-1b\nlr: 2.0e-5\nepochs: 8\neval_every: 2000\n",
+  "train.py": "def main(cfg):\n    model = load(cfg.student)\n    for epoch in range(cfg.epochs):\n        train_epoch(model, cfg)  # 8 epochs on 4x A100\n",
+  "current/.env.production": "NODE_ENV=production\nPORT=8080\nDATABASE_URL=postgres://storefront@db-primary.internal:5432/storefront\nREDIS_URL=redis://cache.internal:6379\nSESSION_SECRET=••••••••••••••••\n# workers per instance\nWORKERS=8\n",
+  "current/server.js": "const app = require('./app');\nconst port = process.env.PORT || 8080;\napp.listen(port, () => console.log(`storefront on ${port}`));\n",
+  ".gitconfig": "[user]\n\tname = Vinh Tran\n\temail = vinh@example.com\n[core]\n\tautocrlf = true\n",
+  ".ssh/config": "Host dev-box\n  HostName 10.24.0.8\n  User vinh\n  IdentityFile ~/.ssh/id_ed25519\n\nHost gpu-lab\n  HostName gpu.internal\n  User vinh\n",
+};
+
+/** Paths whose save fails, with the real-looking error. Retry fails again; Save as writes elsewhere. */
+export const saveDenied: Record<string, string> = {
+  "prod-storefront:current/.env.production": "Permission denied: /srv/storefront/current/.env.production",
+};
+
+const S = (k: DLine["k"], t: string, o?: number, n?: number): DLine => ({ k, t, ...(o !== undefined ? { o } : {}), ...(n !== undefined ? { n } : {}) });
+export interface FileChange { path: string; status: GitMark; add: number; del: number; from?: string; diff: DLine[] }
+export const fileChanges: Record<string, FileChange[]> = {
+  "dev-synapse": [
+    { path: "src/auth/session.ts", status: "M", add: 5, del: 1, diff: [S("hunk", "@@ -3,6 +3,10 @@ refreshSession"), S("ctx", "let refreshPromise: Promise<string> | null = null;", 3, 3), S("ctx", "", 4, 4), S("add", "// One refresh in flight; concurrent callers share it.", undefined, 5), S("ctx", "export async function refreshSession() {", 5, 6), S("del", "  return await rotateToken();", 6), S("add", "  if (refreshPromise) return refreshPromise;", undefined, 7), S("add", "  refreshPromise = rotateToken().finally(() => {", undefined, 8), S("add", "    refreshPromise = null;", undefined, 9), S("add", "  });", undefined, 10), S("ctx", "}", 7, 12)] },
+    { path: "src/auth/refresh.ts", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -2,3 +2,3 @@ rotateToken"), S("ctx", "  const res = await fetch('/api/token/refresh', { method: 'POST' });", 2, 2), S("del", "  if (!res.ok) throw new Error('refresh failed');", 3), S("add", "  if (res.status === 503) return retryOnReconnect();", undefined, 3), S("ctx", "  return (await res.json()).token;", 4, 4)] },
+    { path: "tests/refresh.test.ts", status: "A", add: 3, del: 0, diff: [S("hunk", "@@ -0,0 +1,3 @@ new file"), S("add", "it('retries once after reconnect', async () => {", undefined, 1), S("add", "  expect(await refreshSession()).toBe('t2');", undefined, 2), S("add", "});", undefined, 3)] },
+    { path: "tests/session.test.ts", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -18,1 +18,1 @@"), S("del", "  expect(signOut).toHaveBeenCalled();", 18), S("add", "  expect(signOut).not.toHaveBeenCalled();", undefined, 18)] },
+  ],
+  "local-tauminus": [{ path: "src-tauri/src/pty.rs", status: "M", add: 1, del: 0, diff: [S("hunk", "@@ -2,2 +2,3 @@ resize"), S("ctx", "    self.master.resize(PtySize { cols, rows, ..Default::default() })?;", 2, 2), S("add", "    self.scrollback.reflow(cols);", undefined, 3), S("ctx", "    Ok(())", 3, 4)] }],
+  "dev-cloudops": [
+    { path: "src/runbooks/index.ts", status: "M", add: 1, del: 0, diff: [S("hunk", "@@ -2,2 +2,3 @@ findRunbook"), S("ctx", "  const r = runbooks.get(id);", 2, 2), S("add", "  if (!r) throw new Error(`Unknown runbook ${id}`);", undefined, 3), S("ctx", "  return r;", 3, 4)] },
+    { path: "src/runbooks/restart-service.md", status: "A", add: 2, del: 0, diff: [S("hunk", "@@ -0,0 +1,2 @@ new file"), S("add", "# Restart a service safely", undefined, 1), S("add", "Drain, restart, wait for health, then undrain.", undefined, 2)] },
+    { path: "src/runbooks/legacy.ts", status: "D", add: 0, del: 1, diff: [S("hunk", "@@ -1,1 +0,0 @@ deleted"), S("del", "export const legacyRunbooks = [];", 1)] },
+    { path: "src/runbooks/providers/aws/ec2-instance-restart-with-health-check.ts", from: "src/runbooks/providers/aws/ec2-restart.ts", status: "R", add: 2, del: 1, diff: [S("hunk", "@@ -3,2 +3,3 @@ renamed from ec2-restart.ts"), S("del", "export async function restart(id: string) {", 3), S("add", "// Restart one instance, then wait for the target group to report healthy.", undefined, 3), S("add", "export async function restartWithHealthCheck(id: string, targetGroup: string) {", undefined, 4), S("ctx", "  await new EC2({}).rebootInstances({ InstanceIds: [id] });", 4, 5)] },
+    { path: "src/runbooks/providers/gcp/compute-engine-rolling-restart.ts", status: "U", add: 0, del: 0, diff: [S("hunk", "@@ conflict · both modified @@"), S("ctx", "<<<<<<< HEAD", 2, 2), S("ctx", "  const batch = 1;", 3, 3), S("ctx", "=======", 4, 4), S("ctx", "  const batch = Math.ceil(size / 4);", 5, 5), S("ctx", ">>>>>>> origin/main", 6, 6)] },
+  ],
+  "gpu-nlp": [{ path: "configs/distill.yaml", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -3,1 +3,1 @@"), S("del", "lr: 3.0e-5", 3), S("add", "lr: 2.0e-5", undefined, 3)] }],
+  "prod-storefront": [{ path: "current/.env.production", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -7,1 +7,1 @@"), S("del", "WORKERS=6", 7), S("add", "WORKERS=8", undefined, 7)] }],
+};

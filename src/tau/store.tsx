@@ -1,6 +1,8 @@
 import { STATUS, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
+import type { Edit, FNode } from "./files-logic";
+import { trees as fileTreesData } from "./files-data";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialJobs, initialTunnels, initialVaults, initialIdentities, initialHostIdentity, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
@@ -23,6 +25,7 @@ export const resolveTheme = (pref: ThemePref, osDark: boolean): "dark" | "light"
 /** Shortcut labels and real keys always agree: Ctrl on Windows/Linux, ⌘ on macOS. */
 export const SHORTCUTS = {
   palette: { windows: "Ctrl+K", mac: "⌘K" },
+  save: { windows: "Ctrl+S", mac: "⌘S" },
   newTerminal: { windows: "Ctrl+Shift+T", mac: "⌘T" },
   split: { windows: "Ctrl+\\", mac: "⌘\\" },
   nav: { windows: "Ctrl+B", mac: "⌘B" },
@@ -33,6 +36,7 @@ export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boole
   const mod = p === "mac" ? e.metaKey : e.ctrlKey; if (!mod) return null;
   const k = e.key.toLowerCase();
   if (k === "k") return "palette";
+  if (k === "s" && !e.shiftKey) return "save";
   if (k === "t" && (p === "mac" ? !e.shiftKey : e.shiftKey)) return "newTerminal";
   if (e.key === "\\") return "split";
   if (k === "b") return "nav";
@@ -50,6 +54,7 @@ export const clampRegion = (v: number) => Math.round(Math.min(REGION_LIMITS.max,
 /** Start screen at launch: shown unless restore is on and a workspace exists; first launch always shows it. */
 export const showStartAtLaunch = (s: Settings, hasWorkspace: boolean) => !hasWorkspace || (s.showStart !== false && !(s.startup === "restore" && hasWorkspace));
 export const LAYOUT_KEY = "tau.v2.layout";
+export const FILES_KEY = "tau.v2.files";
 export const TREE_KEY = "tau.v2.tree";
 /** Rail width and drag thresholds. Collapse once a drag goes below RAIL_COLLAPSE_AT; expand only past RAIL_EXPAND_AT. */
 export const RAIL_W = 60;
@@ -99,11 +104,11 @@ function simulate(cmd: string, host: Host, project: Project, shell: string): Lin
   if (c === "whoami") return [out(host.user)];
   if (c === "date") return [out(new Date().toUTCString())];
   if (c.startsWith("echo ")) return [out(c.slice(5))];
-  if (c === "ls" || c === "dir" || c === "ls -la") return [out(project.id === HOME_PROJECT ? "Desktop  Documents  Downloads  work" : "src  tests  package.json  README.md  AGENTS.md")];
+  if (c === "ls" || c === "dir" || c === "ls -la") return [out(project.id === HOME_PROJECT ? "Desktop  Documents  Downloads" : "src  tests  package.json  README.md  AGENTS.md")];
   if (c.startsWith("git status")) {
     const ch = changes[project.id] ?? [];
     if (!project.branch) return [out("fatal: not a git repository (or any of the parent directories): .git", "err")];
-    return ch.length ? [out(`On branch ${project.branch}`), ...ch.map((x) => out(`  ${x.status === "A" ? "new file" : x.status === "D" ? "deleted" : "modified"}:   ${x.file}`, x.status === "D" ? "err" : "out"))] : [out(`On branch ${project.branch}`), out("nothing to commit, working tree clean", "muted")];
+    return ch.length ? [out(`On branch ${project.branch}`), ...ch.map((x) => out(`  ${x.status === "A" ? "new file" : x.status === "D" ? "deleted" : x.status === "R" ? "renamed" : x.status === "U" ? "both modified" : "modified"}:   ${x.path}`, x.status === "D" ? "err" : "out"))] : [out(`On branch ${project.branch}`), out("nothing to commit, working tree clean", "muted")];
   }
   if (/^(pnpm|npm|yarn) (run )?test/.test(c)) return [out("✓ session.test.ts (12 tests)", "ok"), out("✓ refresh.test.ts (8 tests)", "ok"), out("Tests  20 passed · 1.38s")];
   if (DESTRUCTIVE.test(c)) return [out(`${c.split(" ")[0]}: completed (simulated)`, "muted")];
@@ -148,6 +153,18 @@ function useTauState() {
   const startShare = useCallback((paneId: string) => setShares((m) => ({ ...m, [paneId]: m[paneId]?.active ? m[paneId]! : newShare(paneId) })), []);
   const share = useCallback((paneId: string, a: Parameters<typeof shareAct>[1]) => setShares((m) => (m[paneId] ? { ...m, [paneId]: shareAct(m[paneId]!, a) } : m)), []);
   const [toolsHost, setToolsHost] = useState("dev-box");
+  // Files: tree open state per project (persisted), hidden toggle, slow/denied folder state, editor edits, staging.
+  const [treeOpen, setTreeOpen] = useState<Record<string, string[]>>({});
+  const filesLoaded = useRef(false);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(FILES_KEY) ?? "{}"); if (v && typeof v === "object") setTreeOpen(v); } catch { /* ignore */ } filesLoaded.current = true; }, []);
+  useEffect(() => { if (filesLoaded.current) try { localStorage.setItem(FILES_KEY, JSON.stringify(treeOpen)); } catch { /* ignore */ } }, [treeOpen]);
+  const [showHidden, setShowHidden] = useState(false);
+  const [folderState, setFolderState] = useState<Record<string, "loading" | "ok">>({});
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  const [savedText, setSavedText] = useState<Record<string, string>>({});
+  const [staged, setStaged] = useState<Record<string, string[]>>({});
+  const [committed, setCommitted] = useState<Record<string, string[]>>({});
+  const [projTrees, setProjTrees] = useState<Record<string, FNode[]>>(() => ({ ...fileTreesData }));
   const updateHost = useCallback((id: string, patch: Partial<Host>) => setHosts((hs) => hs.map((h) => (h.id === id ? { ...h, ...patch } : h))), []);
   const [recent, setRecent] = useState<string[]>([]);
   const noteRecent = useCallback((id: string) => setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 5)), []);
@@ -262,7 +279,7 @@ function useTauState() {
 
   const newShellTab = useCallback((shell?: string, pid = projectId) => {
     const p = projects.find((x) => x.id === pid)!; const sh = shell ?? shells[p.hostId] ?? "bash";
-    return addTab(pid, { type: "terminal", name: shellLabel(sh) === "PowerShell" ? "pwsh" : sh, layout: "rows", panes: [shellPane(p.hostId, p.path, sh, [{ k: "muted", t: `${hosts.find((h) => h.id === p.hostId)!.name} · ${p.path} · ${sh}` }])] });
+    return addTab(pid, { type: "terminal", name: shellLabel(sh) === "PowerShell" ? "pwsh" : sh, layout: "rows", panes: [shellPane(p.hostId, p.path, sh, [{ k: "muted", t: sh === "pwsh" ? `PowerShell 7.4.6 · ${p.hostId === LOCAL_ID ? "This computer" : hosts.find((h) => h.id === p.hostId)!.name}` : sh === "cmd" ? "Microsoft Windows [Version 10.0.22631.4460]" : `${shellLabel(sh)} · ${p.hostId === LOCAL_ID ? "This computer" : hosts.find((h) => h.id === p.hostId)!.name} · ${p.path}` }])] });
   }, [addTab, projectId, projects, shells, hosts]);
 
   /** Only agents preflight found on the host can launch; otherwise returns null and nothing starts. */
@@ -511,7 +528,7 @@ function useTauState() {
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
-    shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };
 }

@@ -1,10 +1,12 @@
 import { useState } from "react";
+import { Wrench } from "lucide-react";
 import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "lucide-react";
 import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
 import { StartScreen } from "./start";
 import { AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
 import { HostTools, TransferQueue } from "./tools";
+import { DocumentView } from "./files-ui";
 
 const NAV: [MobileView, typeof TerminalIcon][] = [["Terminal", TerminalIcon], ["Files", Folder], ["Changes", GitPullRequest], ["Ports", Plug], ["More", Ellipsis]];
 
@@ -28,9 +30,7 @@ export function Mobile() {
       : tab.type === "settings" ? <div className="td-mobile-content"><HostSettings /></div>
       : pane ? <PaneBody pane={pane} mobile /> : null;
   } else if (v === "Files" || v === "Ports") body = <div className="td-mobile-content"><h3>{v}</h3><InspectorBody kind={v} mobile /></div>;
-  else if (v === "Changes") body = t.doc ? (
-    <div className="td-mobile-content"><button className="td-agent-result" onClick={() => t.setDoc(null)}><ArrowLeft /> All changes</button><h3>{t.doc.file}</h3><DiffView file={t.doc.file} /></div>
-  ) : <div className="td-mobile-content"><h3>Changes</h3><InspectorBody kind="Changes" mobile /></div>;
+  else if (v === "Changes") body = t.doc ? <div className="td-mobile-doc"><DocumentView /></div> : <div className="td-mobile-content"><h3>Changes</h3><InspectorBody kind="Changes" mobile /></div>;
   else if (v === "New tab") body = <div className="td-mobile-content td-mobile-launch"><h3>New tab</h3><LaunchContent onDone={() => go("Terminal")} /></div>;
   else if (v === "Hosts") body = <div className="td-mobile-content"><h3>Hosts</h3><Sidebar onPick={() => go("Terminal")} /></div>;
   else if (v === "Host settings") body = <div className="td-mobile-content"><HostSettings /></div>;
@@ -53,7 +53,10 @@ export function Mobile() {
   else if (v === "Sharing") body = <div className="td-mobile-content"><h3>Share session</h3><div className="td-port"><div>{pane?.title ?? "Terminal"} · {t.project.name}</div><div className="td-muted td-small" style={{ marginTop: 8 }}>You have input control.</div></div><button className="td-primary" onClick={() => t.toast("Demo invite copied · view-only · 1 hour")}>Create view-only invite</button></div>;
   else body = (
     <div className="td-mobile-content"><h3>Workspace tools</h3>
-      {([["Needs you", MessageSquareDot, `Needs input · ${t.needsInput}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Keychain", KeyRound, "Keychain"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"], ["Sharing", Users, "Share session"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
+      {([["Needs you", MessageSquareDot, `Needs input · ${t.needsInput}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
+      <button className="td-agent-result" onClick={() => t.setTools("Hosts")}><Wrench /> Host tools</button>
+      <button className="td-agent-result" onClick={() => t.setTools("Keys & vaults")}><KeyRound /> Keys &amp; vaults</button>
+      {pane && <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "share", paneId: pane.id })}><Users /> Share session</button>}
       <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add SSH host</button>
       <p className="td-small td-muted" style={{ marginTop: 12 }}>Phones resume sessions running on your computer or hosts; there is no phone-native shell.</p></div>
   );

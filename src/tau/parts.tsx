@@ -1,10 +1,11 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
-import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, type Pane, type Tab } from "./data";
+import { AGENTS, AGENT_CMD, LOCAL_ID, promptFor, shellLabel, type Pane, type Tab } from "./data";
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
 import { ShareDialog, ShareMarks } from "./share";
+import { ChangesPanel, DiffView, DocumentView, FileTree } from "./files-ui";
 import { AddHostDialog } from "./addhost";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
@@ -441,7 +442,9 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       </>)}
       {down ? (
         <div className="td-terminal-muted" style={{ marginTop: 14, display: "flex", gap: 8, alignItems: "center" }}><WifiOff />{h.status === "reconnecting" ? "Reconnecting… the session is still running on the host." : offlineText(h)}</div>
-      ) : !pane.question && !mobile && (<>
+      ) : !pane.question && mobile ? (
+        pane.kind === "shell" ? <div className="td-mobile-prompt">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").map((x, i) => <span key={i} className="td-line"><span className="td-green">{x}</span></span>)}</div> : null
+      ) : !pane.question && (<>
         {pane.kind === "shell" && promptFor(h.id, p.path, pane.shell ?? "bash", h).includes("\n") && <div className="td-terminal-muted">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n")[0]}</div>}
         <div className="td-terminal-input">
           <span className={cx("td-target")} title={`Commands run on ${h.name}`}>{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span>
@@ -497,39 +500,6 @@ export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane
 }
 
 /* ---------- Inspector content ---------- */
-export function FilesList({ mobile, onOpen }: { mobile?: boolean | undefined; onOpen: (f: string) => void }) {
-  const t = useTau(); const p = t.project;
-  const tree = fileTrees[p.id];
-  return (<>
-    <div className="td-inspector-title"><span>{p.name}</span><span>{p.branch ?? (p.hostId === LOCAL_ID ? "not a repository" : "")}</span></div>
-    {!tree ? <div className="td-empty"><strong>No project files indexed</strong>{p.path} · open a terminal to browse with ls.</div> :
-      tree.map((f, i) => (
-        <button key={i} className={cx("td-file", f.depth > 0 && "indent")} style={mobile ? undefined : undefined} onClick={() => (f.dir ? t.toast(`${f.name}/ · folder expanded`) : onOpen(f.name))}>
-          {f.dir ? (i < tree.length - 1 && tree[i + 1]!.depth > f.depth ? <FolderOpen /> : <Folder />) : f.name.endsWith(".md") ? <FileText /> : <FileCode2 />}<span>{f.name}</span>
-          <em className={f.status === "A" ? "added" : undefined} style={f.status === "D" ? { color: "var(--tm-red)" } : undefined}>{f.status ?? ""}</em>
-        </button>
-      ))}
-  </>);
-}
-
-export function ChangesList({ onOpen, onReview, active }: { onOpen: (f: string) => void; onReview: () => void; active?: string | undefined }) {
-  const t = useTau(); const ch = changes[t.project.id] ?? [];
-  if (!t.project.branch) return <div className="td-empty"><strong>Not a Git repository</strong>{t.project.path} works as a plain folder.</div>;
-  const add = ch.reduce((a, c) => a + c.add, 0), del = ch.reduce((a, c) => a + c.del, 0);
-  return (<>
-    <div className="td-inspector-title"><span>Working changes</span><GitBranch /></div>
-    {!ch.length ? <div className="td-empty"><strong>Working tree clean</strong>No changes on {t.project.branch}.</div> : (<>
-      <div className="td-change-summary"><span>{ch.length} file{ch.length === 1 ? "" : "s"}</span><span className="td-green">+{add}</span><span className="td-red">−{del}</span></div>
-      {ch.map((c, i) => (
-        <button key={c.file} className={cx("td-file", (active ? active === c.file : i === 0) && "active")} onClick={() => onOpen(c.file)}>
-          <FileCode2 /><span>{c.file}</span><em className={c.status === "A" ? "added" : undefined} style={c.status === "D" ? { color: "var(--tm-red)" } : undefined}>{c.status}</em>
-        </button>
-      ))}
-      <button className="td-review-button" onClick={onReview}>Open review <ArrowUpRight /></button>
-    </>)}
-  </>);
-}
-
 export function PortsList({ onPreview }: { onPreview: () => void }) {
   const t = useTau(); const ps = t.ports.filter((p) => p.projectId === t.project.id);
   return (<>
@@ -553,45 +523,11 @@ export function PortsList({ onPreview }: { onPreview: () => void }) {
 export function InspectorBody({ kind, mobile }: { kind: InspectorTab; mobile?: boolean }) {
   const t = useTau();
   const preview = () => { t.openRouteTab("preview"); if (mobile) t.setMobileView("Preview"); };
-  if (kind === "Files") return <FilesList mobile={mobile} onOpen={(f) => (mobile ? (t.setDoc({ mode: "file", file: f }), t.setMobileView("Changes")) : t.setDoc({ mode: "file", file: f }))} />;
-  if (kind === "Changes") return <ChangesList active={t.doc?.file} onOpen={(f) => { t.setDoc({ mode: "diff", file: f }); if (mobile) t.setMobileView("Changes"); }} onReview={() => { t.setDoc({ mode: "diff", file: (changes[t.project.id] ?? [])[0]?.file ?? "" }); if (mobile) t.setMobileView("Changes"); }} />;
+  if (kind === "Files") return <FileTree onOpen={(f) => { t.setDoc({ mode: "file", file: f }); if (mobile) t.setMobileView("Changes"); }} />;
+  if (kind === "Changes") return <ChangesPanel onOpen={(f) => { t.setDoc({ mode: "diff", file: f }); if (mobile) t.setMobileView("Changes"); }} />;
   return <PortsList onPreview={preview} />;
 }
-
-export function DiffView({ file }: { file: string }) {
-  const t = useTau(); const c = (changes[t.project.id] ?? []).find((x) => x.file === file);
-  if (!c) return <div className="td-diff"><div className="td-code-line"><span className="td-muted">No changes in {file}.</span></div></div>;
-  return <div className="td-diff">{c.diff.map((l, i) => <div key={i} className={cx("td-code-line", l.k)}>{l.k !== "hunk" && <i>{l.n}</i>}<span>{l.t}</span></div>)}</div>;
-}
-
-/** File/diff open contextually over the terminal — never as a document tab (spec §6, §10, §11). */
-export function DocumentView() {
-  const t = useTau();
-  const [editing, setEditing] = useState(false);
-  const [saved, setSaved] = useState<Record<string, string>>({});
-  const [draft, setDraft] = useState("");
-  if (!t.doc) return null;
-  const { mode, file } = t.doc;
-  const content = saved[file] ?? fileContents[file] ?? `// ${file}\n// Preview not available for this file in the prototype.`;
-  const hi = (s: string) => s.split(/(\b(?:export|async|function|if|return|import|from|let|const|def|for|in|pub|fn|self)\b)/g).map((x, i) => (i % 2 ? <span key={i} className="kw">{x}</span> : x));
-  const close = () => { setEditing(false); t.setDoc(null); };
-  return (
-    <section className="td-document" aria-label={mode === "file" ? "File editor" : "Diff review"} onKeyDown={(e) => { if (e.key === "Escape") close(); }}>
-      <div className="td-pane-head">{mode === "file" ? <FileCode2 /> : <GitPullRequest />}<strong>{file}</strong>
-        <span className="td-pane-end">
-          {mode === "file" ? (<><span>{editing ? "Editing" : "Saved"}</span>
-            {editing ? <button onClick={() => { setSaved((s) => ({ ...s, [file]: draft })); setEditing(false); t.toast(`File saved · ${t.host.name}`); }}>Save</button> : <button onClick={() => { setDraft(content); setEditing(true); }}>Edit</button>}</>) : <span>Working tree ↔ HEAD</span>}
-          <button onClick={close} aria-label="Back to terminal"><X /></button>
-        </span>
-      </div>
-      {mode === "file" ? (editing ? <textarea className="td-editor-content" aria-label="File contents" spellCheck={false} value={draft} onChange={(e) => setDraft(e.target.value)} autoFocus /> : <pre className="td-editor-content">{hi(content)}</pre>) : <DiffView file={file} />}
-      <div className="td-diff-bottom">
-        <button onClick={close}><ArrowLeft /> Back to terminal</button>
-        {mode === "file" ? <button onClick={() => { setEditing(false); t.setDoc({ mode: "diff", file }); }}>View diff</button> : <button onClick={() => { const ag = t.projectTabs.flatMap((x) => x.panes).find((x) => x.kind === "agent"); t.toast(ag ? `Diff added to ${ag.title} context` : "No agent in this project · start one from New tab"); }}>Send to agent</button>}
-      </div>
-    </section>
-  );
-}
+export { DiffView, DocumentView };
 
 /* ---------- Preview ---------- */
 export function PreviewView() {

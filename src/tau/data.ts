@@ -149,45 +149,7 @@ function baseTabs(): Record<string, Tab[]> {
   };
 }
 
-export interface FileEntry { name: string; depth: number; dir?: boolean; status?: "M" | "A" | "D" }
-export const fileTrees: Record<string, FileEntry[]> = {
-  "dev-synapse": [{ name: "src", depth: 0, dir: true }, { name: "auth", depth: 1, dir: true }, { name: "session.ts", depth: 1, status: "M" }, { name: "refresh.ts", depth: 1, status: "M" }, { name: "tests", depth: 0, dir: true }, { name: "refresh.test.ts", depth: 1, status: "A" }, { name: "session.test.ts", depth: 1, status: "M" }, { name: "public", depth: 0, dir: true }, { name: "package.json", depth: 0 }, { name: "README.md", depth: 0 }, { name: "AGENTS.md", depth: 0 }],
-  "local-tauminus": [{ name: "src", depth: 0, dir: true }, { name: "terminal.tsx", depth: 1 }, { name: "src-tauri", depth: 0, dir: true }, { name: "pty.rs", depth: 1, status: "M" }, { name: "session.rs", depth: 1 }, { name: "package.json", depth: 0 }, { name: "README.md", depth: 0 }],
-  "dev-cloudops": [{ name: "src", depth: 0, dir: true }, { name: "runbooks", depth: 1, dir: true }, { name: "index.ts", depth: 1, status: "M" }, { name: "restart-service.md", depth: 1, status: "A" }, { name: "legacy.ts", depth: 1, status: "D" }, { name: "package.json", depth: 0 }],
-  "gpu-nlp": [{ name: "configs", depth: 0, dir: true }, { name: "distill.yaml", depth: 1, status: "M" }, { name: "train.py", depth: 0 }, { name: "eval.py", depth: 0 }, { name: "README.md", depth: 0 }],
-  "local-synapse": [{ name: "src", depth: 0, dir: true }, { name: "session.ts", depth: 1 }, { name: "package.json", depth: 0 }],
-  "prod-storefront": [{ name: "current", depth: 0, dir: true }, { name: "server.js", depth: 1 }, { name: ".env.production", depth: 1 }, { name: "releases", depth: 0, dir: true }],
-};
-
-export const fileContents: Record<string, string> = {
-  "session.ts": "import { rotateToken } from './refresh';\n\nlet refreshPromise: Promise<string> | null = null;\n\nexport async function refreshSession() {\n  if (refreshPromise) return refreshPromise;\n  refreshPromise = rotateToken().finally(() => {\n    refreshPromise = null;\n  });\n  return refreshPromise;\n}",
-  "refresh.ts": "export async function rotateToken() {\n  const res = await fetch('/api/token/refresh', { method: 'POST' });\n  if (res.status === 503) return retryOnReconnect();\n  return (await res.json()).token;\n}",
-  "pty.rs": "pub fn resize(&mut self, cols: u16, rows: u16) -> Result<()> {\n    self.master.resize(PtySize { cols, rows, ..Default::default() })?;\n    self.scrollback.reflow(cols);\n    Ok(())\n}",
-  "index.ts": "export function findRunbook(id: string): Runbook {\n  const r = runbooks.get(id);\n  return r; // TS2345: r may be undefined\n}",
-  "distill.yaml": "teacher: checkpoints/base-7b\nstudent: checkpoints/distill-1b\nlr: 2.0e-5\nepochs: 8\neval_every: 2000",
-  "train.py": "def main(cfg):\n    model = load(cfg.student)\n    for epoch in range(cfg.epochs):\n        train_epoch(model, cfg)\n",
-};
-
-export interface DiffLine { k: "ctx" | "add" | "del" | "hunk"; n?: number; t: string }
-export interface Change { file: string; status: "M" | "A" | "D"; add: number; del: number; diff: DiffLine[] }
-const synapseDiff: DiffLine[] = [{ k: "hunk", t: "@@ refreshSession · lines 42–54 @@" }, { k: "ctx", n: 42, t: "export async function refreshSession() {" }, { k: "del", n: 43, t: "−  return await rotateToken();" }, { k: "add", n: 43, t: "+  if (refreshPromise) {" }, { k: "add", n: 44, t: "+    return refreshPromise;" }, { k: "add", n: 45, t: "+  }" }, { k: "ctx", n: 46, t: " " }, { k: "add", n: 47, t: "+  refreshPromise = rotateToken()" }, { k: "add", n: 48, t: "+    .finally(() => {" }, { k: "add", n: 49, t: "+      refreshPromise = null;" }, { k: "add", n: 50, t: "+    });" }, { k: "ctx", n: 51, t: " " }, { k: "add", n: 52, t: "+  return refreshPromise;" }, { k: "ctx", n: 53, t: "}" }];
-const small = (n: number, del: string, add: string): DiffLine[] => [{ k: "hunk", t: `@@ line ${n} @@` }, { k: "del", n, t: `−${del}` }, { k: "add", n, t: `+${add}` }];
-export const changes: Record<string, Change[]> = {
-  "dev-synapse": [
-    { file: "session.ts", status: "M", add: 10, del: 1, diff: synapseDiff },
-    { file: "refresh.ts", status: "M", add: 9, del: 6, diff: small(3, "  return (await res.json()).token;", "  if (res.status === 503) return retryOnReconnect();") },
-    { file: "refresh.test.ts", status: "A", add: 24, del: 0, diff: [{ k: "hunk", t: "@@ new file @@" }, { k: "add", n: 1, t: "+it('retries once after reconnect', async () => {" }, { k: "add", n: 2, t: "+  expect(await refreshSession()).toBe('t2');" }, { k: "add", n: 3, t: "+});" }] },
-    { file: "session.test.ts", status: "M", add: 5, del: 5, diff: small(18, "  expect(signOut).toHaveBeenCalled();", "  expect(signOut).not.toHaveBeenCalled();") },
-  ],
-  "local-tauminus": [{ file: "pty.rs", status: "M", add: 3, del: 1, diff: small(4, "    Ok(())", "    self.scrollback.reflow(cols);") }],
-  "dev-cloudops": [
-    { file: "index.ts", status: "M", add: 2, del: 1, diff: small(41, "  return r;", "  if (!r) throw new Error(`Unknown runbook ${id}`);") },
-    { file: "restart-service.md", status: "A", add: 14, del: 0, diff: [{ k: "hunk", t: "@@ new file @@" }, { k: "add", n: 1, t: "+# Restart a service safely" }] },
-    { file: "legacy.ts", status: "D", add: 0, del: 38, diff: [{ k: "hunk", t: "@@ deleted @@" }, { k: "del", n: 1, t: "−export const legacyRunbooks = [];" }] },
-  ],
-  "gpu-nlp": [{ file: "distill.yaml", status: "M", add: 1, del: 1, diff: small(3, "lr: 3.0e-5", "lr: 2.0e-5") }],
-  "prod-storefront": [{ file: ".env.production", status: "M", add: 1, del: 1, diff: small(7, "WORKERS=6", "WORKERS=8") }],
-};
+export { fileChanges as changes } from "./files-data";
 
 export interface Port { id: string; projectId: string; name: string; icon: "globe" | "database"; remote: string; local: string; on: boolean; preview?: boolean }
 export const ports: Port[] = [
