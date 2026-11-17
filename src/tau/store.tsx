@@ -11,7 +11,32 @@ export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share" }
   | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string } | null;
 
+export type ThemePref = "system" | "dark" | "light";
+export type Platform = "windows" | "mac";
+export type WindowLife = "open" | "minimized" | "tray" | "quit";
+export const resolveTheme = (pref: ThemePref, osDark: boolean): "dark" | "light" => (pref === "system" ? (osDark ? "dark" : "light") : pref);
+
+/** Shortcut labels and real keys always agree: Ctrl on Windows/Linux, ⌘ on macOS. */
+export const SHORTCUTS = {
+  palette: { windows: "Ctrl+K", mac: "⌘K" },
+  newTerminal: { windows: "Ctrl+Shift+T", mac: "⌘T" },
+  split: { windows: "Ctrl+\\", mac: "⌘\\" },
+  nav: { windows: "Ctrl+B", mac: "⌘B" },
+} as const;
+export type ShortcutId = keyof typeof SHORTCUTS;
+export const shortcutLabel = (id: ShortcutId, p: Platform) => SHORTCUTS[id][p];
+export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }, p: Platform): ShortcutId | null {
+  const mod = p === "mac" ? e.metaKey : e.ctrlKey; if (!mod) return null;
+  const k = e.key.toLowerCase();
+  if (k === "k") return "palette";
+  if (k === "t" && (p === "mac" ? !e.shiftKey : e.shiftKey)) return "newTerminal";
+  if (e.key === "\\") return "split";
+  if (k === "b") return "nav";
+  return null;
+}
+
 const KEY = "tau.v2";
+const THEME_KEY = "tau.v2.theme";
 const SETTINGS_KEY = "tau.v2.settings";
 
 /** Desktop startup rule: restore when possible, else a fresh local shell. Host tools only when chosen. */
@@ -63,7 +88,11 @@ function useTauState() {
   const [launcher, setLauncher] = useState(false);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [onboarding, setOnboarding] = useState<{ address: string } | null>(null);
-  const [tray, setTray] = useState(false);
+  const [life, setLife] = useState<WindowLife>("open");
+  const [frameMax, setFrameMax] = useState(true);
+  const [theme, setThemeState] = useState<ThemePref>("system");
+  const [osDark, setOsDark] = useState(true);
+  const [platform, setPlatform] = useState<Platform>("windows");
   const [tools, setTools] = useState<ToolSection | null>(null);
   const [palette, setPalette] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -221,6 +250,25 @@ function useTauState() {
 
   const togglePort = useCallback((id: string) => setPorts((ps) => ps.map((p) => (p.id === id ? { ...p, on: !p.on } : p))), []);
 
+  /** Quit ends what runs inside the app on this computer; persistent sessions on hosts keep running. */
+  const quitApp = useCallback(() => { setOverlay(null); setPalette(false); setLauncher(false); setLife("quit"); }, []);
+  const launchApp = useCallback(() => {
+    const localPids = projects.filter((p) => p.hostId === LOCAL_ID).map((p) => p.id);
+    setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, localPids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "muted" as const, t: p.kind === "agent" ? "Agent stopped when tauminus quit · start it again from New tab" : "Previous shell ended when tauminus quit · new shell started" }] })) })) : ts])));
+    setLife("open");
+  }, [projects]);
+  const setTheme = useCallback((x: ThemePref) => { setThemeState(x); try { localStorage.setItem(THEME_KEY, x); } catch { /* ignore */ } }, []);
+  useEffect(() => {
+    try { const v = localStorage.getItem(THEME_KEY); if (v === "dark" || v === "light" || v === "system") setThemeState(v); } catch { /* ignore */ }
+    if (typeof window === "undefined" || !window.matchMedia) return;
+    const mq = window.matchMedia("(prefers-color-scheme: dark)");
+    setOsDark(mq.matches);
+    const on = (e: MediaQueryListEvent) => setOsDark(e.matches);
+    mq.addEventListener?.("change", on); return () => mq.removeEventListener?.("change", on);
+  }, []);
+  const resolvedTheme = resolveTheme(theme, osDark);
+  useEffect(() => { document.documentElement.dataset.theme = resolvedTheme; document.documentElement.style.colorScheme = resolvedTheme; }, [resolvedTheme]);
+
   const setSettings = useCallback((s: Settings) => { setSettingsState(s); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ } }, []);
 
   /** Desktop launch. Restores the saved workspace or opens the system shell in the home folder. */
@@ -253,7 +301,7 @@ function useTauState() {
 
   return {
     hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected,
-    maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, tray, setTray, tools, setTools, palette, setPalette,
+    maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     shells, setShell, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
