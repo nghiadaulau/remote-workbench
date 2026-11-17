@@ -267,7 +267,7 @@ function useTauState() {
     mq.addEventListener?.("change", on); return () => mq.removeEventListener?.("change", on);
   }, []);
   const resolvedTheme = resolveTheme(theme, osDark);
-  useEffect(() => { document.documentElement.dataset.theme = resolvedTheme; document.documentElement.style.colorScheme = resolvedTheme; }, [resolvedTheme]);
+  useEffect(() => { document.documentElement.dataset["theme"] = resolvedTheme; document.documentElement.style.colorScheme = resolvedTheme; }, [resolvedTheme]);
 
   const setSettings = useCallback((s: Settings) => { setSettingsState(s); try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch { /* ignore */ } }, []);
 

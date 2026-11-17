@@ -14,22 +14,22 @@ export function NeedsInput({ count }: { count?: number }) {
 
 /** Tooltip layer: icon-only buttons (aria-label, no text) and [data-tip] elements. Fixed position, never clipped. */
 export function Tooltips() {
-  const [tip, setTip] = useState<{ text: string; kbd?: string; x: number; y: number; below: boolean } | null>(null);
+  const [tip, setTip] = useState<{ text: string; kbd?: string | undefined; x: number; y: number; below: boolean } | null>(null);
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const find = (n: EventTarget | null) => {
       const el = (n as HTMLElement | null)?.closest?.<HTMLElement>("[data-tip], button[aria-label]");
       if (!el || !el.closest(".tm")) return null;
-      if (!el.dataset.tip && (el.textContent ?? "").trim()) return null;
+      if (!el.dataset["tip"] && (el.textContent ?? "").trim()) return null;
       return el;
     };
     const show = (el: HTMLElement, delay: number) => {
       clearTimeout(timer);
       timer = setTimeout(() => {
         const r = el.getBoundingClientRect(); const below = r.bottom + 34 < window.innerHeight;
-        const text = el.dataset.tip ?? el.getAttribute("aria-label") ?? "";
-        const reason = el.hasAttribute("disabled") && el.dataset.reason ? ` · ${el.dataset.reason}` : "";
-        setTip({ text: text + reason, kbd: el.dataset.kbd, x: Math.min(Math.max(r.left + r.width / 2, 80), window.innerWidth - 80), y: below ? r.bottom + 6 : r.top - 6, below });
+        const text = el.dataset["tip"] ?? el.getAttribute("aria-label") ?? "";
+        const reason = el.hasAttribute("disabled") && el.dataset["reason"] ? ` · ${el.dataset["reason"]}` : "";
+        setTip({ text: text + reason, kbd: el.dataset["kbd"], x: Math.min(Math.max(r.left + r.width / 2, 80), window.innerWidth - 80), y: below ? r.bottom + 6 : r.top - 6, below });
       }, delay);
     };
     const over = (e: PointerEvent) => { if (e.pointerType === "touch") return; const el = find(e.target); if (el) show(el, 350); else { clearTimeout(timer); setTip(null); } };

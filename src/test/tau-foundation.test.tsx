@@ -18,7 +18,7 @@ describe("theme", () => {
     const { result } = setup();
     act(() => result.current.setTheme("light"));
     expect(localStorage.getItem("tau.v2.theme")).toBe("light");
-    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(document.documentElement.dataset["theme"]).toBe("light");
   });
 });
 
