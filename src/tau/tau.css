@@ -522,3 +522,4 @@
 @media(pointer:coarse){.tm .td-review-seg button,.tm .td-review-pill>button{min-height:var(--ctl-h-touch);min-width:var(--ctl-h-touch)}}
 .tm .td-mobile-page{min-height:0;height:100%}
 @media(prefers-reduced-motion:reduce){.tm *,.tm *::before,.tm *::after,.tm-tooltip{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}
+.tm .td-stage-area>.td-mobile-page{width:100%}
