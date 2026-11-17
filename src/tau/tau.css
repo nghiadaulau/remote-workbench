@@ -478,7 +478,7 @@
 .tm .td-stage-area{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:var(--sp-6);position:relative;transition:padding var(--dur) var(--ease)}
 .tm .td-stage-area.maximized{padding:0}
 .tm .td-stage-area .td-app{max-width:1280px;max-height:820px;border:1px solid var(--tm-line-strong);border-radius:var(--r-lg);box-shadow:var(--elev-3);transition:max-width var(--dur) var(--ease),max-height var(--dur) var(--ease)}
-.tm .td-stage-area.maximized>.td-app{max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}
+.tm .td-stage-area.maximized .td-app{max-width:none;max-height:none;border:0;border-radius:0;box-shadow:none}
 .tm .td-top{height:40px;padding:0 0 0 var(--sp-3);gap:var(--sp-3);background:var(--tm-rail)}
 .tm .td-brand{font-weight:var(--fw-semibold);font-size:var(--fs-md)}
 .tm .td-breadcrumb{font-size:var(--fs-sm)}
@@ -523,3 +523,4 @@
 .tm .td-mobile-page{min-height:0;height:100%}
 @media(prefers-reduced-motion:reduce){.tm *,.tm *::before,.tm *::after,.tm-tooltip{animation-duration:1ms!important;animation-iteration-count:1!important;transition-duration:1ms!important}}
 .tm .td-stage-area>.td-mobile-page{width:100%}
+.tm.td-stage{font-size:var(--fs-sm);line-height:var(--lh-ui)}
