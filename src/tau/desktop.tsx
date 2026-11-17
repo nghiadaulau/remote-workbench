@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop, Grip } from "lucide-react";
+import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop, Grip, WifiOff, RefreshCw } from "lucide-react";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
-import { Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, NeedsInput, Onboarding, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Onboarding, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { HostTools } from "./tools";
 import { Palette } from "./palette";
 
@@ -15,7 +15,7 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
         return (
           <div key={x.id} className={cx("td-tab-wrap", on && "active")}>
             <button className={cx("td-tab", on && "active")} role="tab" aria-selected={on} onClick={() => t.selectTab(x.id)} onAuxClick={(e) => { if (e.button === 1) t.setOverlay({ kind: "close-tab", tabId: x.id }); }}>
-              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>{x.panes.some((p) => p.question) && <NeedsInput />}
+              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabStatus tab={x} />
             </button>
             <button className="td-tab-close" aria-label={`Close ${x.name}`} onClick={() => (x.type === "preview" || x.type === "settings" ? t.closeTab(x.id, "end") : t.setOverlay({ kind: "close-tab", tabId: x.id }))}><X /></button>
           </div>
@@ -267,7 +267,11 @@ function AppWindow() {
       <footer className="td-footer">
         <span><Link2 /> {h.kind === "local" ? "Local shell" : `${h.runtime} · ${h.status}`}</span>
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
-        <span className="td-footer-right">{t.attention.length > 0 ? `${t.attention.length} need${t.attention.length === 1 ? "s" : ""} you` : "Nothing needs you"}</span>
+        <span className="td-footer-right">
+          {t.connIssues.offline.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.offline.map((x) => x.name).join(", ")}><WifiOff />{t.connIssues.offline.length} host{t.connIssues.offline.length === 1 ? "" : "s"} offline</span>}
+          {t.connIssues.reconnecting.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.reconnecting.map((x) => x.name).join(", ")}><RefreshCw />{t.connIssues.reconnecting.length} reconnecting</span>}
+          <button className="td-footer-needs" onClick={() => t.setOverlay({ kind: "attention" })}>{t.needsInput > 0 ? `${t.needsInput} need${t.needsInput === 1 ? "s" : ""} input` : "Nothing needs input"}</button>
+        </span>
       </footer>
       {!t.frameMax && <button className="td-window-grip" aria-label="Resize window" data-kbd="Drag, or use arrow keys" onPointerDown={grip}
         onKeyDown={(e) => { const d = e.shiftKey ? 80 : 20; const m: Record<string, [number, number]> = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }; const v = m[e.key]; if (v) { e.preventDefault(); sizeBy(v[0], v[1]); } }}><Grip /></button>}

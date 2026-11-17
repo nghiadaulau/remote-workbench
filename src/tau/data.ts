@@ -1,4 +1,5 @@
 /** Tauminus mock data. Linked by ids: Host → Project → Tab → Pane. No backend. */
+import type { AgentSession, AgentStatus } from "./agents";
 
 export type HostStatus = "connected" | "reconnecting" | "offline";
 export type Runtime = "tmux" | "herdr" | "ssh" | "local";
@@ -6,6 +7,8 @@ export interface Host {
   id: string; name: string; kind: "local" | "ssh"; os: string; user: string; addr: string;
   shells: string[]; defaultShell: string; agents: string[]; runtime: Runtime;
   status: HostStatus; env?: "production"; home: string; group?: string;
+  /** Last time seen connected and the persistent session it had, for honest offline copy. */
+  lastSeen?: string; lastSession?: string;
 }
 export interface Project { id: string; hostId: string; name: string; path: string; branch?: string; preview?: "healthy" | "building" | "failed" }
 
@@ -13,7 +16,9 @@ export type LineKind = "out" | "ok" | "err" | "muted" | "prompt" | "user" | "tit
 export interface Line { k: LineKind; t: string }
 export interface Question { text: string; options: string[] }
 export type PaneStatus = "needs-input" | "working" | "done" | "passed" | "failed" | "connected" | "running";
-export interface Pane { id: string; title: string; kind: "shell" | "agent"; shell?: string; agent?: string; status: PaneStatus; lines: Line[]; question?: Question }
+export interface Pane { id: string; title: string; kind: "shell" | "agent"; shell?: string; agent?: string; status: PaneStatus; lines: Line[]; question?: Question;
+  /** Agent panes only: reported task status and session metadata. */
+  agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string }
 export type TabType = "terminal" | "agent" | "preview" | "settings";
 export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols" }
 
@@ -33,7 +38,7 @@ export const hosts: Host[] = [
   { id: "db-replica", name: "db-replica", kind: "ssh", os: "Debian 12", user: "postgres", addr: "db-replica-1.internal", shells: ["bash"], defaultShell: "bash", agents: [], runtime: "tmux", status: "connected", env: "production", home: "/var/lib/postgresql", group: "Production" },
   { id: "edge-ams-1", name: "edge-ams-1", kind: "ssh", os: "Alpine 3.20", user: "ops", addr: "edge-ams-1.cdn.example.net", shells: ["bash"], defaultShell: "bash", agents: [], runtime: "ssh", status: "reconnecting", home: "/home/ops", group: "Edge" },
   { id: "pi-lab", name: "pi-lab", kind: "ssh", os: "Raspberry Pi OS 12", user: "pi", addr: "192.168.1.42", shells: ["bash", "zsh"], defaultShell: "zsh", agents: ["OpenCode"], runtime: "tmux", status: "connected", home: "/home/pi", group: "Home lab" },
-  { id: "staging", name: "staging", kind: "ssh", os: "Ubuntu 24.04", user: "deploy", addr: "staging.internal", shells: ["bash", "zsh"], defaultShell: "bash", agents: ["Claude Code", "Codex"], runtime: "tmux", status: "offline", home: "/home/deploy", group: "Production" },
+  { id: "staging", name: "staging", kind: "ssh", os: "Ubuntu 24.04", user: "deploy", addr: "staging.internal", shells: ["bash", "zsh"], defaultShell: "bash", agents: ["Claude Code", "Codex"], runtime: "tmux", status: "offline", home: "/home/deploy", group: "Production", lastSeen: "14:02", lastSession: "api" },
 ];
 
 export const projects: Project[] = [
@@ -78,9 +83,12 @@ export const uid = (p = "t") => `${p}${++seq}`;
 export function shellPane(hostId: string, path: string, shell: string, history: Line[] = [], title?: string): Pane {
   return { id: uid("p"), title: title ?? shellLabel(shell), kind: "shell", shell, status: "connected", lines: history };
 }
-export function agentPane(agent: string, path: string, lines?: Line[], question?: Question, status: PaneStatus = "running"): Pane {
-  return { id: uid("p"), title: agent, kind: "agent", agent, status, lines: lines ?? [L("prompt", `$ ${AGENT_CMD[agent] ?? agent}`), L("title", agent), L("out", `Ready in ${path}`)], ...(question ? { question } : {}) };
+export interface AgentMeta { task?: string; since?: string; started?: number; cause?: string; sessionId?: string }
+export function agentPane(agent: string, path: string, lines?: Line[], question?: Question, st: AgentStatus = "starting", meta: AgentMeta = {}): Pane {
+  return { id: uid("p"), title: agent, kind: "agent", agent, status: "running", agentStatus: question ? "needs-input" : st, ...meta, lines: lines ?? [L("prompt", `$ ${AGENT_CMD[agent] ?? agent}`), L("title", agent), L("muted", `Starting in ${path}…`)], ...(question ? { question } : {}) };
 }
+/** HH:MM → minutes, used as stable start order. */
+export const mins = (hm: string) => { const [h, m] = hm.split(":").map(Number); return (h ?? 0) * 60 + (m ?? 0); };
 
 /** Initial tabs per project. Every project keeps its own tab set (spec §5). */
 export function initialTabs(): Record<string, Tab[]> {
@@ -90,15 +98,16 @@ export function initialTabs(): Record<string, Tab[]> {
     [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\Users\\vinh", "pwsh", [L("muted", "PowerShell 7.4.6 · This computer"), L("prompt", "PS C:\\Users\\vinh> ")])])],
     "local-tauminus": [
       T("local-tauminus", "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\work\\tauminus", "pwsh", [L("prompt", "PS C:\\work\\tauminus> git status"), L("out", "On branch main · up to date with origin/main"), L("out", "  modified:   src-tauri/src/pty.rs"), L("prompt", "PS C:\\work\\tauminus> pnpm tauri dev"), L("muted", "  VITE ready in 412 ms · Compiling tauminus v0.4.0"), L("ok", "  Finished dev profile in 18.4s · window opened")]), shellPane(LOCAL_ID, "C:\\work\\tauminus", "bash", [L("muted", "vinh@vinh-pc MINGW64 /c/work/tauminus (main)"), L("prompt", "$ cargo nextest run"), L("ok", "  PASS [0.21s] pty::resize_preserves_scrollback"), L("err", "  FAIL [1.02s] session::restore_attaches_existing"), L("err", "error: test run failed · 1 failed, 41 passed")], "Tests")], "cols"),
+      T("local-tauminus", "agent", "OpenCode", [agentPane("OpenCode", "C:\\work\\tauminus", [L("prompt", "PS C:\\work\\tauminus> opencode"), L("muted", "Starting OpenCode in C:\\work\\tauminus…")], undefined, "starting", { task: "Review pty.rs resize handling", since: "14:09", started: mins("14:09") })]),
       T("local-tauminus", "preview", "Web preview", []),
     ],
     "local-synapse": [T("local-synapse", "terminal", "bash", [shellPane(LOCAL_ID, "C:\\work\\synapse", "bash", [L("muted", "vinh@vinh-pc MINGW64 /c/work/synapse (main)"), L("prompt", "$ git pull"), L("out", "Already up to date.")])])],
     "dev-synapse": [
       T("dev-synapse", "agent", "Claude Code", [
-        agentPane("Claude Code", "~/synapse", [L("title", "✳ Claude Code"), L("muted", "Synapse · fix/auth-refresh"), L("rule", ""), L("user", "❯ Fix token refresh without signing users out."), L("out", "I traced the refresh flow. Two requests can rotate\nthe same token at once."), L("ok", "✓ Read src/auth/session.ts"), L("ok", "✓ Updated refresh lock and retry handling"), L("ok", "✓ Added 3 regression tests")], { text: "Keep users signed in when the network is offline?", options: ["Keep the session; retry on reconnect", "Sign out after the token expires"] }, "needs-input"),
+        agentPane("Claude Code", "~/synapse", [L("title", "✳ Claude Code"), L("muted", "Synapse · fix/auth-refresh"), L("rule", ""), L("user", "❯ Fix token refresh without signing users out."), L("out", "I traced the refresh flow. Two requests can rotate\nthe same token at once."), L("ok", "✓ Read src/auth/session.ts"), L("ok", "✓ Updated refresh lock and retry handling"), L("ok", "✓ Added 3 regression tests")], { text: "Keep users signed in when the network is offline?", options: ["Keep the session; retry on reconnect", "Sign out after the token expires"] }, "needs-input", { task: "Fix token refresh without signing users out", since: "13:48", started: mins("13:21") }),
         { ...shellPane("dev-box", "~/synapse", "bash", [L("prompt", "vinh@dev-box:~/synapse$ pnpm test"), L("ok", "✓ session.test.ts (12 tests)"), L("ok", "✓ refresh.test.ts (8 tests)"), L("out", "Tests  20 passed · 1.42s")], "Tests"), status: "passed" },
       ]),
-      T("dev-synapse", "agent", "Codex", [agentPane("Codex", "~/synapse", [L("prompt", "$ codex"), L("title", "Codex"), L("user", "❯ Add rate-limit headers to /api/session"), L("ok", "✓ Updated src/api/session.ts"), L("ok", "✓ Tests passed (6)"), L("out", "Done · 2 files changed, +18 −3")], undefined, "done")]),
+      T("dev-synapse", "agent", "Codex", [agentPane("Codex", "~/synapse", [L("prompt", "$ codex"), L("title", "Codex"), L("user", "❯ Add rate-limit headers to /api/session"), L("ok", "✓ Updated src/api/session.ts"), L("ok", "✓ Tests passed (6)"), L("out", "Done · 2 files changed, +18 −3")], undefined, "completed", { task: "Add rate-limit headers to /api/session", since: "12:58", started: mins("12:40") })]),
       T("dev-synapse", "preview", "Web preview", []),
     ],
     "dev-cloudops": [
@@ -106,13 +115,13 @@ export function initialTabs(): Record<string, Tab[]> {
       T("dev-cloudops", "preview", "Web preview", []),
     ],
     "gpu-nlp": [
-      T("gpu-nlp", "agent", "Codex", [agentPane("Codex", "~/NLP", [L("title", "Codex"), L("muted", "NLP · exp/distill-v3"), L("rule", ""), L("user", "❯ Evaluate the distilled checkpoint against the baseline."), L("ok", "✓ Loaded checkpoint step-48000"), L("ok", "✓ Ran smoke eval on 200 samples")], { text: "Which evaluation dataset should I use for the full run?", options: ["mmlu-lite (fast, 14k rows)", "full eval suite (2h on 2×A100)"] }, "needs-input")]),
+      T("gpu-nlp", "agent", "Codex", [agentPane("Codex", "~/NLP", [L("title", "Codex"), L("muted", "NLP · exp/distill-v3"), L("rule", ""), L("user", "❯ Evaluate the distilled checkpoint against the baseline."), L("ok", "✓ Loaded checkpoint step-48000"), L("ok", "✓ Ran smoke eval on 200 samples")], { text: "Which evaluation dataset should I use for the full run?", options: ["mmlu-lite (fast, 14k rows)", "full eval suite (2h on 2×A100)"] }, "needs-input", { task: "Evaluate distilled checkpoint vs baseline", since: "13:57", started: mins("13:30") })]),
       T("gpu-nlp", "terminal", "train", [{ ...shellPane("gpu-lab", "~/NLP", "bash", [L("prompt", "vinh@gpu-lab:~/NLP$ python train.py --config distill.yaml"), L("out", "epoch 3/8  step 48000  loss 1.284  lr 2.0e-5"), L("out", "epoch 3/8  step 48200  loss 1.279  lr 2.0e-5"), L("muted", "GPU0 97% · GPU1 96% · 71.2 GiB / 80 GiB")], "train"), status: "running" }]),
     ],
     "prod-storefront": [T("prod-storefront", "terminal", "bash", [shellPane("prod-web", "/srv/storefront", "bash", [L("prompt", "deploy@prod-web:/srv/storefront$ journalctl -u storefront -n 3"), L("out", "Nov 16 13:58 storefront[2211]: GET /checkout 200 41ms"), L("out", "Nov 16 13:58 storefront[2211]: GET /api/cart 200 12ms"), L("out", "Nov 16 13:59 storefront[2211]: worker pool healthy (8/8)")])])],
     "ci-pipelines": [T("ci-pipelines", "terminal", "bash", [shellPane("ci-runner-02", "/home/ci/pipelines", "bash", [L("prompt", "ci@ci-runner-02:~/pipelines$ ./run.sh nightly"), L("out", "job 4812 nightly-e2e  queued 13:02  started 13:04"), L("ok", "✓ 214 passed · 3 skipped · 11m 02s")])])],
     "ci-billing": [
-      T("ci-billing", "agent", "Codex: backfill invoices for migrated accounts", [agentPane("Codex", "/home/ci/customer-portal-billing-migration", [L("title", "Codex"), L("muted", "customer-portal-billing-migration · chore/stripe-invoice-backfill"), L("rule", ""), L("user", "❯ Backfill invoice_items for accounts migrated before 2026-09-01."), L("ok", "✓ Found 1,284 accounts with missing invoice_items"), L("ok", "✓ Dry run wrote 0 rows")], { text: "Run the backfill against the replica or production primary?", options: ["Replica only (read-check)", "Production primary", "Stop here"] }, "needs-input")]),
+      T("ci-billing", "agent", "Codex: backfill invoices for migrated accounts", [agentPane("Codex", "/home/ci/customer-portal-billing-migration", [L("title", "Codex"), L("muted", "customer-portal-billing-migration · chore/stripe-invoice-backfill"), L("rule", ""), L("user", "❯ Backfill invoice_items for accounts migrated before 2026-09-01."), L("ok", "✓ Found 1,284 accounts with missing invoice_items"), L("ok", "✓ Dry run wrote 0 rows")], { text: "Run the backfill against the replica or production primary?", options: ["Replica only (read-check)", "Production primary", "Stop here"] }, "needs-input", { task: "Backfill invoices for migrated accounts", since: "14:04", started: mins("13:44") })]),
       T("ci-billing", "terminal", "migration-dry-run-2026-11-17.log", [shellPane("ci-runner-02", "/home/ci/customer-portal-billing-migration", "bash", [L("prompt", "ci@ci-runner-02:~/customer-portal-billing-migration$ tail -n 2 dry-run.log"), L("out", "2026-11-17T12:41:07Z accounts=1284 invoice_items_missing=3907"), L("out", "2026-11-17T12:41:09Z dry_run=true rows_written=0")])]),
     ],
     "db-ops": [T("db-ops", "terminal", "bash", [shellPane("db-replica", "/var/lib/postgresql/replication", "bash", [L("prompt", "postgres@db-replica:~/replication$ psql -c 'select now() - pg_last_xact_replay_timestamp() as lag'"), L("out", "      lag"), L("out", " 00:00:00.412")])])],
@@ -120,7 +129,7 @@ export function initialTabs(): Record<string, Tab[]> {
     "pi-home": [T("pi-home", "terminal", "zsh", [shellPane("pi-lab", "~/home-assistant", "zsh", [L("prompt", "pi@pi-lab:~/home-assistant$ docker compose ps"), L("out", "homeassistant   Up 6 days (healthy)"), L("out", "mosquitto       Up 6 days")])])],
     "pi-sensors": [],
     "pi-backup": [],
-    "staging-api": [T("staging-api", "terminal", "bash", [shellPane("staging", "/srv/api", "bash", [L("prompt", "deploy@staging:/srv/api$ tail -f logs/api.log"), L("muted", "Connection lost · tmux session kept running on staging")])])],
+    "staging-api": [T("staging-api", "terminal", "bash", [shellPane("staging", "/srv/api", "bash", [L("prompt", "deploy@staging:/srv/api$ tail -f logs/api.log"), L("muted", "Disconnected · last seen 14:02 with tmux session `api`; state unknown until reconnect")])])],
   };
 }
 
@@ -201,3 +210,15 @@ export const initialTunnels: Tunnel[] = [
 export const initialSnippets = [{ name: "Restart service", cmd: "systemctl restart app" }, { name: "Tail application logs", cmd: "journalctl -u app -f" }, { name: "Disk usage", cmd: "df -h" }, { name: "Git status", cmd: "git status --short" }];
 export const sessionLogs = [{ name: "dev-box · Synapse", sub: "Today, 10:42 · 12 min", body: "10:42 $ pnpm test\n✓ session.test.ts (12 tests)\n✓ refresh.test.ts (8 tests)\n\n10:44 $ git diff --stat\n4 files changed, 48 insertions(+)" }, { name: "gpu-lab · NLP", sub: "Today, 09:18 · 34 min", body: "09:18 $ python train.py --config distill.yaml\nepoch 1/8 step 16000 loss 1.512\n09:52 detached · herdr kept the run alive" }, { name: "dev-box · deployment", sub: "Yesterday · bookmarked", body: "17:03 $ ./deploy.sh staging\n✓ migrations 3/3\n✓ health check passed" }];
 export const shareParticipants = [{ name: "Linh", initial: "L", role: "viewer" as const }, { name: "Minh", initial: "M", role: "view-only" as const }];
+
+/** Agent sessions found on hosts but not attached in a tab. Staging rows are last-known (host offline). */
+export const initialDetached = (): AgentSession[] => [
+  { id: "s-cloudops-claude", agent: "Claude Code", name: "Fix TS2345 in runbooks/index.ts", hostId: "dev-box", projectId: "dev-cloudops", status: "working", since: "13:55", started: mins("13:52"), runtimeSession: "cloudops-claude" },
+  { id: "s-synapse-hermes", agent: "Hermes", name: "Regenerate API reference", hostId: "dev-box", projectId: "dev-synapse", status: "cancelling", since: "14:06", started: mins("13:10"), runtimeSession: "synapse-docs" },
+  { id: "s-synapse-omp", agent: "oh-my-pi", name: "Bump pnpm lockfile", hostId: "dev-box", projectId: "dev-synapse", status: "cancelled", since: "11:20", started: mins("11:02"), runtimeSession: "synapse-deps" },
+  { id: "s-nlp-sweep", agent: "Codex", name: "Sweep LR for distill-v3", hostId: "gpu-lab", projectId: "gpu-nlp", status: "failed", since: "13:12", started: mins("12:30"), cause: "codex exited 1: rate limit (429) after 3 retries", runtimeSession: "nlp-sweep" },
+  { id: "s-pi-opencode", agent: "OpenCode", name: "Clean up automations.yaml", hostId: "pi-lab", projectId: "pi-home", status: "idle", since: "10:05", started: mins("09:40"), runtimeSession: "ha-opencode" },
+  { id: "s-ci-codex", agent: "Codex", name: "codex · pid 48211", hostId: "ci-runner-02", projectId: "ci-pipelines", status: "unknown", since: "", started: mins("12:15"), cause: "Process found, no session metadata (plain SSH)" },
+  { id: "s-staging-claude", agent: "Claude Code", name: "Move rate limiter to Redis", hostId: "staging", projectId: "staging-api", status: "working", since: "14:02", started: mins("13:35"), runtimeSession: "api" },
+  { id: "s-staging-codex", agent: "Codex", name: "Add /healthz endpoint", hostId: "staging", projectId: "staging-api", status: "completed", since: "13:40", started: mins("13:05"), runtimeSession: "api" },
+];

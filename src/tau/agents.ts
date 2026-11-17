@@ -1,0 +1,79 @@
+/** Agent sessions across hosts and the one status vocabulary. Pure, tested without UI. */
+import type { Host, Pane, Project, Tab } from "./data";
+
+export type AgentStatus = "starting" | "working" | "needs-input" | "idle" | "completed" | "cancelling" | "cancelled" | "failed" | "unknown";
+export type Tone = "accent" | "amber" | "green" | "red" | "muted";
+/** One set of words for every surface: Agents, tree, tabs, pane headers, palette, toasts. */
+export const STATUS: Record<AgentStatus, { label: string; tone: Tone; hint: string }> = {
+  starting: { label: "Starting", tone: "muted", hint: "Launch requested, readiness not confirmed" },
+  working: { label: "Working", tone: "accent", hint: "The agent confirmed it is processing" },
+  "needs-input": { label: "Needs input", tone: "amber", hint: "A question or permission request is waiting" },
+  idle: { label: "Idle", tone: "muted", hint: "Session alive, waiting for a new task" },
+  completed: { label: "Completed", tone: "green", hint: "Last task finished; the agent may still be running" },
+  cancelling: { label: "Cancelling…", tone: "muted", hint: "Cancel sent, not yet confirmed" },
+  cancelled: { label: "Cancelled", tone: "muted", hint: "Cancel confirmed by the agent" },
+  failed: { label: "Failed", tone: "red", hint: "Confirmed error" },
+  unknown: { label: "Unknown", tone: "muted", hint: "Not enough reliable data" },
+};
+export const isFinished = (s: AgentStatus) => s === "completed" || s === "cancelled";
+
+/** A discovered agent session. `paneId` set means it is attached in a tab right now. */
+export interface AgentSession {
+  id: string; agent: string; name: string; hostId: string; projectId: string;
+  status: AgentStatus; since: string; started: number;
+  tabId?: string; paneId?: string; cause?: string; runtimeSession?: string;
+}
+export type Connection = "Connected" | "Reconnecting" | "Disconnected";
+export const connectionOf = (h: Host): Connection => (h.status === "connected" ? "Connected" : h.status === "reconnecting" ? "Reconnecting" : "Disconnected");
+/** Rows on a host that is not connected are last-known data, never dropped. */
+export const isStale = (s: AgentSession, hosts: Host[]) => hosts.find((h) => h.id === s.hostId)?.status !== "connected";
+
+/** Hosts whose runtime cannot report agent state (plain SSH, no tmux/Herdr). */
+export const agentStatusUnavailable = (h: Host) => h.kind === "ssh" && h.runtime === "ssh" && h.agents.length === 0;
+export const unavailableText = (h: Host) => `Agent status not available on ${h.name} (plain SSH, no tmux/Herdr)`;
+
+/** Attached sessions come from agent panes; detached ones are discovered on the host. */
+export function sessionsFrom(tabs: Record<string, Tab[]>, projects: Project[], detached: AgentSession[]): AgentSession[] {
+  const out: AgentSession[] = [];
+  for (const [pid, ts] of Object.entries(tabs)) {
+    const p = projects.find((x) => x.id === pid); if (!p) continue;
+    for (const t of ts) for (const pane of t.panes) if (pane.kind === "agent") out.push(paneSession(pane, t, p));
+  }
+  return [...out, ...detached.filter((d) => !out.some((o) => o.id === d.id))];
+}
+export function paneSession(pane: Pane, t: Tab, p: Project): AgentSession {
+  return { id: pane.sessionId ?? pane.id, agent: pane.agent ?? pane.title, name: pane.task ?? t.name, hostId: p.hostId, projectId: p.id, status: pane.question ? "needs-input" : pane.agentStatus ?? "unknown", since: pane.since ?? "", started: pane.started ?? 0, tabId: t.id, paneId: pane.id, ...(pane.cause ? { cause: pane.cause } : {}) };
+}
+
+const RANK: Record<AgentStatus, number> = { "needs-input": 0, failed: 0, working: 1, cancelling: 1, idle: 2, starting: 3, unknown: 3, completed: 4, cancelled: 4 };
+/** Needs input and Failed first, then Working, Idle, Starting/Unknown, then finished. Stable by start time inside a group. */
+export const sortSessions = (list: AgentSession[]) => [...list].sort((a, b) => RANK[a.status] - RANK[b.status] || a.started - b.started || a.id.localeCompare(b.id));
+
+export type AgentFilter = "active" | "input" | "recent";
+export function filterSessions(list: AgentSession[], f: AgentFilter, q: string, hosts: Host[], projects: Project[]) {
+  const s = q.trim().toLowerCase();
+  return sortSessions(list.filter((x) => {
+    if (f === "active" && isFinished(x.status)) return false;
+    if (f === "input" && x.status !== "needs-input") return false;
+    if (f === "recent" && !isFinished(x.status)) return false;
+    if (!s) return true;
+    const h = hosts.find((y) => y.id === x.hostId)?.name ?? ""; const p = projects.find((y) => y.id === x.projectId)?.name ?? "";
+    return `${x.name} ${x.agent} ${h} ${p}`.toLowerCase().includes(s);
+  }));
+}
+/** The single Needs input number. Connection problems never add to it. */
+export const needsInputCount = (list: AgentSession[]) => list.filter((x) => x.status === "needs-input").length;
+
+/* Honesty rules: what each event may and may not do to a status. */
+/** Closing a tab detaches; the status stays what the agent last reported. */
+export const onTabClosed = (s: AgentSession): AgentSession => { const { tabId: _t, paneId: _p, ...rest } = s; return rest; };
+/** A lost connection changes nothing about the task; staleness is derived from the host. */
+export const onConnectionLost = (s: AgentSession): AgentSession => s;
+/** A running process alone proves nothing about the task. */
+export const statusFromProcess = (_processAlive: boolean): AgentStatus => "unknown";
+/** A cancel request is pending until the agent confirms it. */
+export const requestCancel = (s: AgentSession): AgentSession => (isFinished(s.status) || s.status === "failed" ? s : { ...s, status: "cancelling" });
+
+/** The one sentence for a disconnected host's sessions. Never claims they kept running. */
+export const offlineText = (h: Host) =>
+  `Disconnected${h.lastSeen ? ` · last seen ${h.lastSeen}` : ""}${h.lastSession ? ` with ${h.runtime} session \`${h.lastSession}\`` : h.runtime === "tmux" || h.runtime === "herdr" ? ` with a ${h.runtime} session` : ""}; state unknown until reconnect`;

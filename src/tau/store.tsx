@@ -1,5 +1,6 @@
+import { STATUS, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { msysPath, AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
+import { initialDetached, msysPath, AGENT_CMD, initialTransfers, type Transfer, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
 export type Startup = "restore" | "new" | "tools";
@@ -41,7 +42,7 @@ const SETTINGS_KEY = "tau.v2.settings";
 export const LAYOUT_KEY = "tau.v2.layout";
 export const TREE_KEY = "tau.v2.tree";
 /** Rail width and drag thresholds. Collapse once a drag goes below RAIL_COLLAPSE_AT; expand only past RAIL_EXPAND_AT. */
-export const RAIL_W = 52;
+export const RAIL_W = 60;
 export const RAIL_COLLAPSE_AT = 120;
 export const RAIL_EXPAND_AT = 200;
 export const railHysteresis = (width: number, isRail: boolean) => (isRail ? width <= RAIL_EXPAND_AT : width < RAIL_COLLAPSE_AT);
@@ -74,7 +75,7 @@ export const isDestructive = (cmd: string) => DESTRUCTIVE.test(cmd);
 
 export const canLaunchAgent = (h: Pick<Host, "agents" | "status">, agent: string) => h.agents.includes(agent) && h.status === "connected";
 
-export interface Attention { id: string; kind: "input" | "offline"; text: string; sub: string; hostId: string; projectId: string; tabId?: string; paneId?: string }
+export interface Attention { id: string; kind: "input"; text: string; sub: string; hostId: string; projectId: string; tabId?: string; paneId?: string }
 
 interface Saved { projectId: string; tabs: Record<string, Tab[]>; selected: Record<string, string>; inspector: InspectorTab; inspectorOpen: boolean; shells: Record<string, string>; extraHosts: Host[]; extraProjects: Project[]; hintDismissed: boolean }
 
@@ -160,9 +161,15 @@ function useTauState() {
       const h = hosts.find((x) => x.id === p.hostId)!;
       for (const t of ts) for (const pane of t.panes) if (pane.question) list.push({ id: pane.id, kind: "input", text: pane.question.text, sub: `${pane.title} · ${h.name}`, hostId: h.id, projectId: pid, tabId: t.id, paneId: pane.id });
     }
-    for (const h of hosts) if (h.status === "offline") { const p = projects.find((x) => x.hostId === h.id); if (p) list.push({ id: `off-${h.id}`, kind: "offline", text: `${h.name} disconnected`, sub: `${h.runtime} session kept running · reconnect`, hostId: h.id, projectId: p.id }); }
     return list;
   }, [tabs, hosts, projects]);
+  /** Every agent session the user can reach, attached or not. Offline hosts keep their last-known rows. */
+  const [detached, setDetached] = useState<AgentSession[]>(initialDetached);
+  const [attaching, setAttaching] = useState<string | null>(null);
+  const sessions = useMemo(() => sortSessions(sessionsFrom(tabs, projects, detached)), [tabs, projects, detached]);
+  const needsInput = needsInputCount(sessions);
+  /** Connection problems are their own indicator and never add to Needs input. */
+  const connIssues = useMemo(() => ({ offline: hosts.filter((h) => h.kind === "ssh" && connectionOf(h) === "Disconnected"), reconnecting: hosts.filter((h) => connectionOf(h) === "Reconnecting") }), [hosts]);
 
   /** Open exactly the host and project branches that contain this tab, and ask the tree to scroll to it. */
   const revealPath = useCallback((pid: string, tabId: string) => {
@@ -224,8 +231,12 @@ function useTauState() {
   /** Only agents preflight found on the host can launch; otherwise returns null and nothing starts. */
   const newAgentTab = useCallback((agent: string) => {
     if (!canLaunchAgent(host, agent)) return null;
-    return addTab(projectId, { type: "agent", name: agent, layout: "rows", panes: [agentPane(agent, project.path)] });
-  }, [addTab, projectId, project.path, host]);
+    const pane = agentPane(agent, project.path, undefined, undefined, "starting", { task: agent, since: hhmm(), started: Date.now() });
+    const id = addTab(projectId, { type: "agent", name: agent, layout: "rows", panes: [pane] });
+    // Idle only once the agent itself printed its ready prompt.
+    setTimeout(() => mapPane(pane.id, (x) => (x.agentStatus === "starting" ? { ...x, agentStatus: "idle", since: hhmm(), lines: [...x.lines, { k: "out", t: `${agent} ready · waiting for a task` }] } : x)), 900);
+    return id;
+  }, [addTab, projectId, project.path, host]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openRouteTab = useCallback((type: "preview" | "settings") => {
     const existing = (tabs[projectId] ?? []).find((t) => t.type === type);
@@ -242,11 +253,13 @@ function useTauState() {
 
   const closeTab = useCallback((tabId: string, mode: "detach" | "end") => {
     const t = Object.values(tabs).flat().find((x) => x.id === tabId); if (!t) return;
+    const p = projects.find((x) => x.id === t.projectId);
+    if (mode === "detach" && p) { const kept = t.panes.filter((x) => x.kind === "agent").map((x) => onTabClosed(paneSession(x, t, p))); if (kept.length) setDetached((d) => [...d.filter((y) => !kept.some((k) => k.id === y.id)), ...kept]); }
     setTabs((m) => ({ ...m, [t.projectId]: (m[t.projectId] ?? []).filter((x) => x.id !== tabId) }));
     setSelected((s) => { const rest = (tabs[t.projectId] ?? []).filter((x) => x.id !== tabId); return { ...s, [t.projectId]: rest[rest.length - 1]?.id ?? "" }; });
     setOverlay(null);
     toast(t.type === "preview" ? "Preview closed · dev server and tunnel keep running" : mode === "detach" ? `${t.name} detached · session keeps running on the host` : `${t.name} ended`);
-  }, [tabs, toast]);
+  }, [tabs, toast, projects]);
 
   const mapPane = useCallback((paneId: string, fn: (p: Pane) => Pane) => setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, ts.map((t) => ({ ...t, panes: t.panes.map((p) => (p.id === paneId ? fn(p) : p)) }))]))), []);
   const findPane = useCallback((paneId: string) => { for (const ts of Object.values(tabs)) for (const t of ts) { const p = t.panes.find((x) => x.id === paneId); if (p) return { tab: t, pane: p }; } return null; }, [tabs]);
@@ -287,14 +300,14 @@ function useTauState() {
   const answer = useCallback((paneId: string, idx: number) => {
     const found = findPane(paneId); if (!found?.pane.question) return;
     const q = found.pane.question;
-    mapPane(paneId, (x) => { const { question: _q, ...rest } = x; return { ...rest, status: "working", lines: [...x.lines, { k: "out", t: q.text }, { k: "user", t: `❯ ${idx + 1}. ${q.options[idx]}` }, { k: "muted", t: "Continuing with your choice…" }] }; });
-    setTimeout(() => mapPane(paneId, (x) => ({ ...x, status: "done", lines: [...x.lines, { k: "ok", t: "✓ Applied choice and re-ran affected tests" }, { k: "out", t: "Done. Review the changes when ready." }] })), 1600);
+    mapPane(paneId, (x) => { const { question: _q, ...rest } = x; return { ...rest, agentStatus: "working", since: hhmm(), lines: [...x.lines, { k: "out", t: q.text }, { k: "user", t: `❯ ${idx + 1}. ${q.options[idx]}` }, { k: "muted", t: "Continuing with your choice…" }] }; });
+    setTimeout(() => mapPane(paneId, (x) => ({ ...x, agentStatus: "completed", since: hhmm(), lines: [...x.lines, { k: "ok", t: "✓ Applied choice and re-ran affected tests" }, { k: "out", t: "Done. Review the changes when ready." }] })), 1600);
   }, [findPane, mapPane]);
 
   const sendToAgent = useCallback((paneId: string, text: string) => {
     if (!text.trim()) return;
-    mapPane(paneId, (x) => ({ ...x, status: "working", lines: [...x.lines, { k: "user", t: `❯ ${text}` }, { k: "muted", t: "Working…" }] }));
-    setTimeout(() => mapPane(paneId, (x) => ({ ...x, status: "done", lines: [...x.lines, { k: "ok", t: "✓ Read relevant files" }, { k: "out", t: "Done (simulated agent response)." }] })), 1400);
+    mapPane(paneId, (x) => ({ ...x, agentStatus: "working", since: hhmm(), lines: [...x.lines, { k: "user", t: `❯ ${text}` }, { k: "muted", t: "Working…" }] }));
+    setTimeout(() => mapPane(paneId, (x) => ({ ...x, agentStatus: "completed", since: hhmm(), lines: [...x.lines, { k: "ok", t: "✓ Read relevant files" }, { k: "out", t: "Done (simulated agent response)." }] })), 1400);
   }, [mapPane]);
 
   const reconnect = useCallback((hostId: string) => {
@@ -308,7 +321,27 @@ function useTauState() {
     }, 1800);
   }, [hosts, projects, toast]);
 
-  const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline" } : x))); toast("Disconnected · persistent sessions keep running on the host"); }, [toast]);
+  const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline", lastSeen: hhmm() } : x))); const h = hosts.find((x) => x.id === hostId); toast(`Disconnected from ${h?.name ?? "host"} · session state unknown until reconnect`); }, [toast, hosts]);
+
+  /** Go to a session: attached → focus its pane; detached → attach its runtime session. Never starts a new agent. */
+  const goSession = useCallback((id: string) => {
+    const s = sessions.find((x) => x.id === id); if (!s) return;
+    if (s.tabId && s.paneId) { openProject(s.projectId, s.tabId, s.paneId); return; }
+    const h = hosts.find((x) => x.id === s.hostId); const p = projects.find((x) => x.id === s.projectId); if (!h || !p) return;
+    if (h.status !== "connected") { openProject(p.id); toast(`Cannot attach ${s.name}: ${h.name} is ${connectionOf(h).toLowerCase()} · last known ${STATUS[s.status].label}`); return; }
+    if (attaching) return;
+    const how = s.runtimeSession ? `${h.runtime} session ${s.runtimeSession}` : `process on ${h.name}`;
+    const pane: Pane = { ...agentPane(s.agent, p.path, [{ k: "muted", t: `Attaching to ${how}…` }], undefined, s.status, { task: s.name, since: s.since, started: s.started, sessionId: s.id, ...(s.cause ? { cause: s.cause } : {}) }) };
+    const tid = uid("t");
+    setAttaching(s.id);
+    setTabs((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), { id: tid, projectId: p.id, type: "agent", name: s.name, layout: "rows", panes: [pane] }] }));
+    setDetached((d) => d.filter((x) => x.id !== s.id));
+    openProject(p.id, tid, pane.id);
+    setTimeout(() => {
+      mapPane(pane.id, (x) => ({ ...x, lines: [{ k: "title", t: s.agent }, { k: "muted", t: `${p.name} · attached to ${how}` }, { k: "rule", t: "" }, ...(s.cause ? [{ k: "err" as const, t: s.cause }] : []), { k: "out", t: `Last status: ${STATUS[s.status].label}${s.since ? ` since ${s.since}` : ""}` }] }));
+      setAttaching(null);
+    }, 800);
+  }, [sessions, hosts, projects, openProject, toast, attaching, mapPane]);
 
   const setShell = useCallback((hostId: string, sh: string) => { setShells((s) => ({ ...s, [hostId]: sh })); }, []);
 
@@ -375,7 +408,7 @@ function useTauState() {
   }, [booted, device, projectId, tabs, selected, inspector, inspectorOpen, shells, hosts, projects, hintDismissed]);
 
   return {
-    hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected,
+    hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected, sessions, needsInput, connIssues, goSession, attaching,
     maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
@@ -385,6 +418,8 @@ function useTauState() {
   };
 }
 
+export const hhmm = () => { const d = new Date(); return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`; };
+export type { AgentStatus };
 export type Tau = ReturnType<typeof useTauState>;
 const Ctx = createContext<Tau | null>(null);
 export function TauProvider({ children }: { children: ReactNode }) { const v = useTauState(); return <Ctx.Provider value={v}>{children}</Ctx.Provider>; }

@@ -4,6 +4,8 @@ import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench
 import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, shareParticipants, type Pane, type Tab } from "./data";
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
+import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
+import { STATUS, offlineText, paneSession } from "./agents";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
@@ -87,7 +89,7 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
           const active = sel && t.tab?.id === x.id;
           return (
             <button key={x.id} data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
-              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>{x.panes.some((pn) => pn.question) && <NeedsInput />}
+              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabStatus tab={x} />
             </button>
           );
         })}
@@ -100,7 +102,7 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
 function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
   const t = useTau();
   if (h.kind === "local") return null;
-  if (h.status === "offline") return <button className="td-host-action" onClick={(e) => { e.stopPropagation(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name}`}>Reconnect</button>;
+  if (h.status === "offline") return <button className="td-host-action" data-tip={offlineText(h)} onClick={(e) => { e.stopPropagation(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name} · ${offlineText(h)}`}><WifiOff />Reconnect</button>;
   return <span className={cx("td-dot", h.status === "reconnecting" && "amber")} role="img" aria-label={h.status} data-tip={h.status === "reconnecting" ? "Reconnecting" : "Connected"} />;
 }
 
@@ -137,7 +139,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
   return (<div className="td-side-col">
     <div className="td-side-top">
       <div className="td-search"><Search /><input data-find aria-label="Search hosts and projects" placeholder="Find host or project…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      <button className={cx("td-attention", t.attention.length > 0 && "has")} onClick={() => t.setOverlay({ kind: "attention" })}><MessageSquareDot /><span>Needs you</span><span className={cx("td-count", t.attention.length > 0 && "td-amber")}>{t.attention.length}</span></button>
+      <button className={cx("td-attention", t.needsInput > 0 && "has")} onClick={() => t.setOverlay({ kind: "attention" })}><MessageSquareDot /><span>Needs input</span><span className={cx("td-count", t.needsInput > 0 && "td-amber")}>{t.needsInput}</span></button>
     </div>
     <section className={cx("td-region", regionOpen && "open")} aria-label="Hosts">
       <div className="td-region-head">
@@ -165,6 +167,12 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
         })}
       </div>}
     </section>
+    <section className={cx("td-region td-region-agents", t.isOpen("r:agents") && "open")} aria-label="Agents">
+      <div className="td-region-head">
+        <button className="td-region-toggle" aria-expanded={t.isOpen("r:agents")} onClick={() => t.toggleNode("r:agents")}><ChevronRight className={cx("td-region-chev", t.isOpen("r:agents") && "open")} />Agents<span className="td-count">{t.sessions.length}</span>{t.needsInput > 0 && <NeedsInput count={t.needsInput} />}</button>
+      </div>
+      {t.isOpen("r:agents") && <div className="td-region-scroll">{<AgentsList {...(onPick ? { onPick } : {})} />}</div>}
+    </section>
     <div className="td-sidebar-bottom">
       <button onClick={() => { t.setTools("Hosts"); onPick?.(); }}><Wrench /> Host tools</button>
       <button data-tip={`Host settings for ${t.host.name}`} onClick={() => { t.openRouteTab("settings"); onPick?.(); }}><Settings2 /><span className="td-trunc">Host settings</span></button>
@@ -178,10 +186,12 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
 export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLabel: string }) {
   const t = useTau();
   const [fly, setFly] = useState<{ hostId: string; top: number } | null>(null);
+  const [agentsFly, setAgentsFly] = useState<number | null>(null);
   const opener = useRef<HTMLElement | null>(null);
   const hs = t.hosts.filter((h) => t.projects.some((p) => p.hostId === h.id));
-  const total = t.attention.filter((a) => a.kind === "input").length;
+  const total = t.needsInput;
   const openFly = (e: React.MouseEvent<HTMLButtonElement>, id: string) => {
+    setAgentsFly(null);
     if (fly?.hostId === id) { setFly(null); return; }
     opener.current = e.currentTarget; const r = e.currentTarget.getBoundingClientRect(); const base = e.currentTarget.closest(".td-body")!.getBoundingClientRect();
     setFly({ hostId: id, top: r.top - base.top });
@@ -197,21 +207,25 @@ export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLa
           const label = `${h.name} · ${h.kind === "local" ? "local" : `${h.user}@${h.addr}`} · ${h.status}${h.env ? " · production" : ""}${need ? ` · ${need} need${need === 1 ? "s" : ""} input` : ""}`;
           return (
             <button key={h.id} className={cx("td-rail-host", on && "active", fly?.hostId === h.id && "open", h.env && "prod")} aria-label={label} aria-current={on ? "true" : undefined} aria-haspopup="dialog" aria-expanded={fly?.hostId === h.id} onClick={(e) => openFly(e, h.id)}>
-              {h.kind === "local" ? <Laptop /> : <Server />}
-              {h.kind !== "local" && <span className={cx("td-rail-dot", h.status)} aria-hidden />}
+              <span className="td-rail-ico">{h.kind === "local" ? <Laptop /> : <Server />}{h.kind !== "local" && <span className={cx("td-rail-dot", h.status)} aria-hidden />}</span>
+              <span className="td-rail-name" aria-hidden>{h.kind === "local" ? "local" : h.name}</span>
               {need > 0 && <span className="td-rail-badge" aria-hidden>{need}</span>}
             </button>
           );
         })}
       </div>
       <div className="td-rail-sep" />
-      <button className="td-rail-host" aria-label={`Needs you · ${t.attention.length} waiting`} onClick={() => t.setOverlay({ kind: "attention" })}><MessageSquareDot />{total > 0 && <span className="td-rail-badge" aria-hidden>{t.attention.length}</span>}</button>
+      <button className={cx("td-rail-host", agentsFly !== null && "open")} aria-label={`Agents · ${total} need input`} aria-haspopup="dialog" aria-expanded={agentsFly !== null} onClick={(e) => {
+        setFly(null); if (agentsFly !== null) { setAgentsFly(null); return; }
+        opener.current = e.currentTarget; const base = e.currentTarget.closest(".td-body")!.getBoundingClientRect(); setAgentsFly(e.currentTarget.getBoundingClientRect().top - base.top);
+      }}><span className="td-rail-ico"><Bot /></span><span className="td-rail-name" aria-hidden>Agents</span>{total > 0 && <span className="td-rail-badge" aria-hidden>{total}</span>}</button>
       <div className="td-rail-bottom">
         <button aria-label="Host tools" onClick={() => t.setTools("Hosts")}><Wrench /></button>
         <button aria-label={`Host settings · ${t.host.name}`} onClick={() => t.openRouteTab("settings")}><Settings2 /></button>
         <button aria-label="Add host" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /></button>
       </div>
     </div>
+    {agentsFly !== null && <AgentsFlyout top={agentsFly} opener={opener} onClose={(refocus) => { setAgentsFly(null); if (refocus) opener.current?.focus(); }} />}
     {fly && <RailFlyout hostId={fly.hostId} top={fly.top} onClose={(refocus) => { setFly(null); if (refocus) opener.current?.focus(); }} opener={opener} />}
   </>);
 }
@@ -240,10 +254,39 @@ function RailFlyout({ hostId, top, onClose, opener }: { hostId: string; top: num
   );
 }
 
+function AgentsFlyout({ top, onClose, opener }: { top: number; onClose: (refocus: boolean) => void; opener: React.RefObject<HTMLElement | null> }) {
+  const t = useTau(); const ref = useRef<HTMLDivElement>(null); const [y, setY] = useState(top);
+  useLayoutEffect(() => {
+    const el = ref.current; const par = el?.offsetParent as HTMLElement | null; if (!el || !par) return;
+    setY(Math.max(8, Math.min(top - 120, par.clientHeight - el.offsetHeight - 8)));
+    el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus();
+  }, [top]);
+  useEffect(() => {
+    const down = (e: PointerEvent) => { const n = e.target as Node; if (ref.current?.contains(n) || opener.current?.contains(n)) return; onClose(false); };
+    document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <div ref={ref} className="td-flyout td-flyout-agents anim-in" role="dialog" aria-label="Agent sessions on all hosts" style={{ top: y }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(true); } }}>
+      <div className="td-flyout-head"><Bot /><strong>Agents</strong>{t.needsInput > 0 && <NeedsInput count={t.needsInput} />}
+        <button aria-label="Pin sidebar open" onClick={() => { onClose(false); t.setNavOpen(true); t.toggleNode("r:agents", true); }}><Pin /></button></div>
+      <div className="td-flyout-body"><AgentsList onPick={() => onClose(false)} /></div>
+    </div>
+  );
+}
+
+/** Status of the agent in a tab, in the shared vocabulary. Shell tabs show nothing. */
+export function TabStatus({ tab }: { tab: Tab }) {
+  const t = useTau();
+  if (tab.panes.some((p) => p.question)) return <NeedsInput />;
+  const a = tab.panes.find((p) => p.kind === "agent"); if (!a) return null;
+  const p = t.projects.find((x) => x.id === tab.projectId); const st = p ? paneSession(a, tab, p).status : "unknown";
+  return <StatusMark status={st} iconOnly stale={!!p && t.hosts.find((h) => h.id === p.hostId)?.status !== "connected"} />;
+}
+
 export function TabIcon({ tab }: { tab: Tab }) {
   if (tab.type === "preview") return <Globe />;
   if (tab.type === "settings") return <Settings2 />;
-  if (tab.type === "agent") return <Bot />;
+  if (tab.type === "agent") { const a = tab.panes.find((p) => p.kind === "agent"); return a?.agent ? <AgentIcon agent={a.agent} /> : <Bot />; }
   return <SquareTerminal />;
 }
 
@@ -317,7 +360,7 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
         <div className="td-terminal-muted td-small" style={{ marginTop: 12 }}>Waiting for your input</div>
       </>)}
       {down ? (
-        <div className="td-terminal-muted" style={{ marginTop: 14, display: "flex", gap: 8, alignItems: "center" }}><WifiOff />{h.status === "reconnecting" ? "Reconnecting… the session is still running on the host." : `Disconnected. The ${h.runtime} session keeps running on ${h.name}.`}</div>
+        <div className="td-terminal-muted" style={{ marginTop: 14, display: "flex", gap: 8, alignItems: "center" }}><WifiOff />{h.status === "reconnecting" ? "Reconnecting… the session is still running on the host." : offlineText(h)}</div>
       ) : !pane.question && !mobile && (<>
         {pane.kind === "shell" && promptFor(h.id, p.path, pane.shell ?? "bash", h).includes("\n") && <div className="td-terminal-muted">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n")[0]}</div>}
         <div className="td-terminal-input">
@@ -332,14 +375,16 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
   );
 }
 
+const TONE_CLS = { accent: "td-accent", amber: "td-amber", green: "td-green", red: "td-red", muted: "td-muted" } as const;
 export function paneStatus(p: Pane): { text: string; cls: string } {
+  if (p.kind === "agent") { const st = p.question ? "needs-input" : p.agentStatus ?? "unknown"; return { text: STATUS[st].label, cls: TONE_CLS[STATUS[st].tone] }; }
   switch (p.status) {
     case "needs-input": return { text: "Needs input", cls: "td-amber" };
     case "working": return { text: "Working", cls: "td-muted" };
     case "done": return { text: "Done", cls: "td-green" };
     case "passed": return { text: "Passed", cls: "td-green" };
     case "failed": return { text: "Failed", cls: "td-red" };
-    case "running": return { text: p.kind === "agent" ? "Ready" : "Running", cls: "td-green" };
+    case "running": return { text: "Running", cls: "td-green" };
     default: return { text: "Connected", cls: "td-green" };
   }
 }
@@ -359,7 +404,7 @@ export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane
   const isMax = t.maximized === tab.id;
   return (
     <div className="td-pane-head">
-      {pane.kind === "agent" ? <Bot /> : <SquareTerminal />}{canMax ? <strong>{pane.title}</strong> : <span className="sr-only">{pane.title}</span>}
+      {pane.kind === "agent" ? <AgentIcon agent={pane.agent ?? pane.title} /> : <SquareTerminal />}{canMax ? <strong>{pane.title}</strong> : <span className="sr-only">{pane.title}</span>}
       <span className="td-pane-end">
         {pane.question ? <span className="td-amber" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><NeedsInput />Needs input</span> : <span className={st.cls}>{t.host.status !== "connected" ? <span className="td-amber">{t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected"}</span> : st.text}</span>}
         <button onClick={() => t.setOverlay({ kind: "share" })} aria-label={`Share ${pane.title} session`}><Share2 /></button>
@@ -510,10 +555,10 @@ export function HostSettings() {
 /* ---------- Overlays ---------- */
 export function AttentionItems({ onGo }: { onGo?: () => void }) {
   const t = useTau();
-  if (!t.attention.length) return <p className="td-muted" style={{ fontSize: 12 }}>Nothing needs you right now.</p>;
+  if (!t.attention.length) return <p className="td-muted" style={{ fontSize: 12 }}>No session is waiting for a reply.</p>;
   return <>{t.attention.map((a) => (
-    <button key={a.id} className="td-agent-result" onClick={() => { t.setOverlay(null); if (a.kind === "offline") { t.openProject(a.projectId); t.reconnect(a.hostId); } else t.openProject(a.projectId, a.tabId, a.paneId); onGo?.(); }}>
-      {a.kind === "offline" ? <WifiOff /> : <span className="td-needs" aria-hidden><MessageSquareDot /></span>}<span>{a.text}<small>{a.sub}</small></span>
+    <button key={a.id} className="td-agent-result" onClick={() => { t.setOverlay(null); t.openProject(a.projectId, a.tabId, a.paneId); onGo?.(); }}>
+      <span className="td-needs" aria-hidden><MessageSquareDot /></span><span>{a.text}<small>{a.sub}</small></span>
     </button>
   ))}</>;
 }
@@ -525,7 +570,7 @@ export function Overlays() {
   const [shareState, setShareState] = useState<{ control: string; sharing: boolean }>({ control: "You", sharing: true });
   if (!o) return null;
   const close = () => { t.setOverlay(null); setTyped(""); };
-  if (o.kind === "attention") return <Dialog size="md" title="Needs you" description={`${t.attention.length} waiting across all hosts`} onClose={close}><AttentionItems /></Dialog>;
+  if (o.kind === "attention") return <Dialog size="md" title="Needs input" description={`${t.needsInput} waiting for a reply across all hosts`} onClose={close}><AttentionItems /></Dialog>;
   if (o.kind === "addhost") {
     const go = () => { if (!addr.trim()) return; t.setOverlay(null); t.setOnboarding({ address: addr.trim() }); setAddr(""); };
     return (
@@ -558,7 +603,7 @@ export function Overlays() {
         <div className="td-quit-h">On remote hosts</div>
         <ul className="td-quit-list">
           {keep.map((h) => <li key={h.id}><CircleCheck className="td-green" /><span>{h.name} · {h.runtime} session keeps running</span></li>)}
-          {unknown.map((h) => <li key={h.id}><WifiOff className="td-muted" /><span>{h.name} · last seen with a {h.runtime} session; state unknown while offline</span></li>)}
+          {unknown.map((h) => <li key={h.id}><WifiOff className="td-muted" /><span>{h.name} · {offlineText(h)}</span></li>)}
           {!keep.length && !unknown.length && <li><span className="td-muted">No host uses tmux or Herdr</span></li>}
         </ul>
       </Dialog>

@@ -33,7 +33,7 @@ export function Mobile() {
   else if (v === "Hosts") body = <div className="td-mobile-content"><h3>Hosts</h3><Sidebar onPick={() => go("Terminal")} /></div>;
   else if (v === "Host settings") body = <div className="td-mobile-content"><HostSettings /></div>;
   else if (v === "Preview") body = <div className="td-mobile-content"><h3>Preview</h3><PreviewView /></div>;
-  else if (v === "Needs you") body = <div className="td-mobile-content"><h3>Needs you</h3><AttentionItems onGo={() => go("Terminal")} /></div>;
+  else if (v === "Needs you") body = <div className="td-mobile-content"><h3>Needs input</h3><AttentionItems onGo={() => go("Terminal")} /></div>;
   else if (v === "Panes") body = (
     <div className="td-mobile-content"><h3>{tab ? `${tab.name} · ${tab.panes.length} pane${tab.panes.length === 1 ? "" : "s"}` : "Tabs"}</h3>
       <div className="td-mobile-grid">{t.projectTabs.flatMap((x) => x.panes.map((p) => { const s = paneStatus(p); return <button key={p.id} className={cx("td-mini-pane", p.id === pane?.id && "selected")} onClick={() => { t.selectTab(x.id); t.focusPane(x.id, p.id); go("Terminal"); }}><TerminalIcon /> {p.title}<span className={s.cls}>{s.text}</span></button>; }))}</div>
@@ -51,7 +51,7 @@ export function Mobile() {
   else if (v === "Sharing") body = <div className="td-mobile-content"><h3>Share session</h3><div className="td-port"><div>{pane?.title ?? "Terminal"} · {t.project.name}</div><div className="td-muted td-small" style={{ marginTop: 8 }}>You have input control.</div></div><button className="td-primary" onClick={() => t.toast("Demo invite copied · view-only · 1 hour")}>Create view-only invite</button></div>;
   else body = (
     <div className="td-mobile-content"><h3>Workspace tools</h3>
-      {([["Needs you", MessageSquareDot, `Needs you · ${t.attention.length}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Keychain", KeyRound, "Keychain"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"], ["Sharing", Users, "Share session"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
+      {([["Needs you", MessageSquareDot, `Needs input · ${t.needsInput}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Keychain", KeyRound, "Keychain"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"], ["Sharing", Users, "Share session"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
       <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add SSH host</button>
       <p className="td-small td-muted" style={{ marginTop: 12 }}>Phones resume sessions running on your computer or hosts; there is no phone-native shell.</p></div>
   );

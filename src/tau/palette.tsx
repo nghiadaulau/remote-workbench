@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buildCommands, groupCommands, type Command } from "./commands";
 import { Dialog } from "./dialog";
 import { useTau } from "./store";
+import { STATUS } from "./agents";
 
 export function Palette() {
   const t = useTau();
@@ -11,10 +12,11 @@ export function Palette() {
   const [reason, setReason] = useState<string | null>(null);
   const scoped = t.paletteScope === "projects";
   const sections = useMemo(() => groupCommands(buildCommands({
-    platform: t.platform, host: t.host, project: t.project, hosts: t.hosts, projects: t.projects, navOpen: t.navOpen, inspectorOpen: t.inspectorOpen, theme: t.theme, attentionCount: t.attention.length,
+    platform: t.platform, host: t.host, project: t.project, hosts: t.hosts, projects: t.projects, navOpen: t.navOpen, inspectorOpen: t.inspectorOpen, theme: t.theme, attentionCount: t.needsInput,
     canSplit: !!t.tab && (t.tab.type === "terminal" || t.tab.type === "agent"),
     newLocalTerminal: t.newLocalTerminal, newShellTab: (s) => t.newShellTab(s), newAgentTab: t.newAgentTab, toggleSplit: t.toggleSplit, setNavOpen: t.setNavOpen, setInspectorOpen: t.setInspectorOpen,
-    openRouteTab: t.openRouteTab, openProject: (id, tabId) => t.openProject(id, tabId), resetLayout: t.resetLayout,
+    openRouteTab: t.openRouteTab, openProject: (id, tabId) => t.openProject(id, tabId), resetLayout: t.resetLayout, goSession: t.goSession,
+    sessions: t.sessions.map((x) => { const h = t.hosts.find((y) => y.id === x.hostId); const p = t.projects.find((y) => y.id === x.projectId); const stale = h?.status !== "connected"; return { id: x.id, name: x.name, agent: x.agent, target: `${h?.name} · ${p?.name}`, status: `${STATUS[x.status].label}${stale ? " (last known)" : ""}`, ...(stale && !x.paneId ? { disabled: `${h?.name} is disconnected · reconnect to attach` } : {}) }; }),
     openTabs: Object.entries(t.tabs).flatMap(([pid, ts]) => { const p = t.projects.find((x) => x.id === pid); const h = p && t.hosts.find((x) => x.id === p.hostId); return p && h ? ts.map((x) => ({ id: x.id, name: x.name, projectId: pid, target: `${h.name} · ${p.name}` })) : []; }), reconnect: t.reconnect, addHost: () => t.setOverlay({ kind: "addhost" }), openTools: t.setTools, openAttention: () => t.setOverlay({ kind: "attention" }), setTheme: t.setTheme,
   }).filter((c) => !scoped || c.id.startsWith("nav.project.") || c.id.startsWith("nav.tab.")), q, scoped ? [] : t.recent), [q, t, scoped]);
   const flat = sections.flatMap((s) => s.items);
