@@ -1,0 +1,58 @@
+/* Tauminus design tokens. One scale for type, line height, spacing, radius, control height,
+ * elevation and focus. Colours are themed: dark is the default, light is set by
+ * html[data-theme="light"] (resolved in the store from System / Dark / Light). */
+:root{
+  --font-sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
+  /* type scale */
+  --fs-2xs:10px;--fs-xs:11px;--fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:16px;--fs-2xl:20px;
+  --fw-regular:400;--fw-medium:500;--fw-semibold:600;
+  /* line heights */
+  --lh-tight:1.25;--lh-ui:1.5;--lh-code:1.75;
+  /* spacing (4px grid with a 2px half step) */
+  --sp-0:2px;--sp-1:4px;--sp-2:6px;--sp-3:8px;--sp-4:12px;--sp-5:16px;--sp-6:20px;--sp-7:24px;--sp-8:32px;
+  /* radius */
+  --r-xs:3px;--r-sm:4px;--r-md:6px;--r-lg:8px;--r-xl:12px;--r-pill:999px;--r-device:28px;
+  /* control heights: one for buttons, inputs, selects, tabs and menu rows */
+  --ctl-h:30px;--ctl-h-sm:24px;--ctl-h-touch:44px;--icon:15px;--icon-sm:13px;
+  /* motion */
+  --dur-fast:120ms;--dur:180ms;--ease:cubic-bezier(.2,.8,.2,1);
+  --focus-ring:0 0 0 2px var(--tm-bg),0 0 0 4px var(--tm-accent);
+}
+:root,:root[data-theme="dark"]{
+  --tm-scheme:dark;
+  --tm-bg:oklch(0.205 0.008 250);--tm-rail:oklch(0.22 0.008 250);--tm-pane:oklch(0.245 0.009 250);--tm-elev:oklch(0.285 0.01 250);
+  --tm-hover:oklch(1 0 0 / 0.055);--tm-pressed:oklch(1 0 0 / 0.09);--tm-select:oklch(0.315 0.012 250);
+  --tm-line:oklch(0.33 0.01 250);--tm-line-strong:oklch(0.42 0.012 250);--tm-focus-border:oklch(0.62 0.07 250);
+  --tm-text:oklch(0.93 0.006 250);--tm-text-2:oklch(0.82 0.008 250);--tm-muted:oklch(0.72 0.012 250);--tm-dim:oklch(0.6 0.014 250);
+  --tm-accent:oklch(0.77 0.07 250);--tm-accent-soft:oklch(0.32 0.04 250);
+  --tm-green:oklch(0.8 0.07 150);--tm-amber:oklch(0.82 0.09 80);--tm-red:oklch(0.77 0.09 22);
+  --tm-primary:oklch(0.84 0.03 250);--tm-on-primary:oklch(0.22 0.03 250);
+  --tm-danger-bg:oklch(0.3 0.04 15);--tm-danger-line:oklch(0.45 0.08 18);--tm-close-hover:oklch(0.58 0.2 27);
+  --tm-warn-bg:oklch(0.29 0.03 80);--tm-warn-line:oklch(0.5 0.06 80);
+  --tm-diff-add-bg:oklch(0.3 0.04 150);--tm-diff-add-fg:oklch(0.86 0.05 150);--tm-diff-del-bg:oklch(0.3 0.04 15);--tm-diff-del-fg:oklch(0.85 0.05 15);
+  --tm-syn-kw:oklch(0.78 0.08 300);--tm-selection:oklch(0.77 0.07 250 / 0.28);
+  --tm-scrim:oklch(0.12 0.01 250 / 0.66);--tm-tooltip-bg:oklch(0.93 0.006 250);--tm-tooltip-fg:oklch(0.2 0.01 250);
+  --tm-stage:oklch(0.17 0.008 250);
+  --elev-1:0 1px 2px oklch(0 0 0 / .3);--elev-2:0 8px 24px oklch(0 0 0 / .35);--elev-3:0 16px 48px oklch(0 0 0 / .45);
+  /* terminal palette (ANSI 0–7) */
+  --ansi-black:#2b3036;--ansi-red:#e6a2a0;--ansi-green:#a4c7ab;--ansi-yellow:#ddbb82;--ansi-blue:#9ab9df;--ansi-magenta:#c0addb;--ansi-cyan:#93c7c9;--ansi-white:#e4e8ed;
+}
+:root[data-theme="light"]{
+  --tm-scheme:light;
+  --tm-bg:oklch(0.985 0.002 250);--tm-rail:oklch(0.965 0.004 250);--tm-pane:oklch(1 0 0);--tm-elev:oklch(1 0 0);
+  --tm-hover:oklch(0.25 0.02 250 / 0.055);--tm-pressed:oklch(0.25 0.02 250 / 0.1);--tm-select:oklch(0.92 0.02 250);
+  --tm-line:oklch(0.89 0.006 250);--tm-line-strong:oklch(0.8 0.01 250);--tm-focus-border:oklch(0.55 0.13 255);
+  --tm-text:oklch(0.22 0.015 250);--tm-text-2:oklch(0.34 0.015 250);--tm-muted:oklch(0.45 0.015 250);--tm-dim:oklch(0.55 0.015 250);
+  --tm-accent:oklch(0.5 0.14 255);--tm-accent-soft:oklch(0.94 0.03 255);
+  --tm-green:oklch(0.5 0.12 150);--tm-amber:oklch(0.55 0.12 65);--tm-red:oklch(0.53 0.17 25);
+  --tm-primary:oklch(0.3 0.04 255);--tm-on-primary:oklch(0.98 0.005 250);
+  --tm-danger-bg:oklch(0.96 0.02 20);--tm-danger-line:oklch(0.82 0.07 20);--tm-close-hover:oklch(0.58 0.2 27);
+  --tm-warn-bg:oklch(0.97 0.03 85);--tm-warn-line:oklch(0.8 0.08 80);
+  --tm-diff-add-bg:oklch(0.95 0.04 150);--tm-diff-add-fg:oklch(0.35 0.09 150);--tm-diff-del-bg:oklch(0.95 0.03 20);--tm-diff-del-fg:oklch(0.42 0.13 25);
+  --tm-syn-kw:oklch(0.48 0.15 300);--tm-selection:oklch(0.5 0.14 255 / 0.18);
+  --tm-scrim:oklch(0.3 0.02 250 / 0.32);--tm-tooltip-bg:oklch(0.25 0.015 250);--tm-tooltip-fg:oklch(0.98 0.003 250);
+  --tm-stage:oklch(0.9 0.006 250);
+  --elev-1:0 1px 2px oklch(0.3 0.02 250 / .08);--elev-2:0 8px 24px oklch(0.3 0.02 250 / .12);--elev-3:0 16px 48px oklch(0.3 0.02 250 / .18);
+  --ansi-black:#3a4048;--ansi-red:#b3403b;--ansi-green:#3f7d4c;--ansi-yellow:#946a12;--ansi-blue:#2f63a8;--ansi-magenta:#7c4aa6;--ansi-cyan:#2b7f86;--ansi-white:#5b636e;
+}

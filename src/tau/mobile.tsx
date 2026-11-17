@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, CircleHelp } from "lucide-react";
+import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageCircleQuestion } from "lucide-react";
 import { useTau, type MobileView } from "./store";
 import { initialKeys, initialTransfers, shellLabel } from "./data";
 import { AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, Onboarding, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
@@ -51,7 +51,7 @@ export function Mobile() {
   else if (v === "Sharing") body = <div className="td-mobile-content"><h3>Share session</h3><div className="td-port"><div>{pane?.title ?? "Terminal"} · {t.project.name}</div><div className="td-muted td-small" style={{ marginTop: 8 }}>You have input control.</div></div><button className="td-primary" onClick={() => t.toast("Demo invite copied · view-only · 1 hour")}>Create view-only invite</button></div>;
   else body = (
     <div className="td-mobile-content"><h3>Workspace tools</h3>
-      {([["Needs you", CircleHelp, `Needs you · ${t.attention.length}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Keychain", KeyRound, "Keychain"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"], ["Sharing", Users, "Share session"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
+      {([["Needs you", MessageCircleQuestion, `Needs you · ${t.attention.length}`], ["Panes", PanelsTopLeft, "Tabs & panes"], ["Preview", Globe, "Web preview"], ["Transfers", ArrowRightLeft, "SFTP transfers"], ["Keychain", KeyRound, "Keychain"], ["Hosts", Server, "Hosts"], ["Host settings", Server, "Host & terminal settings"], ["Sharing", Users, "Share session"]] as [MobileView, typeof TerminalIcon, string][]).map(([id, I, l]) => <button key={id} className="td-agent-result" onClick={() => go(id)}><I /> {l}</button>)}
       <button className="td-agent-result" onClick={() => t.setOverlay({ kind: "addhost" })}><Plus /> Add SSH host</button>
       <p className="td-small td-muted" style={{ marginTop: 12 }}>Phones resume sessions running on your computer or hosts; there is no phone-native shell.</p></div>
   );

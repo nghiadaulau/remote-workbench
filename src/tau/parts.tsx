@@ -1,9 +1,46 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ArrowLeft, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, CircleHelp, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
+import { createPortal } from "react-dom";
+import { ArrowLeft, MessageCircleQuestion, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
 import { AGENTS, AGENT_CMD, LOCAL_ID, changes, fileContents, fileTrees, promptFor, shellLabel, shareParticipants, type Pane, type Tab } from "./data";
 import { useTau, type InspectorTab, type Startup } from "./store";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
+
+/** The single "Needs input" marker, used everywhere that state appears. */
+export function NeedsInput({ count }: { count?: number }) {
+  const label = count && count > 1 ? `Needs input · ${count}` : "Needs input";
+  return <span className="td-needs" role="img" aria-label={label} data-tip={label}><MessageCircleQuestion /></span>;
+}
+
+/** Tooltip layer: icon-only buttons (aria-label, no text) and [data-tip] elements. Fixed position, never clipped. */
+export function Tooltips() {
+  const [tip, setTip] = useState<{ text: string; kbd?: string | undefined; x: number; y: number; below: boolean } | null>(null);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const find = (n: EventTarget | null) => {
+      const el = (n as HTMLElement | null)?.closest?.<HTMLElement>("[data-tip], button[aria-label]");
+      if (!el || !el.closest(".tm")) return null;
+      if (!el.dataset["tip"] && (el.textContent ?? "").trim()) return null;
+      return el;
+    };
+    const show = (el: HTMLElement, delay: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const r = el.getBoundingClientRect(); const below = r.bottom + 34 < window.innerHeight;
+        const text = el.dataset["tip"] ?? el.getAttribute("aria-label") ?? "";
+        const reason = el.hasAttribute("disabled") && el.dataset["reason"] ? ` · ${el.dataset["reason"]}` : "";
+        setTip({ text: text + reason, kbd: el.dataset["kbd"], x: Math.min(Math.max(r.left + r.width / 2, 80), window.innerWidth - 80), y: below ? r.bottom + 6 : r.top - 6, below });
+      }, delay);
+    };
+    const over = (e: PointerEvent) => { if (e.pointerType === "touch") return; const el = find(e.target); if (el) show(el, 350); else { clearTimeout(timer); setTip(null); } };
+    const focus = (e: FocusEvent) => { const el = find(e.target); if (el && (e.target as HTMLElement).matches(":focus-visible")) show(el, 0); else setTip(null); };
+    const hide = () => { clearTimeout(timer); setTip(null); };
+    document.addEventListener("pointerover", over); document.addEventListener("focusin", focus); document.addEventListener("focusout", hide); document.addEventListener("pointerdown", hide); window.addEventListener("scroll", hide, true);
+    return () => { document.removeEventListener("pointerover", over); document.removeEventListener("focusin", focus); document.removeEventListener("focusout", hide); document.removeEventListener("pointerdown", hide); window.removeEventListener("scroll", hide, true); };
+  }, []);
+  if (!tip) return null;
+  return createPortal(<div className="tm-tooltip" role="tooltip" style={{ left: tip.x, top: tip.y, transform: `translate(-50%, ${tip.below ? "0" : "-100%"})` }}>{tip.text}{tip.kbd && <kbd>{tip.kbd}</kbd>}</div>, document.body);
+}
 
 export function Popover({ title, onClose, children, label }: { title: ReactNode; onClose: () => void; children: ReactNode; label?: string }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -26,7 +63,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
   const [openProjects, setOpenProjects] = useState<Record<string, boolean>>({});
   return (<>
     <div className="td-search"><Search /><input data-find aria-label="Search hosts and projects" placeholder="Find host or project…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-    <button className="td-attention" onClick={() => t.setOverlay({ kind: "attention" })}><CircleHelp /><span>Needs you</span><span className={cx("td-count", t.attention.length > 0 && "td-amber")}>{t.attention.length}</span></button>
+    <button className={cx("td-attention", t.attention.length > 0 && "has")} onClick={() => t.setOverlay({ kind: "attention" })}><MessageCircleQuestion /><span>Needs you</span><span className={cx("td-count", t.attention.length > 0 && "td-amber")}>{t.attention.length}</span></button>
     <div className="td-launch-label">Hosts</div>
     <div className="td-nav-tree">
       {groups.map((h) => {
@@ -51,7 +88,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
                   <summary>
                     <span className="td-project-chevron"><ChevronRight /></span>
                     <button className={cx("td-project", sel && "selected")} onClick={(e) => { e.preventDefault(); t.openProject(p.id); setOpenProjects((m) => ({ ...m, [p.id]: true })); onPick?.(); }} aria-current={sel ? "true" : undefined}>
-                      <Folder /><span className="td-project-title">{p.name}</span><span className={cx("td-count", need > 0 && "td-amber")}>{need > 0 ? "?" : ts.length}</span>
+                      <Folder /><span className="td-project-title">{p.name}</span>{need > 0 ? <NeedsInput count={need} /> : <span className="td-count" aria-label={`${ts.length} tabs`}>{ts.length}</span>}
                     </button>
                   </summary>
                   <div className="td-tree-tabs">
@@ -60,7 +97,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
                       const q2 = x.panes.some((pn) => pn.question);
                       return (
                         <button key={x.id} className={cx("td-tree-tab", active && "active")} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
-                          <TabIcon tab={x} /><span>{x.name}</span>{q2 && <span className="td-amber">?</span>}
+                          <TabIcon tab={x} /><span>{x.name}</span>{q2 && <NeedsInput />}
                         </button>
                       );
                     })}
@@ -84,7 +121,7 @@ export function TabIcon({ tab }: { tab: Tab }) {
   if (tab.type === "preview") return <Globe />;
   if (tab.type === "settings") return <Settings2 />;
   if (tab.type === "agent") return <Bot />;
-  return <TerminalIcon />;
+  return <SquareTerminal />;
 }
 
 /* ---------- New tab launcher ---------- */
@@ -132,9 +169,9 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       {pane.lines.map((l, i) => {
         if (l.k === "rule") return <div key={i} className="td-rule" />;
         if (l.k === "title") return <div key={i} className="td-cli-title">{l.t}</div>;
-        if (l.k === "user") return <p key={i} className="td-prompt" style={{ fontFamily: "Inter, sans-serif" }}>{l.t}</p>;
+        if (l.k === "user") return <p key={i} className="td-prompt" style={{ fontFamily: "var(--font-sans)" }}>{l.t}</p>;
         if (l.k === "prompt") return <span key={i} className="td-line"><span className="td-green">{l.t.split(" ")[0]}</span>{" " + l.t.split(" ").slice(1).join(" ")}</span>;
-        if (l.k === "out" && l.t.includes("\n")) return <p key={i} style={{ fontFamily: "Inter, sans-serif", whiteSpace: "pre-line" }}>{l.t}</p>;
+        if (l.k === "out" && l.t.includes("\n")) return <p key={i} style={{ fontFamily: "var(--font-sans)", whiteSpace: "pre-line" }}>{l.t}</p>;
         if (l.k === "ok") return <span key={i} className="td-line"><span className="td-green">{l.t.slice(0, 1)}</span>{l.t.slice(1)}</span>;
         return <span key={i} className={cx("td-line", l.k)}>{l.t}</span>;
       })}
@@ -147,6 +184,7 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
         <div className="td-terminal-muted" style={{ marginTop: 14, display: "flex", gap: 8, alignItems: "center" }}><WifiOff />{h.status === "reconnecting" ? "Reconnecting… the session is still running on the host." : `Disconnected. The ${h.runtime} session keeps running on ${h.name}.`}</div>
       ) : !pane.question && !mobile && (
         <div className="td-terminal-input">
+          <span className={cx("td-target")} title={`Commands run on ${h.name}`}>{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span>
           <span className="td-prompt">{pane.kind === "agent" ? "❯" : promptFor(h.id, p.path, pane.shell ?? "bash").split(" ").slice(-1)[0]}</span>
           <input aria-label={`Input for ${pane.title}`} placeholder={pane.kind === "agent" ? "Ask the agent…" : "Type a command…"} value={val} onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); setVal(hist[hist.length - 1]!); } if (e.key === "c" && e.ctrlKey) { setVal(""); } }} />
@@ -176,9 +214,9 @@ export function PaneHead({ tab, pane, canMax, canClose }: { tab: Tab; pane: Pane
   const isMax = t.maximized === tab.id;
   return (
     <div className="td-pane-head">
-      <TerminalIcon /><strong>{pane.title}</strong>
+      {pane.kind === "agent" ? <Bot /> : <SquareTerminal />}{canMax ? <strong>{pane.title}</strong> : <span className="sr-only">{pane.title}</span>}
       <span className="td-pane-end">
-        <span className={st.cls}>{t.host.status !== "connected" ? <span className="td-amber">{t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected"}</span> : st.text}</span>
+        {pane.question ? <span className="td-amber" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><NeedsInput />Needs input</span> : <span className={st.cls}>{t.host.status !== "connected" ? <span className="td-amber">{t.host.status === "reconnecting" ? "Reconnecting" : "Disconnected"}</span> : st.text}</span>}
         <button onClick={() => t.setOverlay({ kind: "share" })} aria-label={`Share ${pane.title} session`}><Share2 /></button>
         {canMax && <button onClick={() => { t.focusPane(tab.id, pane.id); t.setMaximized(isMax ? null : tab.id); }} aria-label={isMax ? "Restore panes" : `Maximize ${pane.title} pane`}>{isMax ? <Minimize2 /> : <Maximize2 />}</button>}
         {canClose && <button onClick={() => t.closePane(pane.id)} aria-label={`Close ${pane.title} pane`}><X /></button>}
@@ -330,7 +368,7 @@ export function AttentionItems({ onGo }: { onGo?: () => void }) {
   if (!t.attention.length) return <p className="td-muted" style={{ fontSize: 12 }}>Nothing needs you right now.</p>;
   return <>{t.attention.map((a) => (
     <button key={a.id} className="td-agent-result" onClick={() => { t.setOverlay(null); if (a.kind === "offline") { t.openProject(a.projectId); t.reconnect(a.hostId); } else t.openProject(a.projectId, a.tabId, a.paneId); onGo?.(); }}>
-      {a.kind === "offline" ? <WifiOff /> : <CircleHelp />}<span>{a.text}<small>{a.sub}</small></span>
+      {a.kind === "offline" ? <WifiOff /> : <span className="td-needs" aria-hidden><MessageCircleQuestion /></span>}<span>{a.text}<small>{a.sub}</small></span>
     </button>
   ))}</>;
 }
@@ -350,7 +388,27 @@ export function Overlays() {
       <button className="td-primary" disabled={!addr.trim()} onClick={() => { t.setOverlay(null); t.setOnboarding({ address: addr.trim() }); }}>Connect and run preflight</button>
     </Popover>
   );
-  if (o.kind === "quit") return <Popover title="Quit tauminus?" onClose={close}><p>Connections and local forwards stop. Persistent sessions remain on their host. Local shells on this computer end.</p><div className="td-popover-actions"><button onClick={() => { close(); t.toast("Quit is simulated in the prototype"); }}>Quit (simulated)</button><button className="td-primary" data-autofocus onClick={close}>Keep running</button></div></Popover>;
+  if (o.kind === "quit") {
+    const localTabs = t.projects.filter((p) => p.hostId === LOCAL_ID).flatMap((p) => t.tabs[p.id] ?? []).filter((x) => x.type === "terminal" || x.type === "agent");
+    const forwards = t.ports.filter((p) => p.on).length;
+    const keep = t.hosts.filter((h) => h.kind !== "local" && (h.runtime === "tmux" || h.runtime === "herdr"));
+    const lost = t.hosts.filter((h) => h.kind !== "local" && !(h.runtime === "tmux" || h.runtime === "herdr"));
+    return (
+      <Popover title="Quit tauminus?" onClose={close}>
+        <div className="td-quit-h">Stops on this computer</div>
+        <ul className="td-quit-list">
+          <li><CircleSlash className="td-red" /><span>{localTabs.length} local terminal{localTabs.length === 1 ? "" : "s"} and agents on This device</span></li>
+          <li><CircleSlash className="td-red" /><span>{forwards} active port forward{forwards === 1 ? "" : "s"} and any running SFTP transfers</span></li>
+          {lost.map((h) => <li key={h.id}><CircleSlash className="td-red" /><span>Plain SSH sessions on {h.name}</span></li>)}
+        </ul>
+        <div className="td-quit-h">Keeps running on hosts</div>
+        <ul className="td-quit-list">
+          {keep.length ? keep.map((h) => <li key={h.id}><CircleCheck className="td-green" /><span>{h.name} · {h.runtime} session, reattaches on next launch</span></li>) : <li><span className="td-muted">No host uses tmux or Herdr</span></li>}
+        </ul>
+        <div className="td-popover-actions"><button className="td-primary" data-autofocus onClick={close}>Keep running</button><button className="td-danger" onClick={t.quitApp}><Power /> Quit tauminus</button></div>
+      </Popover>
+    );
+  }
   if (o.kind === "confirm") {
     const found = t.findPane(o.paneId); const p = found && t.projects.find((x) => x.id === found.tab.projectId); const h = p && t.hosts.find((x) => x.id === p.hostId);
     const name = h?.name ?? "";

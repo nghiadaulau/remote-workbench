@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Bot, Columns2, Folder, Globe, PanelRight, Server, Settings2, Terminal as TerminalIcon, Wrench } from "lucide-react";
-import { useTau } from "./store";
+import { shortcutLabel, useTau } from "./store";
 
 export function Palette() {
   const t = useTau();
@@ -8,9 +8,10 @@ export function Palette() {
   const items = useMemo(() => {
     const close = () => t.setPalette(false);
     const base = [
-      { label: "New local terminal", hint: "⌘T", icon: TerminalIcon, run: () => t.newLocalTerminal() },
+      { label: "New local terminal", hint: shortcutLabel("newTerminal", t.platform), icon: TerminalIcon, run: () => t.newLocalTerminal() },
       { label: "Connect SSH host…", hint: "", icon: Server, run: () => t.setOverlay({ kind: "addhost" }) },
-      { label: "Split or change layout", hint: "⌘\\", icon: Columns2, run: () => t.toggleSplit() },
+      { label: "Split or change layout", hint: shortcutLabel("split", t.platform), icon: Columns2, run: () => t.toggleSplit() },
+      { label: "Toggle sidebar", hint: shortcutLabel("nav", t.platform), icon: PanelRight, run: () => t.setNavOpen(!t.navOpen) },
       { label: "Toggle files and changes", hint: "", icon: PanelRight, run: () => t.setInspectorOpen(!t.inspectorOpen) },
       { label: "Open web preview", hint: t.project.name, icon: Globe, run: () => t.openRouteTab("preview") },
       { label: "Host & terminal settings", hint: t.host.name, icon: Settings2, run: () => t.openRouteTab("settings") },

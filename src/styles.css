@@ -8,6 +8,7 @@
 @import "tailwindcss" source(none);
 @source "../src";
 @import "tw-animate-css";
+@import "./tau/tokens.css";
 @import "./tau/tau.css";
 
 @custom-variant dark (&:is(.dark *));
@@ -161,4 +162,4 @@
 @utility anim-in { animation: tau-in 160ms cubic-bezier(.2,.8,.2,1) both; }
 @utility live { animation: tau-pulse 1.8s ease-in-out infinite; }
 @utility caret { animation: tau-blink 1.1s steps(1) infinite; }
-html, body { background: #16191d; }
+html, body { background: var(--tm-bg); }

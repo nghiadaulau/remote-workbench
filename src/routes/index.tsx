@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useEffect } from "react";
-import { Monitor, Smartphone } from "lucide-react";
-import { TauProvider, readSettings, useTau } from "@/tau/store";
+import { useEffect, useState } from "react";
+import { ChevronLeft, FlaskConical, Laptop2, Monitor, Moon, Smartphone, Sun } from "lucide-react";
+import { TauProvider, readSettings, useTau, type Platform, type ThemePref } from "@/tau/store";
 import { Desktop } from "@/tau/desktop";
 import { Mobile } from "@/tau/mobile";
+import { cx } from "@/tau/parts";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -19,13 +20,26 @@ export const Route = createFileRoute("/")({
   component: () => <TauProvider><App /></TauProvider>,
 });
 
-/** Review-only control, outside the product chrome. */
-function DeviceSwitch() {
-  const t = useTau();
+function Seg<T extends string>({ label, value, set, items }: { label: string; value: T; set: (v: T) => void; items: [T, string, typeof Monitor][] }) {
+  return <div className="td-review-seg" role="group" aria-label={label}>{items.map(([v, l, I]) => <button key={v} aria-pressed={value === v} onClick={() => set(v)}><I />{l}</button>)}</div>;
+}
+
+/** Review layer: lives in its own strip below the simulated screen, never over app actions. */
+function ReviewLayer() {
+  const t = useTau(); const [open, setOpen] = useState(true);
   return (
-    <div className="tm"><div className="td-device" role="group" aria-label="Prototype device">Prototype
-      {(["desktop", "mobile"] as const).map((d) => <button key={d} aria-pressed={t.device === d} onClick={() => t.setDevice(d)}>{d === "desktop" ? <Monitor /> : <Smartphone />}{d === "desktop" ? "Desktop" : "Mobile"}</button>)}
-    </div></div>
+    <div className="td-review-bar" aria-label="Prototype review controls">
+      <div className="td-review-pill">
+        {open ? <>
+          <span className="td-review-label"><FlaskConical /> Prototype</span>
+          <Seg label="Device" value={t.device} set={t.setDevice} items={[["desktop", "Desktop", Monitor], ["mobile", "Mobile", Smartphone]]} />
+          <Seg<ThemePref> label="Theme" value={t.theme} set={t.setTheme} items={[["system", "System", Laptop2], ["dark", "Dark", Moon], ["light", "Light", Sun]]} />
+          {t.device === "desktop" && <Seg<Platform> label="Platform" value={t.platform} set={t.setPlatform} items={[["windows", "Windows", Monitor], ["mac", "macOS", Laptop2]]} />}
+          <span className="td-review-slot">Scenarios arrive in a later round</span>
+          <button aria-label="Collapse review controls" onClick={() => setOpen(false)}><ChevronLeft /></button>
+        </> : <button aria-label="Show review controls" onClick={() => setOpen(true)}><FlaskConical /></button>}
+      </div>
+    </div>
   );
 }
 
@@ -36,6 +50,10 @@ function App() {
     t.boot(readSettings());
     t.setBooted(true);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
-  if (!t.booted) return <div className="tm td-app" />;
-  return <>{t.device === "mobile" ? <Mobile /> : <Desktop />}<DeviceSwitch /></>;
+  return (
+    <div className="tm td-stage">
+      {!t.booted ? <div className="td-stage-area maximized" /> : t.device === "mobile" ? <div className={cx("td-stage-area", "maximized")}><Mobile /></div> : <Desktop />}
+      <ReviewLayer />
+    </div>
+  );
 }
