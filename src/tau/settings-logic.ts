@@ -173,7 +173,7 @@ export function findConflict(p: Prefs, id: string, combo: string, platform: Plat
 }
 /** Key event → label in the platform's notation. Modifier-only presses return "". */
 export function comboFromEvent(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey?: boolean }, platform: Platform): string {
-  if (["Control", "Meta", "Shift", "Alt"].includes(e.key)) return "";
+  if (typeof e.key !== "string" || !e.key || ["Control", "Meta", "Shift", "Alt"].includes(e.key)) return "";
   const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
   if (platform === "mac") return `${e.ctrlKey ? "⌃" : ""}${e.altKey ? "⌥" : ""}${e.shiftKey ? "⇧" : ""}${e.metaKey ? "⌘" : ""}${k}`;
   return [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win", k].filter(Boolean).join("+");

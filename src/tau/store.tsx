@@ -447,7 +447,7 @@ function useTauState() {
       patchDep(hostId, name, (d) => {
         if (offline) return applyCheck(d, { kind: "failed", error: h.status !== "connected" ? `${h.name} is ${h.status === "offline" ? "disconnected" : "reconnecting"}; last known ${d.installed ? `${d.name} ${d.installed}` : "state"} kept` : `ssh: connect to host ${h.addr || h.name} port 22: Connection timed out` }, hhmm());
         const next = applyCheck({ ...d, ...(d.state === "unknown" && d.source === "manual" ? {} : {}) }, depScenario === "no-update" ? { kind: "ok", ...(d.installed ? { available: d.installed } : {}) } : { kind: "ok", ...(d.source === "manual" && d.installed ? { available: d.installed } : {}) }, hhmm());
-        return depScenario === "permission" && next.permission.needs === "sudo" ? { ...next, permission: { ...next.permission, ok: false, note: `${h.user} is not in the sudoers file on ${h.name}; ask an admin or run the command yourself` } } : depScenario === "permission" ? { ...next, permission: { ...next.permission, ok: false, note: `~/.local/bin is not writable by ${h.user} on ${h.name}` } } : next;
+        return depScenario === "permission" && next.permission.needs === "sudo" ? { ...next, permission: { ...next.permission, ok: false, note: `${h.user} is not in the sudoers file on ${h.name}; ask an admin or run the command yourself` } } : depScenario === "permission" ? { ...next, permission: { ...next.permission, ok: false, note: `~/.local/bin is not writable by ${h.user} on ${h.name}` } } : { ...next, permission: initialDeps().find((x) => x.hostId === hostId && x.name === name)?.permission ?? next.permission };
       });
       toast(offline ? `${name} on ${h.name}: check failed · last known state kept` : `${name} on ${h.name}: checked`);
     }, 900);

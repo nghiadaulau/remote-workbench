@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Ban, CircleAlert, CircleCheck, CircleDashed, Copy, Download, Keyboard, Monitor, RefreshCw, RotateCcw, Search, Server, Terminal as TerminalIcon, Undo2, WifiOff } from "lucide-react";
 import { Dialog } from "./dialog";
 import { AGENTS, LOCAL_ID, type Host } from "./data";
@@ -24,6 +24,8 @@ export function SettingsDialog({ group: g0, hostId: h0, onClose }: { group?: Gro
   const [page, setPage] = useState<"nav" | "group">(g0 ? "group" : "nav");
   const [q, setQ] = useState("");
   const [pending, setPending] = useState<Pending>({});
+  // Opening Settings again (e.g. "Open Updates") while it is open jumps to the requested group and scope; pending input stays.
+  useEffect(() => { if (g0) { setGroup(g0); setPage("group"); setQ(""); } if (h0) setHostId(h0); }, [g0, h0, t.overlay]);
   const host = hostId ? t.hosts.find((h) => h.id === hostId) : undefined;
   const dirty = Object.keys(pending).length > 0;
   const results = useMemo(() => searchDefs(q), [q]);
