@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { ListChecks, RotateCcw } from "lucide-react";
-import { ChevronLeft, FlaskConical, Laptop2, Monitor, Moon, NotebookText, Smartphone, Sun } from "lucide-react";
+import { ListChecks, RotateCcw } from "../tau/icons";
+import { ChevronLeft, FlaskConical, Laptop2, Monitor, Moon, NotebookText, Smartphone, Sun } from "../tau/icons";
 import { TauProvider, readSettings, useTau, type Platform, type ThemePref } from "@/tau/store";
 import { Desktop } from "@/tau/desktop";
 import { Mobile } from "@/tau/mobile";

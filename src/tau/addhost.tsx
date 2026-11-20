@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { AlertTriangle, Check, ChevronDown, CircleCheck, CircleX, KeyRound, Minus, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, CircleCheck, CircleX, KeyRound, Minus, ShieldAlert } from "./icons";
 import { Dialog } from "./dialog";
 import { useTau } from "./store";
 import { initialKeys } from "./data";

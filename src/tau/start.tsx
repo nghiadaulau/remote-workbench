@@ -1,4 +1,4 @@
-import { FolderOpen, History, Server, SquareTerminal } from "lucide-react";
+import { FolderOpen, History, Server, SquareTerminal } from "./icons";
 import { useTau } from "./store";
 import { STATUS } from "./agents";
 

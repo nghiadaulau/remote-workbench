@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Copy, Hand, Link2, UserMinus, Users, WifiOff } from "lucide-react";
+import { Copy, Hand, Link2, UserMinus, Users, WifiOff } from "./icons";
 import { TEAMMATES } from "./data";
 import { useTau } from "./store";
 import { Dialog } from "./dialog";

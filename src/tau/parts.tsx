@@ -1,9 +1,9 @@
 import { CancelAgent } from "./agents-ui";
 import { canCancel } from "./agents";
-import { Ellipsis as Ellipsis, CircleStop } from "lucide-react";
+import { Ellipsis as Ellipsis, CircleStop } from "./icons";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "lucide-react";
+import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "./icons";
 import { AGENTS, AGENT_CMD, LOCAL_ID, promptFor, shellLabel, type Pane, type Tab } from "./data";
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
@@ -14,7 +14,7 @@ import { SettingsDialog } from "./settings";
 import { value as prefValue } from "./settings-logic";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
-import { Boxes, Info, Radar, ScanSearch } from "lucide-react";
+import { Boxes, Info, Radar, ScanSearch } from "./icons";
 import { STATUS, offlineText, paneSession } from "./agents";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");

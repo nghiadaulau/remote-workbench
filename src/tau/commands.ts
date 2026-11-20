@@ -1,4 +1,4 @@
-import { LayoutTemplate, Bot, Columns2, Folder, FolderSync, Globe, Network, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon } from "lucide-react";
+import { LayoutTemplate, Bot, Columns2, Folder, FolderSync, Globe, Network, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon } from "./icons";
 import { AGENTS, type Host, type Project } from "./data";
 import { canLaunchAgent, shortcutLabel, type Platform, type ThemePref, type ToolSection } from "./store";
 

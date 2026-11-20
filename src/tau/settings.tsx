@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { ArrowUpRight, Ban, CircleAlert, CircleCheck, CircleDashed, Copy, Download, Keyboard, Monitor, RefreshCw, RotateCcw, Search, Server, Terminal as TerminalIcon, Undo2, WifiOff } from "lucide-react";
+import { ArrowUpRight, Ban, CircleAlert, CircleCheck, CircleDashed, Copy, Download, Keyboard, Monitor, RefreshCw, RotateCcw, Search, Server, Terminal as TerminalIcon, Undo2, WifiOff } from "./icons";
 import { Dialog } from "./dialog";
 import { AGENTS, LOCAL_ID, type Host } from "./data";
 import { useTau } from "./store";

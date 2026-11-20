@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "./icons";
 import { initialSnippets, sessionLogs } from "./data";
 import { useTau, type ToolSection } from "./store";
 import { cx } from "./parts";

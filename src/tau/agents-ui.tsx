@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Asterisk, Ban, Bot, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, Code, Feather, Hexagon, MessageSquareDot, MousePointer2, Pi, Search, WifiOff, type LucideIcon , CircleStop } from "lucide-react";
+import { Asterisk, Ban, Bot, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, Code, Feather, Hexagon, MessageSquareDot, MousePointer2, Pi, Search, WifiOff, type LucideIcon , CircleStop } from "./icons";
 import { STATUS, agentStatusUnavailable, filterSessions, isStale, unavailableText, offlineText, type AgentFilter, type AgentStatus , canCancel } from "./agents";
 import { useTau } from "./store";
 

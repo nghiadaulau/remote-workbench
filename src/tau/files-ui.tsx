@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, File, FileArchive, FileCode2, FileCog, FileJson, FileKey2, FileText, Folder, FolderOpen, GitBranch, GitCommitHorizontal, LocateFixed, MoreHorizontal, RefreshCw, Search, X } from "lucide-react";
+import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, File, FileArchive, FileCode2, FileCog, FileJson, FileKey2, FileText, Folder, FolderOpen, GitBranch, GitCommitHorizontal, LocateFixed, MoreHorizontal, RefreshCw, Search, X } from "./icons";
 import { LOCAL_ID } from "./data";
 import { contents, fileChanges, gitMarks, saveDenied, type FileChange } from "./files-data";
 import { GIT_WORD, addNode, baseName, closeGuard, commitCheck, find, flatten, isDirty, listAt, nameError, removeNode, renameNode, revealPath, sideBySide, toggleOpen, tokenize, trySave, type DLine, type FNode, type GitMark, type Row } from "./files-logic";

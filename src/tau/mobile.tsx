@@ -1,6 +1,6 @@
 import { useState } from "react";
-import { Settings2, Wrench } from "lucide-react";
-import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "lucide-react";
+import { Settings2, Wrench } from "./icons";
+import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "./icons";
 import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
 import { StartScreen } from "./start";
@@ -9,7 +9,7 @@ import { HostTools, TransferQueue } from "./tools";
 import { DocumentView } from "./files-ui";
 import { AgentsList } from "./agents-ui";
 import { WindowSwitcher } from "./parts";
-import { Bot, Signal, BatteryMedium, Home, ShieldAlert } from "lucide-react";
+import { Bot, Signal, BatteryMedium, Home, ShieldAlert } from "./icons";
 
 const NAV: [MobileView, typeof TerminalIcon][] = [["Terminal", TerminalIcon], ["Files", Folder], ["Changes", GitPullRequest], ["Agents", Bot], ["More", Ellipsis]];
 
