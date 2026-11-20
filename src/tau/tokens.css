@@ -2,7 +2,7 @@
  * elevation and focus. Colours are themed: dark is the default, light is set by
  * html[data-theme="light"] (resolved in the store from System / Dark / Light). */
 :root{
-  --font-sans:"IBM Plex Sans",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+  --font-sans:"Geist",ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
   --font-mono:"JetBrains Mono",ui-monospace,"Cascadia Mono",Consolas,monospace;
   /* type scale */
   --fs-2xs:10px;--fs-xs:11px;--fs-sm:12px;--fs-md:13px;--fs-lg:14px;--fs-xl:16px;--fs-2xl:20px;
@@ -26,7 +26,7 @@
   --tm-line:oklch(0.33 0.01 250);--tm-line-strong:oklch(0.42 0.012 250);--tm-focus-border:oklch(0.62 0.07 250);
   --tm-text:oklch(0.93 0.006 250);--tm-text-2:oklch(0.82 0.008 250);--tm-muted:oklch(0.72 0.012 250);--tm-dim:oklch(0.6 0.014 250);
   --tm-accent:oklch(0.77 0.07 250);--tm-accent-soft:oklch(0.32 0.04 250);
-  --tm-green:oklch(0.8 0.07 150);--tm-amber:oklch(0.82 0.09 80);--tm-red:oklch(0.77 0.09 22);
+  --tm-green:oklch(0.8 0.07 150);--tm-sky:oklch(0.8 0.09 215);--tm-amber:oklch(0.82 0.09 80);--tm-red:oklch(0.77 0.09 22);
   --tm-primary:oklch(0.84 0.03 250);--tm-on-primary:oklch(0.22 0.03 250);
   --tm-danger-bg:oklch(0.3 0.04 15);--tm-danger-line:oklch(0.45 0.08 18);--tm-close-hover:oklch(0.58 0.2 27);
   --tm-warn-bg:oklch(0.29 0.03 80);--tm-warn-line:oklch(0.5 0.06 80);
@@ -34,7 +34,7 @@
   --tm-syn-kw:oklch(0.78 0.08 300);--tm-syn-str:oklch(0.8 0.08 150);--tm-syn-com:oklch(0.62 0.01 250);--tm-syn-num:oklch(0.8 0.08 60);--tm-diff-add-sign:oklch(0.72 0.12 150);--tm-diff-del-sign:oklch(0.72 0.13 20);--tm-selection:oklch(0.77 0.07 250 / 0.28);
   --tm-scrim:oklch(0.12 0.01 250 / 0.66);--tm-tooltip-bg:oklch(0.93 0.006 250);--tm-tooltip-fg:oklch(0.2 0.01 250);
   --tm-stage:oklch(0.17 0.008 250);
-  --elev-1:0 1px 2px oklch(0 0 0 / .3);--elev-2:0 8px 24px oklch(0 0 0 / .35);--elev-3:0 16px 48px oklch(0 0 0 / .45);
+  --tm-scroll:oklch(1 0 0 / 0.14);--tm-scroll-hover:oklch(1 0 0 / 0.26);--elev-1:0 1px 2px oklch(0 0 0 / .3);--elev-2:0 8px 24px oklch(0 0 0 / .35);--elev-3:0 16px 48px oklch(0 0 0 / .45);
   /* terminal palette (ANSI 0–7) */
   --ansi-black:#2b3036;--ansi-red:#e6a2a0;--ansi-green:#a4c7ab;--ansi-yellow:#ddbb82;--ansi-blue:#9ab9df;--ansi-magenta:#c0addb;--ansi-cyan:#93c7c9;--ansi-white:#e4e8ed;
 }
@@ -45,7 +45,7 @@
   --tm-line:oklch(0.89 0.006 250);--tm-line-strong:oklch(0.8 0.01 250);--tm-focus-border:oklch(0.55 0.13 255);
   --tm-text:oklch(0.22 0.015 250);--tm-text-2:oklch(0.34 0.015 250);--tm-muted:oklch(0.45 0.015 250);--tm-dim:oklch(0.55 0.015 250);
   --tm-accent:oklch(0.5 0.14 255);--tm-accent-soft:oklch(0.94 0.03 255);
-  --tm-green:oklch(0.5 0.12 150);--tm-amber:oklch(0.55 0.12 65);--tm-red:oklch(0.53 0.17 25);
+  --tm-green:oklch(0.5 0.12 150);--tm-sky:oklch(0.55 0.1 220);--tm-amber:oklch(0.55 0.12 65);--tm-red:oklch(0.53 0.17 25);
   --tm-primary:oklch(0.3 0.04 255);--tm-on-primary:oklch(0.98 0.005 250);
   --tm-danger-bg:oklch(0.96 0.02 20);--tm-danger-line:oklch(0.82 0.07 20);--tm-close-hover:oklch(0.58 0.2 27);
   --tm-warn-bg:oklch(0.97 0.03 85);--tm-warn-line:oklch(0.8 0.08 80);
@@ -53,6 +53,6 @@
   --tm-syn-kw:oklch(0.48 0.15 300);--tm-syn-str:oklch(0.45 0.1 150);--tm-syn-com:oklch(0.55 0.01 250);--tm-syn-num:oklch(0.5 0.12 55);--tm-diff-add-sign:oklch(0.5 0.13 150);--tm-diff-del-sign:oklch(0.52 0.16 25);--tm-selection:oklch(0.5 0.14 255 / 0.18);
   --tm-scrim:oklch(0.3 0.02 250 / 0.32);--tm-tooltip-bg:oklch(0.25 0.015 250);--tm-tooltip-fg:oklch(0.98 0.003 250);
   --tm-stage:oklch(0.9 0.006 250);
-  --elev-1:0 1px 2px oklch(0.3 0.02 250 / .08);--elev-2:0 8px 24px oklch(0.3 0.02 250 / .12);--elev-3:0 16px 48px oklch(0.3 0.02 250 / .18);
+  --tm-scroll:oklch(0.25 0.02 250 / 0.18);--tm-scroll-hover:oklch(0.25 0.02 250 / 0.32);--elev-1:0 1px 2px oklch(0.3 0.02 250 / .08);--elev-2:0 8px 24px oklch(0.3 0.02 250 / .12);--elev-3:0 16px 48px oklch(0.3 0.02 250 / .18);
   --ansi-black:#3a4048;--ansi-red:#b3403b;--ansi-green:#3f7d4c;--ansi-yellow:#946a12;--ansi-blue:#2f63a8;--ansi-magenta:#7c4aa6;--ansi-cyan:#2b7f86;--ansi-white:#5b636e;
 }

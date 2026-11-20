@@ -14,7 +14,7 @@ import { SettingsDialog } from "./settings";
 import { value as prefValue } from "./settings-logic";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
-import { Boxes, Info, Radar, ScanSearch } from "lucide-react";
+import { Boxes, FileDiff, ScanSearch } from "lucide-react";
 import { STATUS, offlineText, paneSession } from "./agents";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -80,19 +80,23 @@ function TreeChevron({ open, label, onToggle }: { open: boolean; label: string; 
   return <button className={cx("td-tree-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} ${label}`} onClick={(e) => { e.stopPropagation(); onToggle(); }}><ChevronRight /></button>;
 }
 
-/** Project → tabs rows. Shared by the tree and the rail flyout so both look the same. */
+/** Project card with its tabs inside. Tabs start collapsed; only the chevron (right edge) toggles them. */
 export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: string; onPick?: () => void; forceOpen?: boolean }) {
   const t = useTau(); const p = t.projects.find((x) => x.id === projectId)!;
-  const ts = t.tabs[p.id] ?? []; const sel = t.project.id === p.id;
-  const k = nodeKey("p", p.id); const open = forceOpen || t.isOpen(k);
-  const need = ts.flatMap((x) => x.panes).filter((x) => x.question).length;
+  const ts = (t.tabs[p.id] ?? []); const sel = t.project.id === p.id;
+  // "pt:" keys are stored as closed=true when EXPANDED, so the default is collapsed.
+  const k = `pt:${p.id}`; const open = forceOpen || !t.isOpen(k);
+  const herdr = p.source === "herdr" || ts.some((x) => x.runtime?.kind === "herdr");
+  const tmux = ts.some((x) => x.runtime?.kind === "tmux");
   return (
-    <div className="td-project-group" role="treeitem" aria-expanded={open} aria-selected={sel}>
+    <div className={cx("td-project-card", sel && "selected", open && "open")} role="treeitem" aria-expanded={open} aria-selected={sel}>
       <div className="td-project-row">
-        <TreeChevron open={open} label={p.name} onToggle={() => t.toggleNode(k)} />
-        <button className={cx("td-project", sel && "selected")} onClick={() => { t.openProject(p.id); t.toggleNode(k, true); onPick?.(); }} aria-current={sel ? "true" : undefined}>
-          <Folder /><span className="td-project-title td-trunc" data-full={`${p.name} · ${p.path} · ${SOURCE_LABEL[p.source ?? "manual"]}`}>{p.name}</span>{p.source === "herdr" && <span className="td-src" role="img" aria-label={SOURCE_LABEL.herdr} data-tip={SOURCE_LABEL.herdr}><Radar /></span>}{need > 0 ? <NeedsInput count={need} /> : <span className="td-count" aria-label={`${ts.length} tabs`}>{ts.length}</span>}
+        <button className="td-project" onClick={() => { t.openProject(p.id); onPick?.(); }} aria-current={sel ? "true" : undefined}>
+          <span className="td-project-title td-trunc" data-full={`${p.name} · ${p.path}`}>{p.name}</span>
+          {herdr && <span className="td-src" role="img" aria-label="Herdr project" data-tip="Herdr project"><Boxes /></span>}
+          {tmux && <span className="td-src" role="img" aria-label="Has tmux tabs" data-tip="Has tmux tabs"><Layers /></span>}
         </button>
+        <button className={cx("td-tree-chev td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Collapse" : "Expand"} tabs of ${p.name}`} data-tip={open ? "Hide tabs" : "Show tabs"} onClick={(e) => { e.stopPropagation(); t.toggleNode(k); }}><ChevronRight /></button>
       </div>
       {open && <div className="td-tree-tabs" role="group">
         {ts.map((x) => {
@@ -100,16 +104,14 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
           return (
             <div key={x.id} className="td-tree-tab-row">
               <button data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
-                <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><RuntimeMark tab={x} /><TabStatus tab={x} />
+                <TabIcon tab={x} /><span className="td-trunc" data-full={`${x.name} · ${tabKindLabel(x)}`}>{x.name}</span>{x.type !== "terminal" && <RuntimeMark tab={x} />}
               </button>
-              {x.type !== "preview" && x.type !== "settings" && <button className="td-row-info" aria-label={`Session info · ${x.name}`} onClick={() => t.setOverlay({ kind: "session-info", tabId: x.id })}><Info /></button>}
             </div>
           );
         })}
         {t.placements.filter((d) => !d.attached && d.place.kind === "project" && d.place.projectId === p.id).map((d) => (
           <div key={d.key} className="td-tree-tab td-proposed">
-            <RuntimeIcon kind={d.session.runtime} /><span className="td-trunc" data-full={`${d.session.runtime} session ${d.session.name} · ${d.session.windows.length} window${d.session.windows.length === 1 ? "" : "s"} · matches ${p.path}`}>{d.session.name}</span>
-            <small className="td-muted">{d.session.windows.length}w</small>
+            <RuntimeIcon kind={d.session.runtime} /><span className="td-trunc" data-full={`${d.session.runtime} session ${d.session.name} · ${d.session.windows.length} window${d.session.windows.length === 1 ? "" : "s"}`}>{d.session.name}</span>
             <button className="td-host-action" aria-label={`Attach ${d.session.runtime} session ${d.session.name} to ${p.name}`} onClick={() => { t.attachDiscovered(d.key, p.id); onPick?.(); }}>Attach</button>
           </div>
         ))}
@@ -117,6 +119,14 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
       </div>}
     </div>
   );
+}
+
+/** Kind of session behind a tab: Herdr, tmux or a plain terminal. */
+export function tabKindLabel(tab: Tab) {
+  if (tab.type === "diff") return "Diff";
+  if (tab.type === "preview") return "Web preview";
+  const r = tab.runtime?.kind;
+  return r === "herdr" ? "Herdr session" : r === "tmux" ? "tmux session" : tab.type === "agent" ? "Agent · plain process" : "Plain terminal";
 }
 
 function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
@@ -155,20 +165,9 @@ function RuntimeMark({ tab }: { tab: Tab }) {
 /** Discovery state under a host: scan progress, read errors with Retry, and unassigned sessions. */
 function HostDiscovery({ hostId }: { hostId: string }) {
   const t = useTau(); const inv = t.inventory[hostId];
-  const un = t.placements.filter((d) => d.session.hostId === hostId && !d.attached && d.place.kind === "unassigned");
   return (<>
     {t.scanning[hostId] && <div className="td-tree-note" role="status"><ScanSearch />Scanning sessions…</div>}
     {!t.scanning[hostId] && inv?.error && <div className="td-tree-note td-err" role="alert"><span className="td-trunc" data-full={inv.error}>{inv.error}</span><button className="td-host-action" onClick={() => t.rescan(hostId)}>Retry</button></div>}
-    {un.length > 0 && <div className="td-discovered" role="group" aria-label="Discovered sessions">
-      <div className="td-discovered-head">Discovered sessions <span className="td-count">{un.length}</span></div>
-      {un.map((d) => (
-        <div key={d.key} className="td-tree-tab td-proposed">
-          <RuntimeIcon kind={d.session.runtime} /><span className="td-trunc" data-full={`${d.session.name} · ${d.place.kind === "unassigned" ? d.place.reason : ""}`}>{d.session.name}</span>
-          <small className="td-muted">{d.session.windows.length}w</small>
-          <button className="td-host-action" aria-label={`Assign ${d.session.runtime} session ${d.session.name} to a project`} onClick={() => t.setOverlay({ kind: "assign", key: d.key })}>Assign…</button>
-        </div>
-      ))}
-    </div>}
   </>);
 }
 
@@ -211,7 +210,7 @@ function HostsMenu() {
 
 export function Sidebar({ onPick }: { onPick?: () => void }) {
   const t = useTau();
-  const [q, setQ] = useState("");
+  const q = "";
   const tree = useRef<HTMLDivElement>(null);
   // When the host list itself changes (e.g. a demo scenario), start at the top instead of a stale offset.
   useEffect(() => { tree.current?.scrollTo?.({ top: 0 }); }, [t.hosts.length]);
@@ -224,10 +223,6 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
     return () => cancelAnimationFrame(id);
   }, [t.reveal]);
   return (<div className="td-side-col">
-    <div className="td-side-top">
-      <div className="td-search"><Search /><input data-find aria-label="Search hosts and projects" placeholder="Find host or project…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      <button className={cx("td-attention", t.needsInput > 0 && "has")} onClick={() => t.setOverlay({ kind: "attention" })}><MessageSquareDot /><span>Needs input</span><span className={cx("td-count", t.needsInput > 0 && "td-amber")}>{t.needsInput}</span></button>
-    </div>
     <section className={cx("td-region", regionOpen && "open")} aria-label="Hosts">
       <div className="td-region-head">
         <button className="td-region-toggle" aria-expanded={regionOpen} onClick={() => t.toggleNode("r:hosts")}><ChevronRight className={cx("td-region-chev", regionOpen && "open")} />Hosts<span className="td-count">{groups.length}</span></button>
@@ -238,14 +233,13 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
         {groups.map((h) => {
           const ps = t.projects.filter((p) => p.hostId === h.id && `${p.name} ${h.name}`.toLowerCase().includes(q.toLowerCase()));
           if (!ps.length) return null;
-          const k = nodeKey("h", h.id); const open = !!q || t.isOpen(k); const need = hostNeeds(t, h.id);
+          const k = nodeKey("h", h.id); const open = t.isOpen(k);
           return (
             <div key={h.id} className={cx("td-host", t.host.id === h.id && "current")} role="treeitem" aria-expanded={open}>
               <div className="td-host-row">
-                <TreeChevron open={open} label={h.name} onToggle={() => t.toggleNode(k)} />
-                {h.kind === "local" ? <Laptop /> : <Server />}<span className="td-host-name td-trunc" data-full={h.kind === "local" ? h.name : `${h.name} · ${h.user}@${h.addr}`}>{h.name}</span>
-                {h.env === "production" && <span className="td-small td-prod-label">prod</span>}
-                {!open && need > 0 && <NeedsInput count={need} />}
+                <button className="td-host-toggle" aria-expanded={open} onClick={() => t.toggleNode(k)}>
+                  <span className="td-host-name td-trunc" data-full={h.kind === "local" ? h.name : `${h.name} · ${h.user}@${h.addr}`}>{h.name}</span>
+                </button>
                 <HostStatus h={h} />
                 {h.kind !== "local" && <HostRowMenu hostId={h.id} />}
               </div>
@@ -259,7 +253,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
     {showAgents && 
     <section className={cx("td-region td-region-agents", t.isOpen("r:agents") && "open")} aria-label="Agents" style={regionOpen && t.isOpen("r:agents") ? { flex: `0 0 ${t.regionPct}%`, height: "auto" } : undefined}>
       <div className="td-region-head">
-        <button className="td-region-toggle" aria-expanded={t.isOpen("r:agents")} onClick={() => t.toggleNode("r:agents")}><ChevronRight className={cx("td-region-chev", t.isOpen("r:agents") && "open")} />Agents<span className="td-count">{t.sessions.length}</span>{t.needsInput > 0 && <NeedsInput count={t.needsInput} />}</button>
+        <button className="td-region-toggle" aria-expanded={t.isOpen("r:agents")} onClick={() => t.toggleNode("r:agents")}><ChevronRight className={cx("td-region-chev", t.isOpen("r:agents") && "open")} />Agents<span className="td-count">{t.sessions.length}</span></button>
       </div>
       {t.isOpen("r:agents") && <div className="td-region-scroll">{<AgentsList {...(onPick ? { onPick } : {})} />}</div>}
     </section>}
@@ -377,7 +371,10 @@ export function TabIcon({ tab }: { tab: Tab }) {
   if (tab.type === "preview") return <Globe />;
   if (tab.type === "settings") return <Settings2 />;
   if (tab.type === "agent") { const a = tab.panes.find((p) => p.kind === "agent"); return a?.agent ? <AgentIcon agent={a.agent} /> : <Bot />; }
-  return <SquareTerminal />;
+  if (tab.type === "diff") return <FileDiff />;
+  if (tab.runtime?.kind === "herdr") return <Boxes aria-label="Herdr session" />;
+  if (tab.runtime?.kind === "tmux") return <Layers aria-label="tmux session" />;
+  return <SquareTerminal aria-label="Plain terminal" />;
 }
 
 /* ---------- New tab launcher: an anchored menu, not a palette ---------- */
@@ -456,9 +453,8 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       ) : !pane.question && (<>
         {pane.kind === "shell" && promptFor(h.id, p.path, pane.shell ?? "bash", h).includes("\n") && <div className="td-terminal-muted">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n")[0]}</div>}
         <div className="td-terminal-input">
-          <span className={cx("td-target")} title={`Commands run on ${h.name}`}>{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span>
           <span className="td-prompt">{pane.kind === "agent" ? "❯" : (promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").pop() ?? "").split(" ").slice(-1)[0]}</span>
-          <input className="td-trunc" data-full={pane.kind === "agent" ? `Ask ${pane.title} on ${h.name}…` : `Type a command for ${h.name}…`} aria-label={`Input for ${pane.title}`} placeholder={pane.kind === "agent" ? `Ask ${pane.title} on ${h.name}…` : `Type a command for ${h.name}…`} value={val} onChange={(e) => setVal(e.target.value)}
+          <input className="td-trunc" data-full={pane.kind === "agent" ? `Ask ${pane.title} on ${h.name}…` : `Type a command for ${h.name}…`} aria-label={`Input for ${pane.title}`} aria-description={`Runs on ${h.name}`} value={val} onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); setVal(hist[hist.length - 1]!); } if (e.key === "c" && e.ctrlKey) { setVal(""); } }} />
         </div>
       </>)}
@@ -558,7 +554,7 @@ export function InspectorBody({ kind, mobile }: { kind: InspectorTab; mobile?: b
   const t = useTau();
   const preview = () => { t.openRouteTab("preview"); if (mobile) t.setMobileView("Preview"); };
   if (kind === "Files") return <FileTree onOpen={(f) => { t.setDoc({ mode: "file", file: f }); if (mobile) t.setMobileView("Changes"); }} />;
-  if (kind === "Changes") return <ChangesPanel onOpen={(f) => { t.setDoc({ mode: "diff", file: f }); if (mobile) t.setMobileView("Changes"); }} />;
+  if (kind === "Changes") return <ChangesPanel onOpen={(f) => { t.openDiffTab(f); if (mobile) t.setMobileView("Changes"); }} />;
   return <PortsList onPreview={preview} />;
 }
 export { DiffView, DocumentView };
