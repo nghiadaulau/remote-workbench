@@ -5,7 +5,7 @@ import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizab
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { StartScreen } from "./start";
 import { value as prefValue } from "./settings-logic";
-import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { HostTools, RunningWork } from "./tools";
 import { Palette } from "./palette";
 
@@ -41,7 +41,6 @@ function Work() {
   );
   if (tab.type === "preview") return <div className="td-workarea"><PreviewView /></div>;
   if (tab.type === "settings") return <div className="td-workarea"><HostSettings /></div>;
-  if (tab.type === "diff" && tab.file) return <div className="td-workarea"><DocumentView tabDoc={{ tabId: tab.id, file: tab.file }} /></div>;
   const multi = tab.panes.length > 1;
   const max = t.maximized === tab.id;
   return (
@@ -67,6 +66,7 @@ function SplitPanes() {
   useEffect(() => { if (t.layoutRev && multi && a && b) g.current?.setLayout({ [a.id]: 50, [b.id]: 50 }); }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const pane = (p: typeof a & object) => (
     <section className={cx("td-pane", t.focusedPaneId === p.id && "focused")} onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
+      {multi && <PaneHead tab={tab} pane={p} canMax canClose />}
       <PaneBody pane={p} />
       <PaneSize />
     </section>
@@ -266,6 +266,7 @@ function AppWindow() {
       <header className="td-top">
         <button aria-label={(mode === "narrow" ? sheetNav : t.navOpen) ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={mode === "narrow" ? sheetNav : t.navOpen} onClick={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(!t.navOpen))}><PanelLeft /></button>
         <div className="td-brand"><span className="td-mark"><TerminalIcon /></span> tauminus</div>
+        <div className="td-breadcrumb"><span className="td-crumb-host">{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span><span className="td-crumb-sep">/</span><b className="td-trunc" data-full={`${h.name} · ${t.project.path}`}>{t.project.path}</b>{prod && <span className="td-prod-label">· production</span>}</div>
         <button onClick={() => t.openPalette("all")} aria-label={`Search commands (${shortcutLabel("palette", t.platform)})`} data-tip="Search commands" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
         <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>
         <WindowControls />

@@ -259,10 +259,10 @@ function useTauState() {
     setClosed((c) => { const n = { ...c }; delete n[nodeKey("p", pid)]; if (hid) delete n[nodeKey("h", hid)]; return n; });
     setReveal((r) => ({ tabId, n: (r?.n ?? 0) + 1 }));
   }, [projects]);
-  const openProject = useCallback((pid: string, tabId?: string, paneId?: string, reveal = true) => {
+  const openProject = useCallback((pid: string, tabId?: string, paneId?: string) => {
     setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null); setStartOpen(false);
     noteRecent(tabId ? `nav.tab.${tabId}` : `nav.project.${pid}`);
-    if (tabId && reveal) revealPath(pid, tabId);
+    if (tabId) revealPath(pid, tabId);
     if (!projects.find((x) => x.id === pid)?.branch) setInspector((i) => (i === "Changes" ? "Files" : i));
     if (tabId) setSelected((s) => ({ ...s, [pid]: tabId }));
     if (tabId && paneId) setFocused((f) => ({ ...f, [tabId]: paneId }));
@@ -304,13 +304,6 @@ function useTauState() {
     setLauncher(false); setDoc(null);
     return nt.id;
   }, []);
-
-  /** A file's diff opens as its own tab in the project; the tab you were on stays open. Same file reuses its tab. */
-  const openDiffTab = useCallback((file: string, pid = projectId) => {
-    const ex = (tabs[pid] ?? []).find((x) => x.type === "diff" && x.file === file);
-    if (ex) { setSelected((s) => ({ ...s, [pid]: ex.id })); setDoc(null); return ex.id; }
-    return addTab(pid, { type: "diff", name: file.split("/").pop() ?? file, file, layout: "rows", panes: [] });
-  }, [tabs, projectId, addTab]);
 
   const newShellTab = useCallback((shell?: string, pid = projectId) => {
     const p = projects.find((x) => x.id === pid)!; const sh = shell ?? shells[p.hostId] ?? "bash";
@@ -521,7 +514,7 @@ function useTauState() {
   /** Go to a session: attached → focus its pane; detached → attach its runtime session. Never starts a new agent. */
   const goSession = useCallback((id: string) => {
     const s = sessions.find((x) => x.id === id); if (!s) return;
-    if (s.tabId && s.paneId) { openProject(s.projectId, s.tabId, s.paneId, false); return; }
+    if (s.tabId && s.paneId) { openProject(s.projectId, s.tabId, s.paneId); return; }
     const h = hosts.find((x) => x.id === s.hostId); const p = projects.find((x) => x.id === s.projectId); if (!h || !p) return;
     if (h.status !== "connected") { openProject(p.id); toast(`Cannot attach ${s.name}: ${h.name} is ${connectionOf(h).toLowerCase()} · last known ${STATUS[s.status].label}`); return; }
     if (attaching) return;
@@ -531,7 +524,7 @@ function useTauState() {
     setAttaching(s.id);
     setTabs((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), { id: tid, projectId: p.id, type: "agent", name: s.name, layout: "rows", panes: [pane] }] }));
     setDetached((d) => d.filter((x) => x.id !== s.id));
-    openProject(p.id, tid, pane.id, false);
+    openProject(p.id, tid, pane.id);
     setTimeout(() => {
       mapPane(pane.id, (x) => ({ ...x, lines: [{ k: "title", t: s.agent }, { k: "muted", t: `${p.name} · attached to ${how}` }, { k: "rule", t: "" }, ...(s.cause ? [{ k: "err" as const, t: s.cause }] : []), { k: "out", t: `Last status: ${STATUS[s.status].label}${s.since ? ` since ${s.since}` : ""}` }] }));
       setAttaching(null);
@@ -675,7 +668,7 @@ function useTauState() {
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
-    openProject, selectTab, openDiffTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
+    openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };
 }
 

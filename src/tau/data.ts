@@ -21,8 +21,8 @@ export type PaneStatus = "needs-input" | "working" | "done" | "passed" | "failed
 export interface Pane { id: string; title: string; kind: "shell" | "agent"; shell?: string; agent?: string; status: PaneStatus; lines: Line[]; question?: Question;
   /** Agent panes only: reported task status and session metadata. */
   cwd?: string; agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string }
-export type TabType = "terminal" | "agent" | "preview" | "settings" | "diff";
-export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string; file?: string;
+export type TabType = "terminal" | "agent" | "preview" | "settings";
+export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string;
   /** tmux windows when there are more than fit as panes; the tab shows one at a time with a switcher. */
   windows?: { index: number; name: string; cwd?: string }[]; activeWindow?: number }
 
