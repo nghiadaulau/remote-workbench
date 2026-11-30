@@ -1780,3 +1780,52 @@
 /* One fill at a time: an open project lets its active tab carry the selection. */
 .tm .td-nav-tree .td-project-card.selected.open>.td-project-row{background:none}
 .tm .td-nav-tree .td-project-card.selected.open>.td-project-row:hover{background:var(--tm-hover)}
+/* Row action buttons: square, centred, no inherited button padding. */
+.tm .td-nav-tree .td-host-menu>button,.tm .td-nav-tree .td-card-menu>button{width:24px;height:24px;min-height:0;min-width:0;padding:0!important;display:inline-grid;place-items:center}
+.tm .td-nav-tree .td-host-menu{gap:2px}
+
+/* Host picker: the app's own listbox, never the OS dropdown. */
+.tm .td-picker{position:relative}
+.tm .td-picker-btn{width:100%;display:flex;align-items:center;gap:8px;height:var(--ctl-h);padding:0 var(--sp-2)!important;border:1px solid var(--tm-line);border-radius:var(--r-sm);background:var(--tm-pane);color:var(--tm-text);font-size:var(--fs-sm);text-align:left}
+.tm .td-picker-btn:hover{border-color:var(--tm-line-strong)}
+.tm .td-picker-btn[aria-expanded="true"]{border-color:var(--tm-muted)}
+.tm .td-picker-btn>.td-trunc{flex:1;min-width:0}
+.tm .td-picker-chev{width:14px;height:14px;color:var(--tm-muted);flex-shrink:0}
+.tm .td-picker-state{color:var(--tm-dim);font-size:var(--fs-xs);flex-shrink:0}
+.tm .td-picker-list{position:absolute;z-index:40;left:0;right:0;top:calc(100% + 4px);max-height:280px;overflow-y:auto;margin:0;padding:4px;list-style:none;border:1px solid var(--tm-line-strong);border-radius:var(--r-md);background:var(--tm-elev);box-shadow:0 8px 24px rgb(0 0 0 / .28);outline:none}
+.tm .td-picker-opt{display:flex;align-items:center;gap:8px;height:30px;padding:0 var(--sp-2);border-radius:var(--r-sm);font-size:var(--fs-sm);color:var(--tm-text-2);cursor:default}
+.tm .td-picker-opt.hi{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-picker-opt>.td-trunc{flex:1;min-width:0}
+.tm .td-picker-check{width:14px;height:14px;color:var(--tm-text)}
+.tm .td-picker .td-host-mark,.tm .td-picker .td-host-mark .td-mark{width:16px;height:16px}
+
+/* Folder browser */
+.tm .td-fb{border:1px solid var(--tm-line);border-radius:var(--r-md);background:var(--tm-pane);overflow:hidden}
+.tm .td-fb-head{display:flex;align-items:center;gap:4px;height:34px;padding:0 6px;border-bottom:1px solid var(--tm-line)}
+.tm .td-fb-up{width:24px;height:24px;min-height:0;padding:0!important;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--tm-muted)}
+.tm .td-fb-up:hover:not(:disabled){background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-fb-up svg{width:14px;height:14px}
+.tm .td-fb-crumbs{display:flex;align-items:center;min-width:0;overflow-x:auto;scrollbar-width:none;font-size:var(--fs-xs);font-family:var(--font-mono)}
+.tm .td-fb-crumb{display:inline-flex;align-items:center;flex-shrink:0}
+.tm .td-fb-crumb svg{width:11px;height:11px;color:var(--tm-dim)}
+.tm .td-fb-crumb button{min-height:0;height:22px;padding:0 4px!important;border-radius:var(--r-xs);color:var(--tm-muted)}
+.tm .td-fb-crumb button:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-fb-crumb button.here{color:var(--tm-text)}
+.tm .td-fb-list{height:220px;overflow-y:auto;padding:4px}
+.tm .td-fb-row{display:flex;align-items:center;gap:8px;height:30px;padding:0 6px 0 8px;border-radius:var(--r-sm);font-size:var(--fs-sm);color:var(--tm-text-2);cursor:default;outline:none}
+.tm .td-fb-row:hover{background:var(--tm-hover)}
+.tm .td-fb-row:focus-visible{box-shadow:inset 0 0 0 1px var(--tm-muted)}
+.tm .td-fb-row.sel{background:var(--tm-select);color:var(--tm-text)}
+.tm .td-fb-row.denied{color:var(--tm-dim)}
+.tm .td-fb-row>svg{width:15px;height:15px;color:var(--tm-muted);flex-shrink:0}
+.tm .td-fb-row>.td-trunc{flex:1;min-width:0}
+.tm .td-fb-row>small{color:var(--tm-dim);font-size:var(--fs-xs);flex-shrink:0}
+.tm .td-fb-this>span{flex-shrink:0}
+.tm .td-fb-this>small{flex:1;min-width:0;text-align:right}
+.tm .td-fb-open{width:22px;height:22px;min-height:0;padding:0!important;display:grid;place-items:center;border-radius:var(--r-xs);color:var(--tm-dim)}
+.tm .td-fb-open:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-fb-open svg{width:12px;height:12px}
+.tm .td-fb-empty{margin:var(--sp-3);color:var(--tm-dim);font-size:var(--fs-xs)}
+.tm .td-fb-off{display:flex;align-items:center;gap:8px;padding:var(--sp-3);font-size:var(--fs-sm);color:var(--tm-muted)}
+.tm .td-fb-off svg{width:15px;height:15px}
+.tm .td-fb-off button{margin-left:auto;border:1px solid var(--tm-line);border-radius:var(--r-sm);padding:0 var(--sp-2)!important;min-height:26px}

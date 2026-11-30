@@ -115,3 +115,53 @@ describe("sidebar menus", () => {
     expect(screen.getByRole("button", { name: "scratch" })).toBeTruthy();
   });
 });
+
+import { absPath, crumbs, listFolders, parentPath } from "@/tau/projects-logic";
+describe("folder browser logic", () => {
+  const dev = host("dev-box"), local = host("local");
+  it("normalises paths per host", () => {
+    expect(absPath(dev, "~/projects/")).toBe("/home/vinh/projects");
+    expect(absPath(local, "~/work")).toBe("C:\\Users\\vinh\\work");
+    expect(absPath(local, "C:\\")).toBe("C:\\");
+    expect(parentPath(dev, "/srv")).toBe("/");
+    expect(parentPath(dev, "/")).toBeNull();
+    expect(parentPath(local, "C:\\Users")).toBe("C:\\");
+    expect(parentPath(local, "C:\\")).toBeNull();
+  });
+  it("builds breadcrumbs from the root", () => {
+    expect(crumbs(dev, "/home/vinh").map((c) => c.name)).toEqual(["/", "home", "vinh"]);
+    expect(crumbs(local, "C:\\Users\\vinh").map((c) => c.path)).toEqual(["C:\\", "C:\\Users", "C:\\Users\\vinh"]);
+  });
+  it("lists sub-folders by name, marks folders that are projects and folders without access", () => {
+    const root = listFolders(dev, "/", PROJECTS).map((r) => r.name);
+    expect(root).toEqual([...root].sort((a, b) => a.localeCompare(b, undefined, { sensitivity: "base" })));
+    expect(root).toEqual(expect.arrayContaining(["home", "srv", "root"]));
+    expect(listFolders(dev, "/", PROJECTS).find((r) => r.name === "root")?.denied).toBe("Permission denied");
+    const p = PROJECTS.find((x) => x.hostId === "dev-box")!;
+    const parent = parentPath(dev, p.path)!;
+    expect(listFolders(dev, parent, PROJECTS).find((r) => r.path === absPath(dev, p.path))?.project).toBe(p.name);
+  });
+});
+
+describe("add project with the browser", () => {
+  it("picks a host from the app's listbox and a folder by clicking, then adds it", () => {
+    render(<TauProvider><div className="tm"><Sidebar /><Overlays /></div></TauProvider>);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add project" })[0]!);
+    const dlg = screen.getByRole("dialog");
+    expect(within(dlg).queryByRole("combobox")).toBeNull();
+    fireEvent.click(within(dlg).getByRole("button", { name: /^Host:/ }));
+    fireEvent.click(within(dlg).getByRole("option", { name: /dev-box/ }));
+    fireEvent.click(within(dlg).getByRole("option", { name: /^scratch/ }));
+    expect((within(dlg).getByRole("textbox", { name: /^Folder/ }) as HTMLInputElement).value).toBe("/home/vinh/scratch");
+    fireEvent.click(within(dlg).getByRole("button", { name: "Add project" }));
+    expect(screen.getByRole("button", { name: "scratch" })).toBeTruthy();
+  });
+  it("says why it cannot browse a host that is not connected", () => {
+    render(<TauProvider><div className="tm"><Sidebar /><Overlays /></div></TauProvider>);
+    fireEvent.click(screen.getAllByRole("button", { name: "Add project" })[0]!);
+    const dlg = screen.getByRole("dialog");
+    fireEvent.click(within(dlg).getByRole("button", { name: /^Host:/ }));
+    fireEvent.click(within(dlg).getByRole("option", { name: /staging/ }));
+    expect(within(dlg).getByText(/Cannot browse folders: staging is offline/)).toBeTruthy();
+  });
+});

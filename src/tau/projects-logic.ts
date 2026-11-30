@@ -106,3 +106,54 @@ export function applyOrder<T extends { id: string }>(list: T[], order: string[] 
   const rank = new Map(order.map((id, i) => [id, i]));
   return list.map((x, i) => ({ x, i })).sort((a, b) => (rank.get(a.x.id) ?? order.length + a.i) - (rank.get(b.x.id) ?? order.length + b.i)).map((v) => v.x);
 }
+
+/* ---------- Folder browser for Add project ---------- */
+export interface FolderEntry { name: string; path: string; project?: string; denied?: string }
+
+const sepOf = (h: Host) => (h.kind === "local" ? "\\" : "/");
+/** Expands ~ to the host's home and normalises separators, so paths compare and join one way per host. */
+export function absPath(h: Host, path: string): string {
+  const s = sepOf(h); let p = path.trim();
+  if (p === "~") p = h.home; else if (p.startsWith("~/") || p.startsWith("~\\")) p = h.home + s + p.slice(2);
+  p = h.kind === "local" ? p.replace(/\//g, "\\") : p.replace(/\\/g, "/");
+  if (p.length > 1 && !/^[A-Za-z]:\\$/.test(p)) p = p.replace(/[\\/]+$/, "");
+  return p || s;
+}
+/** Parent folder, or null at the root ("/" or "C:\\"). */
+export function parentPath(h: Host, path: string): string | null {
+  const p = absPath(h, path);
+  if (p === "/" || /^[A-Za-z]:\\?$/.test(p)) return null;
+  const i = p.lastIndexOf(sepOf(h));
+  if (i <= 0) return h.kind === "local" ? null : "/";
+  const up = p.slice(0, i);
+  return /^[A-Za-z]:$/.test(up) ? `${up}\\` : up;
+}
+/** Breadcrumb segments from the root to `path`, each with the path it opens. */
+export function crumbs(h: Host, path: string): { name: string; path: string }[] {
+  const out: { name: string; path: string }[] = [];
+  for (let p: string | null = absPath(h, path); p; p = parentPath(h, p)) out.unshift({ name: parentPath(h, p) ? (p.split(sepOf(h)).pop() ?? p) : p, path: p });
+  return out;
+}
+
+/** The folders a host shows in the mock: a usual layout for its OS, plus every project path and its parents. */
+export function hostFolders(h: Host, projects: Project[]): Set<string> {
+  const s = sepOf(h); const add = new Set<string>();
+  const put = (p: string) => { for (let x: string | null = absPath(h, p); x; x = parentPath(h, x)) add.add(x); };
+  const base = h.kind === "local"
+    ? ["Desktop", "Documents", "Downloads", "work", "work\\experiments", "work\\clients", "AppData"].map((x) => h.home + s + x)
+    : [`${h.home}/projects/api`, `${h.home}/projects/web`, `${h.home}/projects/infra`, `${h.home}/scratch`, `${h.home}/.config`, "/srv", "/opt", "/var/www", "/var/log", "/etc", "/tmp", "/root"];
+  for (const p of [h.home, ...base]) put(p);
+  for (const p of projects) if (p.hostId === h.id) put(p.path);
+  return add;
+}
+const DENIED: Record<string, string> = { "/root": "Permission denied", "AppData": "Access denied" };
+
+/** Sub-folders of `path` on a host, folders first by name, with the project that already uses a folder. O(n log n) in known folders. */
+export function listFolders(h: Host, path: string, projects: Project[], all = hostFolders(h, projects)): FolderEntry[] {
+  const here = absPath(h, path);
+  const byPath = new Map(projects.filter((p) => p.hostId === h.id).map((p) => [absPath(h, p.path), p.name]));
+  return [...all].filter((x) => parentPath(h, x) === here).map((x) => {
+    const name = x.split(sepOf(h)).pop() ?? x; const proj = byPath.get(x); const den = DENIED[x] ?? (h.kind === "local" ? DENIED[name] : undefined);
+    return { name, path: x, ...(proj ? { project: proj } : {}), ...(den ? { denied: den } : {}) };
+  }).sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" }));
+}

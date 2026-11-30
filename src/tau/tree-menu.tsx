@@ -7,6 +7,7 @@ import { Dialog } from "./dialog";
 import { HOME_PROJECT, type Host, type Project } from "./data";
 import { checkProjectPath, projectNameFrom } from "./projects-logic";
 import { plural } from "./copy";
+import { FolderBrowser, HostPicker } from "./folder-picker";
 
 export interface MenuItem { label: string; icon?: ReactNode; run?: () => void; reason?: string; danger?: boolean; hint?: string }
 export type MenuEntry = MenuItem | "sep";
@@ -116,16 +117,17 @@ export function ProjectDialog({ mode, hostId, projectId, onClose }: { mode: "add
   const title = mode === "add" ? "Add project" : mode === "rename" ? `Rename ${existing?.name}` : `Change path of ${existing?.name}`;
   const desc = mode === "add" ? "A project is a folder on a host. Tauminus never creates or deletes the folder." : mode === "path" ? "Open tabs keep running in their current folder." : undefined;
   return (
-    <Dialog size="sm" title={title} {...(desc ? { description: desc } : {})} onClose={onClose}
+    <Dialog size={mode === "rename" ? "sm" : "md"} title={title} {...(desc ? { description: desc } : {})} onClose={onClose}
       footer={<><button onClick={onClose}>Cancel</button><button className="td-primary" disabled={!canSave} onClick={save}>{mode === "add" ? "Add project" : "Save"}</button></>}>
       <form className="td-project-form" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        {mode === "add" && <label className="td-form-label">Host
-          <select value={host} onChange={(e) => setHost(e.target.value)}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.kind !== "local" && x.status !== "connected" ? ` (${x.status})` : ""}</option>)}</select>
-        </label>}
-        {mode !== "rename" && <label className="td-form-label">Folder
-          <input data-autofocus className="td-mono" value={path} placeholder={h.kind === "local" ? "C:\\work\\app" : "/srv/app"} onChange={(e) => setPath(e.target.value)} spellCheck={false} />
-          {check && (check.ok ? <small className="td-form-ok">{check.note}</small> : <small className="td-form-err" role="alert">{check.reason}{check.existing && <> <button type="button" className="td-link" onClick={() => { t.openProject(check.existing!); onClose(); }}>Open it</button></>}</small>)}
-        </label>}
+        {mode === "add" && <div className="td-form-label"><span id="pd-host">Host</span><HostPicker value={host} onChange={(id) => { setHost(id); setPath(""); }} /></div>}
+        {mode !== "rename" && <>
+          <FolderBrowser host={h} value={path} onChange={setPath} exceptProjectId={existing?.id} />
+          <label className="td-form-label">Folder
+            <input className="td-mono" value={path} placeholder={h.kind === "local" ? "C:\\work\\app" : "/srv/app"} onChange={(e) => setPath(e.target.value)} spellCheck={false} />
+            {check && (check.ok ? <small className="td-form-ok">{check.note}</small> : <small className="td-form-err" role="alert">{check.reason}{check.existing && <> <button type="button" className="td-link" onClick={() => { t.openProject(check.existing!); onClose(); }}>Open it</button></>}</small>)}
+          </label>
+        </>}
         {mode !== "path" && <label className="td-form-label">Name
           <input {...(mode === "rename" ? { "data-autofocus": true } : {})} value={named ? name : projectNameFrom(path)} placeholder="Folder name" onChange={(e) => { setNamed(true); setName(e.target.value); }} />
         </label>}
