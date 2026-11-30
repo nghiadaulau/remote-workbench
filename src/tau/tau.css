@@ -1881,3 +1881,44 @@
 .tm .td-sftp-bar>.td-select{flex:1 1 auto;min-width:0;width:auto}
 .tm .td-ht-hostsel{display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap}
 .tm .td-ht-hostsel>.td-select{width:auto;min-width:180px}
+
+/* ---------- Buttons: one size, three kinds, a disabled state that reads as off ---------- */
+.tm .td-primary,.tm .td-danger,.tm .td-dialog-foot button,.tm .td-center-actions>button,.tm .td-set-upd>button{display:inline-flex!important;align-items:center;justify-content:center;gap:8px;height:var(--ctl-h);min-height:var(--ctl-h)!important;padding:0 14px!important;border-radius:var(--r-md)!important;font-size:var(--fs-sm)!important;font-weight:var(--fw-medium)!important;line-height:1;white-space:nowrap;filter:none!important;opacity:1!important;transition:background var(--dur-fast) var(--ease),border-color var(--dur-fast) var(--ease),color var(--dur-fast) var(--ease)}
+/* Primary: solid blue, white text. */
+.tm .td-primary{background:var(--tm-primary)!important;border:1px solid var(--tm-primary)!important;color:var(--tm-on-primary)!important}
+.tm .td-primary:hover:not(:disabled){background:var(--tm-primary-hover)!important;border-color:var(--tm-primary-hover)!important}
+/* Secondary: outline, neutral. */
+.tm .td-dialog-foot button:not(.td-primary):not(.td-danger),.tm .td-center-actions>button:not(.td-primary){background:transparent!important;border:1px solid var(--tm-line-strong)!important;color:var(--tm-text)!important}
+.tm .td-dialog-foot button:not(.td-primary):not(.td-danger):hover:not(:disabled),.tm .td-center-actions>button:not(.td-primary):hover{background:var(--tm-hover)!important}
+/* Danger: red outline, fills softly on hover. */
+.tm .td-danger{background:transparent!important;border:1px solid var(--tm-danger-line)!important;color:var(--tm-red)!important}
+.tm .td-danger:hover:not(:disabled){background:var(--tm-danger-bg)!important;border-color:var(--tm-red)!important}
+/* Disabled: grey for every kind, never a faded colour. */
+.tm .td-primary:disabled,.tm .td-danger:disabled,.tm .td-dialog-foot button:disabled,.tm .td-center-actions>button:disabled{background:var(--tm-hover)!important;border-color:var(--tm-line)!important;color:var(--tm-dim)!important;cursor:not-allowed}
+/* A shortcut inside a button follows the button's text colour. */
+.tm .td-primary kbd,.tm .td-danger kbd,.tm .td-dialog-foot button kbd{color:inherit;opacity:.75;border-color:currentColor;border-bottom-width:1px;line-height:16px;padding:0 4px;font-size:var(--fs-2xs)}
+
+/* Settings and Host tools headers: scope, host and search share one height. */
+.tm .td-set-top .td-search,.tm .td-set-top .td-search input{height:var(--ctl-h);min-height:0}
+.tm .td-set-top .td-search{display:flex;align-items:center;padding:0 10px;border-radius:var(--r-sm)}
+.tm .td-set-top .td-select,.tm .td-ht-top .td-select{height:var(--ctl-h)}
+.tm .td-set-scope{display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap}
+
+/* State controls: on is blue, off is grey. */
+.tm .td-switch{background:var(--tm-off)!important;border-color:var(--tm-off)!important}
+.tm .td-switch span{background:oklch(0.99 0 0);box-shadow:0 1px 2px rgb(0 0 0 / .25)}
+.tm .td-switch.on{background:var(--tm-primary)!important;border-color:var(--tm-primary)!important}
+.tm .td-switch.on span{background:oklch(0.99 0 0)}
+.tm .td-switch:hover:not(:disabled){border-color:var(--tm-off)!important;filter:brightness(1.06)}
+.tm .td-switch.on:hover:not(:disabled){border-color:var(--tm-primary)!important}
+.tm input[type="checkbox"]:checked,:root[data-theme="light"] .tm input[type="checkbox"]:checked{background:var(--tm-primary) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M3.5 8.5l3 3 6-7' fill='none' stroke='%23fff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center/11px no-repeat;border-color:var(--tm-primary)}
+.tm input[type="radio"]:checked{border-color:var(--tm-primary);background:var(--tm-primary)}
+.tm .td-set-top .td-search{background:var(--tm-pane);border:1px solid var(--tm-line)}
+.tm .td-set-top .td-search:focus-within{border-color:var(--tm-muted)}
+.tm .td-set-top .td-search input{padding:0!important;border:0!important;background:none!important;font-size:var(--fs-sm)}
+.tm .td-select{height:var(--ctl-h)!important;min-height:0!important}
+.tm .td-set-inline>.td-select{height:var(--ctl-h-sm)!important}
+/* Toolbar rows (editor head): every button 28px so icons and Save line up. */
+.tm .td-doc-head button{height:28px!important;min-height:28px!important}
+.tm .td-doc-head button:not(.td-primary){width:28px;padding:0!important;display:inline-grid!important;place-items:center}
+.tm .td-doc-head .td-primary{padding:0 12px!important;font-size:var(--fs-xs)!important}
