@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 import { WindowSwitcher } from "./parts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
@@ -293,7 +294,7 @@ function AppWindow() {
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
         <span className="td-footer-right">
           <RunningWork />
-          {t.connIssues.offline.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.offline.map((x) => x.name).join(", ")}><WifiOff />{t.connIssues.offline.length} host{t.connIssues.offline.length === 1 ? "" : "s"} offline</span>}
+          {t.connIssues.offline.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.offline.map((x) => x.name).join(", ")}><WifiOff />{plural(t.connIssues.offline.length, "host")} offline</span>}
           {t.connIssues.reconnecting.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.reconnecting.map((x) => x.name).join(", ")}><RefreshCw />{t.connIssues.reconnecting.length} reconnecting</span>}
           <button ref={needsRef} className="td-footer-needs" aria-expanded={needsOpen} aria-haspopup="dialog" onClick={() => setNeedsOpen((o) => !o)}>{t.needsInput > 0 ? `${t.needsInput} need${t.needsInput === 1 ? "s" : ""} input` : "Nothing needs input"}</button>
         </span>

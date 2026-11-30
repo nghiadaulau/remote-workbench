@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 import { useState } from "react";
 import { Settings2, Wrench } from "./icons";
 import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "./icons";
@@ -43,7 +44,7 @@ export function Mobile() {
   else if (v === "Agents") body = <div className="td-mobile-content"><h3>Agents on all hosts</h3><AgentsList onPick={() => go("Terminal")} /></div>;
   else if (v === "Needs you") body = <div className="td-mobile-content"><h3>Needs input</h3><AttentionItems onGo={() => go("Terminal")} /></div>;
   else if (v === "Panes") body = (
-    <div className="td-mobile-content"><h3>{tab ? `${tab.name}, ${tab.panes.length} pane${tab.panes.length === 1 ? "" : "s"}` : "Tabs"}</h3>
+    <div className="td-mobile-content"><h3>{tab ? `${tab.name}, ${plural(tab.panes.length, "pane")}` : "Tabs"}</h3>
       <div className="td-mobile-grid">{t.projectTabs.flatMap((x) => x.panes.map((p) => { const s = paneStatus(p); return <button key={p.id} className={cx("td-mini-pane", p.id === pane?.id && "selected")} onClick={() => { t.selectTab(x.id); t.focusPane(x.id, p.id); go("Terminal"); }}><TerminalIcon /> {p.title}<span className={s.cls}>{s.text}</span></button>; }))}</div>
       <button className="td-agent-result" onClick={() => { t.setDoc(null); go("Changes"); }}><GitPullRequest /> Review changes</button>
       <button className="td-agent-result" onClick={() => go("Preview")}><Globe /> Preview</button>

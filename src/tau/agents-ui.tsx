@@ -43,14 +43,14 @@ export function AgentsList({ onPick }: { onPick?: () => void }) {
               const stale = isStale(s, t.hosts); const tip = stale ? `${statusTip(s.status)} (last known)` : statusTip(s.status);
               return (
                 <li key={s.id}>
-                  <button className={cx("td-agent-row", stale && "stale")} data-tip={tip} disabled={t.attaching === s.id} onClick={() => { t.goSession(s.id); onPick?.(); }}
+                  <button className={cx("td-agent-row", stale && "stale")} data-tip={s.cause ? `${tip}: ${s.cause}` : tip} disabled={t.attaching === s.id} onClick={() => { t.goSession(s.id); onPick?.(); }}
                     aria-label={`${s.name}. ${s.agent}, ${p?.name ?? ""} on ${h.name}. ${s.status === "unknown" ? "Status unknown" : STATUS[s.status].label}${stale ? `. ${offlineText(h)}` : ""}`}>
                     
                     <AgentIcon agent={s.agent} />
                     <span className="td-agent-main">
                       <span className="td-agent-name td-trunc" data-full={s.name}>{s.name}</span>
                       <span className="td-agent-sub">
-                        <span className="td-agent-meta td-trunc" data-full={`${s.agent}, ${p?.name ?? ""} on ${h.name}${s.cause ? `. ${s.cause}` : ""}`}>{p?.name} on {h.name}{s.cause && s.status !== "unknown" ? `. ${s.cause}` : ""}</span>
+                        <span className="td-agent-meta td-trunc" data-full={`${s.agent}, ${p?.name ?? ""} on ${h.name}`}>{p?.name} on {h.name}</span>
                         <span className="td-agent-time">{t.attaching === s.id ? "Attaching…" : stale ? <WifiOff aria-label="Stale: host disconnected" /> : s.since}</span>
                       </span>
                     </span>

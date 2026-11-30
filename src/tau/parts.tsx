@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 import { CancelAgent } from "./agents-ui";
 import { canCancel } from "./agents";
 import { Ellipsis as Ellipsis, CircleStop, FileDiff } from "./icons";
@@ -100,7 +101,7 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
         })}
         {t.placements.filter((d) => !d.attached && d.place.kind === "project" && d.place.projectId === p.id).map((d) => (
           <div key={d.key} className="td-tree-tab td-proposed">
-            <RuntimeIcon kind={d.session.runtime} /><span className="td-trunc" data-full={`${d.session.runtime} session ${d.session.name}, ${d.session.windows.length} window${d.session.windows.length === 1 ? "" : "s"}, matches ${p.path}`}>{d.session.name}</span>
+            <RuntimeIcon kind={d.session.runtime} /><span className="td-trunc" data-full={`${d.session.runtime} session ${d.session.name}, ${plural(d.session.windows.length, "window")}, matches ${p.path}`}>{d.session.name}</span>
             <small className="td-muted">{d.session.windows.length}w</small>
             <button className="td-host-action" aria-label={`Attach ${d.session.runtime} session ${d.session.name} to ${p.name}`} onClick={() => { t.attachDiscovered(d.key, p.id); onPick?.(); }}>Attach</button>
           </div>
@@ -385,7 +386,7 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
       {AGENTS.filter((a) => h.agents.includes(a)).map((a) => (
         <button key={a} role="menuitem" className="td-launch-item" disabled={down} data-reason={`${h.name} is ${h.status}`} onClick={() => { if (t.newAgentTab(a)) done(); }}><Bot /><span>{a}</span><small className="td-mono">{AGENT_CMD[a]}</small></button>
       ))}
-      {missing.length > 0 && <button role="menuitem" className="td-launch-item td-launch-more" aria-expanded={showMissing} onClick={() => setShowMissing((v) => !v)}><ChevronRight className={showMissing ? "rot" : undefined} /><span>{missing.length} more agent{missing.length === 1 ? "" : "s"} not installed on {h.name}</span></button>}
+      {missing.length > 0 && <button role="menuitem" className="td-launch-item td-launch-more" aria-expanded={showMissing} onClick={() => setShowMissing((v) => !v)}><ChevronRight className={showMissing ? "rot" : undefined} /><span>{plural(missing.length, "more agent")} not installed on {h.name}</span></button>}
       {showMissing && missing.map((a) => <div key={a} className="td-launch-item is-missing"><Bot /><span>{a}</span><small>Not installed</small><button role="menuitem" className="td-link" onClick={() => { t.openRouteTab("settings"); done(); }} aria-label={`Setup instructions for ${a} on ${h.name}`}>Setup</button></div>)}
       <div className="td-launch-label" role="presentation">Preview &amp; settings</div>
       <button role="menuitem" className="td-launch-item" onClick={() => { t.openRouteTab("preview"); done(); }}><Globe /><span>Web preview</span><small>{t.project.name}</small></button>
@@ -513,7 +514,7 @@ export function WindowSwitcher({ tab }: { tab: Tab }) {
 export function PortsList({ onPreview }: { onPreview: () => void }) {
   const t = useTau(); const ps = t.ports.filter((p) => p.projectId === t.project.id);
   return (<>
-    <div className="td-inspector-title"><span>Project services</span><span>{ps.length} forward{ps.length === 1 ? "" : "s"}</span></div>
+    <div className="td-inspector-title"><span>Project services</span><span>{plural(ps.length, "forward")}</span></div>
     {!ps.length && <div className="td-empty"><strong>No services declared</strong>Add a forward to reach a port on {t.host.name}.</div>}
     {ps.map((p) => (
       <div key={p.id} className="td-port">
@@ -624,9 +625,9 @@ export function Overlays() {
         footer={<><button className="td-danger" onClick={t.quitApp}><Power /> Quit tauminus</button><button className="td-primary" data-autofocus onClick={close}>Keep running</button></>}>
         <div className="td-quit-h">Stops on This computer</div>
         <ul className="td-quit-list">
-          <li><CircleSlash className="td-red" /><span>{localTabs.length} local terminal and agent tab{localTabs.length === 1 ? "" : "s"}</span></li>
-          {forwards > 0 && <li><CircleSlash className="td-red" /><span>{forwards} active port forward{forwards === 1 ? "" : "s"}</span></li>}
-          {running > 0 && <li><CircleSlash className="td-red" /><span>{running} running SFTP transfer{running === 1 ? "" : "s"}</span></li>}
+          <li><CircleSlash className="td-red" /><span>{plural(localTabs.length, "local terminal and agent tab")}</span></li>
+          {forwards > 0 && <li><CircleSlash className="td-red" /><span>{plural(forwards, "active port forward")}</span></li>}
+          {running > 0 && <li><CircleSlash className="td-red" /><span>{plural(running, "running SFTP transfer")}</span></li>}
           {lost.map((h) => <li key={h.id}><CircleSlash className="td-red" /><span>Plain SSH sessions on {h.name}</span></li>)}
         </ul>
         <div className="td-quit-h">On remote hosts</div>

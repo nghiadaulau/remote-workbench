@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Ban, CircleAlert, CircleCheck, CircleDashed, Copy, Download, Keyboard, Monitor, RefreshCw, RotateCcw, Search, Server, Terminal as TerminalIcon, Undo2, WifiOff } from "./icons";
 import { Dialog } from "./dialog";
@@ -39,7 +40,7 @@ export function SettingsDialog({ group: g0, hostId: h0, onClose }: { group?: Gro
       if (d?.apply === "reconnect") notes.add(hid ? `reconnect ${t.hosts.find((h) => h.id === hid)?.name}` : "reconnect hosts using the app value");
       if (d?.apply === "restart") notes.add("restart Tauminus");
     }
-    t.toast(`Applied ${Object.keys(pending).length} setting${Object.keys(pending).length === 1 ? "" : "s"}${notes.size ? `. Takes effect after you ${[...notes].join(" and ")}` : ""}`);
+    t.toast(`Applied ${plural(Object.keys(pending).length, "setting")}${notes.size ? `. Takes effect after you ${[...notes].join(" and ")}` : ""}`);
     setPending({});
   };
   const needsNote = [...new Set(Object.keys(pending).map((k) => applyNote(defOf(k.split("|")[1]!)!)).filter(Boolean))].join(", ");
@@ -47,7 +48,7 @@ export function SettingsDialog({ group: g0, hostId: h0, onClose }: { group?: Gro
   return (
     <Dialog size="lg" title="Settings" label="Settings" className="td-settings-dialog" dirty={dirty} onClose={onClose}
       {...(page === "group" ? { onBack: () => setPage("nav") } : {})}
-      footer={dirty ? <><span className="td-set-dirty" role="status">{Object.keys(pending).length} change{Object.keys(pending).length === 1 ? "" : "s"} not applied{needsNote ? `. ${needsNote}` : ""}</span><button onClick={() => setPending({})}>Discard</button><button className="td-primary" onClick={apply}>Apply</button></> : undefined}>
+      footer={dirty ? <><span className="td-set-dirty" role="status">{plural(Object.keys(pending).length, "change")} not applied{needsNote ? `. ${needsNote}` : ""}</span><button onClick={() => setPending({})}>Discard</button><button className="td-primary" onClick={apply}>Apply</button></> : undefined}>
       <div className="td-set" data-page={q ? "group" : page}>
         <div className="td-set-top">
           <label className="td-set-scope"><span>Scope</span>
@@ -182,7 +183,7 @@ function TerminalExtras({ host, setHostId }: { host: Host | undefined; setHostId
   const open = t.projects.filter((p) => p.hostId === host.id).flatMap((p) => t.tabs[p.id] ?? []).filter((x) => x.type === "terminal").length;
   return (<div className="td-set-block"><div className="td-set-row">
     <div className="td-set-text"><label htmlFor="set-shell" className="td-set-label">Default shell on {host.name}</label>
-      <p className="td-set-desc">Used for new terminals on {host.name} only. {open ? `${open} open terminal tab${open === 1 ? "" : "s"} keep their current shell.` : "No terminal tabs open there."}</p>
+      <p className="td-set-desc">Used for new terminals on {host.name} only. {open ? `${plural(open, "open terminal tab")} keep their current shell.` : "No terminal tabs open there."}</p>
       <p className="td-set-meta"><span>This device only, from preflight</span></p></div>
     <div className="td-set-ctl">{host.shells.length ? <select id="set-shell" value={t.shells[host.id]} onChange={(e) => { t.setShell(host.id, e.target.value); t.toast(`New terminals on ${host.name} use ${e.target.value}. Existing tabs are unchanged.`); }}>{host.shells.map((s) => <option key={s} value={s}>{s}</option>)}</select>
       : <span className="td-set-desc">No shells found yet. Run preflight under Connections.</span>}</div>

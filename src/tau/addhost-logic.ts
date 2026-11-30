@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 /** Add host: quick-connect parser, field validation and the step machine. Pure and tested; the dialog only renders it. */
 
 export type AuthMethod = "key" | "agent" | "password" | "fido2";
@@ -80,7 +81,7 @@ export const acceptHostKey = (s: FlowState): FlowState => (s.step === "verify" ?
 export function runPreflight(s: FlowState, sc: Scenario): FlowState {
   if (s.step !== "preflight" || !s.hostKeyAccepted) return s;
   const pf = preflightFor(sc, s.form);
-  if (pf.failed.length) return { ...s, preflight: pf, failure: { kind: "preflight", message: `${pf.failed.length} preflight check${pf.failed.length === 1 ? "" : "s"} failed` } };
+  if (pf.failed.length) return { ...s, preflight: pf, failure: { kind: "preflight", message: `${plural(pf.failed.length, "preflight check")} failed` } };
   const shell = pf.shells.includes(s.shell) ? s.shell : pf.shells.includes(pf.loginShell) ? pf.loginShell : pf.shells[0] ?? "";
   return { ...s, preflight: pf, failure: null, shell, step: "environment", runtime: s.runtime ?? (pf.runtimes.length ? "reuse" : null) };
 }

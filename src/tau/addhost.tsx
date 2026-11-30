@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, CircleCheck, CircleX, KeyRound, Minus, ShieldAlert } from "./icons";
 import { Dialog } from "./dialog";
@@ -80,7 +81,7 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
         <li key={a.alias}><label className={cx("td-choice", k && "disabled")}><input type="checkbox" disabled={k} checked={!!picked[a.alias] && !k} onChange={(e) => setPicked((p) => ({ ...p, [a.alias]: e.target.checked }))} />
           <span><span className="td-mono">{a.alias} → {a.user}@{a.host}:{a.port}</span><small className="td-mono">IdentityFile {a.identity}</small></span>{k && <small className="td-muted">Already added</small>}</label></li>); })}</ul>
     </div>);
-    footer = <><button onClick={onClose}>Cancel</button><button className="td-primary" disabled={!sel.length} data-reason="Select at least one host that is not added yet" onClick={() => { sel.forEach((a) => t.addHost({ name: a.alias, user: a.user, addr: a.host, runtime: "ssh", shell: "", connected: false })); t.toast(`Imported ${sel.length} host${sel.length === 1 ? "" : "s"}. Connect to run preflight.`); onClose(); }}>Import selected{sel.length ? ` (${sel.length})` : ""}</button></>;
+    footer = <><button onClick={onClose}>Cancel</button><button className="td-primary" disabled={!sel.length} data-reason="Select at least one host that is not added yet" onClick={() => { sel.forEach((a) => t.addHost({ name: a.alias, user: a.user, addr: a.host, runtime: "ssh", shell: "", connected: false })); t.toast(`Imported ${plural(sel.length, "host")}. Connect to run preflight.`); onClose(); }}>Import selected{sel.length ? ` (${sel.length})` : ""}</button></>;
   } else if (s.step === "connection") {
     body = (<>
       {s.failure && <div className="td-inline-err" role="alert"><AlertTriangle /><div><strong>{s.failure.kind === "offline" ? "Host unreachable" : "Authentication failed"}</strong><p>{s.failure.message}</p>

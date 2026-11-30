@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 /** Project sources, session runtimes and tmux/Herdr discovery. Pure; the store keeps one shared inventory. */
 import type { Host, Project } from "./data";
 
@@ -74,5 +75,5 @@ export function scanSummary(h: Host, inv: HostInventory, sessions: DiscoveredSes
   const mine = sessions.filter((s) => s.hostId === h.id);
   const un = mine.filter((s) => placeSession(s, projects, hosts, confirmed).kind === "unassigned").length;
   const rt = inv.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "no tmux or Herdr";
-  return `${h.name}: ${rt}, ${mine.length} session${mine.length === 1 ? "" : "s"}; ${added} new, ${un} unassigned`;
+  return `${h.name}: ${rt}, ${plural(mine.length, "session")}; ${added} new, ${un} unassigned`;
 }

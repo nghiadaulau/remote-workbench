@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, File, FileArchive, FileCode2, FileCog, FileJson, FileKey2, FileText, Folder, FolderOpen, GitBranch, GitCommitHorizontal, LocateFixed, MoreHorizontal, RefreshCw, Search, X } from "./icons";
@@ -110,7 +111,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
             {r.node.dir ? (r.open ? <FolderOpen /> : <Folder />) : <FileIcon name={r.name} />}
             <span className="td-tree-name">{r.name}</span>
             {dirty && <span className="td-unsaved" aria-label="Unsaved changes" data-tip="Unsaved changes" />}
-            {mark ? <GitBadge m={mark} /> : r.node.dir && r.agg > 0 && !r.open ? <span className="td-git-agg" data-tip={`${r.agg} changed file${r.agg === 1 ? "" : "s"} inside`} aria-label={`${r.agg} changed files inside`}>{r.agg}</span> : null}
+            {mark ? <GitBadge m={mark} /> : r.node.dir && r.agg > 0 && !r.open ? <span className="td-git-agg" data-tip={`${plural(r.agg, "changed file")} inside`} aria-label={`${r.agg} changed files inside`}>{r.agg}</span> : null}
             <button className="td-tree-more" tabIndex={-1} aria-label={`More actions for ${r.name}`} onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ path: r.path, x: b.left, y: b.bottom }); }}><MoreHorizontal /></button>
           </div>}
           {r.node.dir && r.open && !q && (st === "loading" ? <div className="td-tree-note" style={{ paddingLeft: 8 + (r.depth + 1) * 14 + 18 }} role="status">Loading…</div>
@@ -169,7 +170,7 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
   const err = commitCheck(staged, msg); const add = ch.reduce((a, c) => a + c.add, 0), del = ch.reduce((a, c) => a + c.del, 0);
   const active = t.tab?.type === "diff" ? t.tab.diffFile ?? null : null;
   return (<div className="td-changes">
-    <div className="td-tree-head"><strong>Changes</strong><span className="td-tree-branch"><GitBranch />{p.branch}</span><span className="td-dim">{ch.length} files <span className="td-green">+{add}</span> <span className="td-red">−{del}</span></span></div>
+    <div className="td-tree-head"><strong>Changes</strong><span className="td-tree-branch"><GitBranch />{p.branch}</span><span className="td-dim">{plural(ch.length, "file")} <span className="td-green">+{add}</span> <span className="td-red">−{del}</span></span></div>
     <div className="td-changes-list">
       {ORDER.map((g) => { const items = ch.filter((c) => c.status === g); if (!items.length) return null; return (<section key={g} aria-label={GIT_WORD[g]}>
         <h4>{GIT_WORD[g]} <span className="td-dim">{items.length}</span></h4>
@@ -191,7 +192,7 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
   function commit() {
     if (err) return;
     t.setCommitted((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), ...staged] })); setSt(() => []); setMsg("");
-    t.toast(`Committed ${staged.length} file${staged.length === 1 ? "" : "s"} to ${p.branch}: “${msg.trim().split("\n")[0]}”`);
+    t.toast(`Committed ${plural(staged.length, "file")} to ${p.branch}: “${msg.trim().split("\n")[0]}”`);
   }
 }
 

@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 /** Host tools logic: SFTP listings, conflict resolution, transfer queue, tunnels, vaults and session sharing. Pure and tested. */
 
 export interface FsEntry { name: string; kind: "folder" | "file"; size: number; modified: string; perms: string }
@@ -95,7 +96,7 @@ export function queueSummary(jobs: Job[]) {
   const total = live.reduce((s, j) => s + j.size, 0), done = live.reduce((s, j) => s + j.done, 0);
   const active = jobs.filter((j) => j.state === "active").length;
   const pct = total ? Math.round((done / total) * 100) : 100;
-  const text = live.length ? `${live.length} transfer${live.length === 1 ? "" : "s"}, ${pct}%${active ? `, ${fmtSize(RATE * active)}/s` : ", paused"}` : jobs.length ? "No running transfers" : "Queue empty";
+  const text = live.length ? `${plural(live.length, "transfer")}, ${pct}%${active ? `, ${fmtSize(RATE * active)}/s` : ", paused"}` : jobs.length ? "No running transfers" : "Queue empty";
   return { running: live.length, failed, pct, active, text };
 }
 
@@ -152,7 +153,7 @@ export function shareAct(s: Share, a: { t: "invite"; name: string; role: Role } 
     case "take-back": return { ...s, controller: "You" };
     case "drop": return { ...s, participants: set(a.name, { conn: "lost" }), controller: s.controller === a.name ? "You" : s.controller, requests: s.requests.filter((r) => r !== a.name) };
     case "rejoin": return { ...s, participants: set(a.name, { conn: "connected" }) };
-    case "end": return { ...s, active: false, participants: [], requests: [], controller: "You", ended: `Sharing ended. ${s.participants.length} participant${s.participants.length === 1 ? "" : "s"} disconnected` };
+    case "end": return { ...s, active: false, participants: [], requests: [], controller: "You", ended: `Sharing ended. ${plural(s.participants.length, "participant")} disconnected` };
   }
 }
 export function shareLine(s: Share | undefined): string | null {

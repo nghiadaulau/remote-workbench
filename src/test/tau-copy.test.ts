@@ -26,3 +26,13 @@ describe("names keep their case", () => {
     expect(addedMsg("gpu-lab", "bash")).toBe("Added gpu-lab. Default terminal is bash.");
   });
 });
+
+import { plural } from "@/tau/copy";
+describe("plural", () => {
+  it("pluralises counts", () => {
+    expect(plural(1, "file")).toBe("1 file");
+    expect(plural(2, "file")).toBe("2 files");
+    expect(plural(0, "tunnel")).toBe("0 tunnels");
+    expect(plural(1, "host offline", "hosts offline")).toBe("1 host offline");
+  });
+});

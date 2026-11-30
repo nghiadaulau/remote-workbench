@@ -1,3 +1,4 @@
+import { plural } from "./copy";
 /**
  * Settings model (pure, tested): definitions, App/Host scope inheritance, per-group reset, search,
  * keyboard bindings with conflict detection, and the update state machines for the app and host dependencies.
@@ -232,6 +233,6 @@ export interface AppUpdate { phase: AppPhase; current: string; latest?: string; 
 export interface Affected { terminals: number; agents: number; transfers: number; forwards: number; plainSsh?: number; persistentSsh?: number }
 /** Restart never happens by itself. Anything running on this computer must be listed and confirmed first. */
 export function restartPlan(a: Affected) {
-  const items = [a.terminals && `${a.terminals} local terminal${a.terminals === 1 ? "" : "s"} end`, a.agents && `${a.agents} local agent session${a.agents === 1 ? "" : "s"} stop`, a.transfers && `${a.transfers} running transfer${a.transfers === 1 ? "" : "s"} stop and can be resumed`, a.forwards && `${a.forwards} port forward${a.forwards === 1 ? "" : "s"} stop until restart`, a.plainSsh && `${a.plainSsh} plain SSH terminal${a.plainSsh === 1 ? "" : "s"} end (no tmux/Herdr to reattach)`, a.persistentSsh && `${a.persistentSsh} tmux/Herdr tab${a.persistentSsh === 1 ? "" : "s"} disconnect and reattach after restart if the host is reachable`].filter(Boolean) as string[];
+  const items = [a.terminals && `${plural(a.terminals, "local terminal")} end`, a.agents && `${plural(a.agents, "local agent session")} stop`, a.transfers && `${plural(a.transfers, "running transfer")} stop and can be resumed`, a.forwards && `${plural(a.forwards, "port forward")} stop until restart`, a.plainSsh && `${plural(a.plainSsh, "plain SSH terminal")} end (no tmux/Herdr to reattach)`, a.persistentSsh && `${a.persistentSsh} tmux/Herdr tab${a.persistentSsh === 1 ? "" : "s"} disconnect and reattach after restart if the host is reachable`].filter(Boolean) as string[];
   return { autoRestart: false as const, mustConfirm: items.length > 0, items };
 }
