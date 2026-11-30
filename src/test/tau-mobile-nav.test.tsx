@@ -59,3 +59,52 @@ describe("mobile screens", () => {
     expect(screen.getByText(`${n} need attention`)).toBeTruthy();
   });
 });
+
+import { act } from "@testing-library/react";
+import { vi } from "vitest";
+import { swipeOffset, swipeResult } from "@/tau/mobile-gestures";
+describe("phone gestures", () => {
+  const read = { label: "Read", tone: "blue" as const, run: () => {} };
+  const cancel = { label: "Cancel", tone: "red" as const, run: () => {} };
+  it("swipes only toward a side that has an action, and fires past half its width", () => {
+    expect(swipeOffset(60, undefined, read)).toBe(60);
+    expect(swipeOffset(-60, undefined, read)).toBe(0);
+    expect(swipeOffset(500, undefined, read)).toBeLessThanOrEqual(84 * 1.4);
+    expect(swipeResult(43, cancel, read)).toBe(read);
+    expect(swipeResult(41, cancel, read)).toBeUndefined();
+    expect(swipeResult(-43, cancel, read)).toBe(cancel);
+    expect(swipeResult(-60, undefined, read)).toBeUndefined();
+  });
+  it("cycles Ctrl through held once, locked and off", () => {
+    setup();
+    const ctrl = screen.getByRole("button", { name: /^Ctrl/ });
+    const states: (string | null)[] = [];
+    for (let i = 0; i < 3; i++) { fireEvent.click(ctrl); states.push(screen.getByRole("button", { name: /^Ctrl/ }).getAttribute("aria-pressed")); }
+    expect(states).toEqual(["mixed", "true", "false"]);
+  });
+  it("shows an agent's answers as keys and answers with one tap", () => {
+    setup();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace views" })).getByText("Agents"));
+    fireEvent.click(screen.getByRole("button", { name: /^Fix token refresh/ }));
+    const bar = screen.getByRole("toolbar", { name: /^Answers for/ });
+    expect(within(bar).getAllByRole("button").map((b) => b.getAttribute("aria-label"))).toEqual(["Answer 1: Keep the session; retry on reconnect", "Answer 2: Sign out after the token expires", "Stop Claude Code"]);
+    fireEvent.click(within(bar).getByRole("button", { name: /^Answer 1/ }));
+    expect(screen.queryByRole("toolbar", { name: /^Answers for/ })).toBeNull();
+  });
+  it("opens an action sheet on a long press and not on a tap", () => {
+    vi.useFakeTimers();
+    try {
+      setup();
+      fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace views" })).getByText("Agents"));
+      const row = screen.getByRole("button", { name: /^Fix TS2345/ });
+      fireEvent.pointerDown(row, { clientX: 10, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(200); });
+      fireEvent.pointerUp(row);
+      expect(screen.queryByRole("dialog", { name: /Fix TS2345/ })).toBeNull();
+      fireEvent.pointerDown(row, { clientX: 10, clientY: 10 });
+      act(() => { vi.advanceTimersByTime(450); });
+      const sheet = screen.getByRole("dialog", { name: /Fix TS2345/ });
+      expect(within(sheet).getByRole("menuitem", { name: /Cancel task/ })).toBeTruthy();
+    } finally { vi.useRealTimers(); }
+  });
+});
