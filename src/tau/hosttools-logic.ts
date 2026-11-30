@@ -95,7 +95,7 @@ export function queueSummary(jobs: Job[]) {
   const total = live.reduce((s, j) => s + j.size, 0), done = live.reduce((s, j) => s + j.done, 0);
   const active = jobs.filter((j) => j.state === "active").length;
   const pct = total ? Math.round((done / total) * 100) : 100;
-  const text = live.length ? `${live.length} transfer${live.length === 1 ? "" : "s"} · ${pct}%${active ? ` · ${fmtSize(RATE * active)}/s` : " · paused"}` : jobs.length ? "No running transfers" : "Queue empty";
+  const text = live.length ? `${live.length} transfer${live.length === 1 ? "" : "s"}, ${pct}%${active ? `, ${fmtSize(RATE * active)}/s` : ", paused"}` : jobs.length ? "No running transfers" : "Queue empty";
   return { running: live.length, failed, pct, active, text };
 }
 
@@ -123,16 +123,16 @@ export const addTunnelUser = (ts: Tunnel[], id: string, tabId: string): Tunnel[]
 export const releaseTab = (ts: Tunnel[], tabId: string): Tunnel[] => ts.map((t) => (t.users.includes(tabId) ? { ...t, users: t.users.filter((u) => u !== tabId) } : t));
 export function tunnelLine(t: Tunnel) {
   if (t.state === "conflict") return t.conflict ?? "Port conflict";
-  if (t.state === "stopped") return "Stopped · saved configuration";
-  if (t.kind === "Dynamic") return `Tunnel running · SOCKS on 127.0.0.1:${t.listen}`;
-  return t.service === "answering" ? `Tunnel running · service answering on ${t.hostId}:${t.target.split(":").pop()}` : t.service === "not responding" ? `Tunnel running · service not responding on ${t.hostId}:${t.target.split(":").pop()}` : "Tunnel running · service not checked";
+  if (t.state === "stopped") return "Stopped. Configuration saved.";
+  if (t.kind === "Dynamic") return `Tunnel running. SOCKS on 127.0.0.1:${t.listen}`;
+  return t.service === "answering" ? `Tunnel running. Service answering on ${t.hostId}:${t.target.split(":").pop()}` : t.service === "not responding" ? `Tunnel running. Service not responding on ${t.hostId}:${t.target.split(":").pop()}` : "Tunnel running. Service not checked.";
 }
 export const tunnelUrl = (t: Tunnel) => `http://localhost:${t.listen}`;
 
 export interface Vault { id: string; name: string; scope: string; locked: boolean; error?: string }
 export interface Identity { id: string; name: string; type: string; vault: string; fingerprint: string; publicKey?: string }
 export function unlockVault(vs: Vault[], id: string, pass: string): Vault[] {
-  return vs.map((v) => { if (v.id !== id) return v; if (!pass) return { ...v, error: "Enter the vault passphrase" }; if (pass === "wrong") return { ...v, error: "Passphrase incorrect · 2 attempts left before a 5-minute lock" }; const { error: _e, ...r } = v; return { ...r, locked: false }; });
+  return vs.map((v) => { if (v.id !== id) return v; if (!pass) return { ...v, error: "Enter the vault passphrase" }; if (pass === "wrong") return { ...v, error: "Passphrase incorrect. 2 attempts left before a 5-minute lock." }; const { error: _e, ...r } = v; return { ...r, locked: false }; });
 }
 export const usedBy = (id: string, map: Record<string, string>) => Object.entries(map).filter(([, v]) => v === id).map(([k]) => k);
 
@@ -152,13 +152,13 @@ export function shareAct(s: Share, a: { t: "invite"; name: string; role: Role } 
     case "take-back": return { ...s, controller: "You" };
     case "drop": return { ...s, participants: set(a.name, { conn: "lost" }), controller: s.controller === a.name ? "You" : s.controller, requests: s.requests.filter((r) => r !== a.name) };
     case "rejoin": return { ...s, participants: set(a.name, { conn: "connected" }) };
-    case "end": return { ...s, active: false, participants: [], requests: [], controller: "You", ended: `Sharing ended · ${s.participants.length} participant${s.participants.length === 1 ? "" : "s"} disconnected` };
+    case "end": return { ...s, active: false, participants: [], requests: [], controller: "You", ended: `Sharing ended. ${s.participants.length} participant${s.participants.length === 1 ? "" : "s"} disconnected` };
   }
 }
 export function shareLine(s: Share | undefined): string | null {
   if (!s?.active) return null;
   const on = s.participants.filter((p) => p.conn === "connected");
   if (s.controller !== "You") return `${s.controller} has control`;
-  if (!on.length) return "Shared · nobody joined yet";
+  if (!on.length) return "Shared. Nobody has joined yet.";
   return on.length === 1 ? `${on[0]!.name} is viewing` : `${on.map((p) => p.name).join(", ")} are viewing`;
 }

@@ -16,7 +16,7 @@ export function StatusMark({ status, iconOnly, stale, short }: { status: AgentSt
   const label = stale ? `${m.label} (last known)` : m.label;
   // Short (list) form: only Needs input and Failed carry colour; the rest stay neutral.
   const tone = short ? (m.tone === "amber" || m.tone === "red" ? m.tone : "neutral") : m.tone;
-  return <span className={cx("td-status", `tone-${tone}`, stale && "stale")} role="img" aria-label={label} data-tip={`${label} · ${m.hint}`}><I />{!iconOnly && <span>{short ? m.short ?? m.label : m.label}</span>}</span>;
+  return <span className={cx("td-status", `tone-${tone}`, stale && "stale")} role="img" aria-label={label} data-tip={`${label}. ${m.hint}`}><I />{!iconOnly && <span>{short ? m.short ?? m.label : m.label}</span>}</span>;
 }
 
 /** Cross-host agent sessions. Same rows in the sidebar region, the rail flyout and (round 11) mobile. */
@@ -35,22 +35,22 @@ export function AgentsList({ onPick }: { onPick?: () => void }) {
   return (
     <div className="td-agents">
       {groups.map((g) => (
-        <section key={g.id} className={cx("td-agent-group", `g-${g.id}`)} aria-label={`${g.label} · ${g.rows.length}`}>
-          <h4 className="td-agent-group-head"><span className="td-agent-mark" aria-hidden />{g.label}<span className="td-count">{g.rows.length}</span></h4>
+        <section key={g.id} className={cx("td-agent-group", `g-${g.id}`)} aria-label={`${g.label}, ${g.rows.length}`}>
+          <h4 className="td-agent-group-head">{g.label}<span className="td-count">{g.rows.length}</span></h4>
           <ul className="td-agent-rows">
             {g.rows.map((s) => {
               const h = t.hosts.find((x) => x.id === s.hostId)!; const p = t.projects.find((x) => x.id === s.projectId);
               const stale = isStale(s, t.hosts); const tip = stale ? `${statusTip(s.status)} (last known)` : statusTip(s.status);
               return (
                 <li key={s.id}>
-                  <button className={cx("td-agent-row", stale && "stale")} disabled={t.attaching === s.id} onClick={() => { t.goSession(s.id); onPick?.(); }}
-                    aria-label={`${s.name} · ${s.agent} on ${h.name} · ${p?.name ?? ""} · ${s.status === "unknown" ? "Status unknown" : STATUS[s.status].label}${stale ? ` · ${offlineText(h)}` : ""}`}>
-                    <span className="td-agent-mark" role="img" aria-label={tip} data-tip={tip} />
+                  <button className={cx("td-agent-row", stale && "stale")} data-tip={tip} disabled={t.attaching === s.id} onClick={() => { t.goSession(s.id); onPick?.(); }}
+                    aria-label={`${s.name}. ${s.agent}, ${p?.name ?? ""} on ${h.name}. ${s.status === "unknown" ? "Status unknown" : STATUS[s.status].label}${stale ? `. ${offlineText(h)}` : ""}`}>
+                    
                     <AgentIcon agent={s.agent} />
                     <span className="td-agent-main">
                       <span className="td-agent-name td-trunc" data-full={s.name}>{s.name}</span>
                       <span className="td-agent-sub">
-                        <span className="td-agent-meta td-trunc" data-full={`${s.agent} · ${h.name} · ${p?.name ?? ""}${s.cause ? ` · ${s.cause}` : ""}`}>{h.name} · {p?.name}{s.cause && s.status !== "unknown" ? ` · ${s.cause}` : ""}</span>
+                        <span className="td-agent-meta td-trunc" data-full={`${s.agent}, ${p?.name ?? ""} on ${h.name}${s.cause ? `. ${s.cause}` : ""}`}>{p?.name} on {h.name}{s.cause && s.status !== "unknown" ? `. ${s.cause}` : ""}</span>
                         <span className="td-agent-time">{t.attaching === s.id ? "Attaching…" : stale ? <WifiOff aria-label="Stale: host disconnected" /> : s.since}</span>
                       </span>
                     </span>

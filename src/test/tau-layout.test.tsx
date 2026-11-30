@@ -47,7 +47,7 @@ describe("reset layout", () => {
     expect(result.current.layout.panes).toEqual({});
     expect(result.current.navOpen).toBe(true);
     expect(result.current.projectTabs.length).toBe(tabs);
-    expect(result.current.toastMsg).toMatch(/^Layout reset · sidebar, inspector and split sizes/);
+    expect(result.current.toastMsg).toMatch(/^Layout reset. Sidebar, inspector and split sizes/);
   });
 });
 

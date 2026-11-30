@@ -14,7 +14,7 @@ export function ShareDialog({ paneId, onClose }: { paneId: string; onClose: () =
   const p = t.projects.find((x) => x.id === found.tab.projectId); const h = t.hosts.find((x) => x.id === p?.hostId);
   const a = (x: Parameters<typeof t.share>[1]) => t.share(paneId, x);
   const free = TEAMMATES.filter((n) => !s?.participants.some((x) => x.name === n));
-  const desc = `${found.pane.title} · ${p?.name ?? ""} · ${h?.kind === "local" ? "This computer" : h?.name ?? ""}`;
+  const desc = `${found.pane.title} in ${p?.name ?? ""} on ${h?.kind === "local" ? "This computer" : h?.name ?? ""}`;
   if (!s?.active) return (
     <Dialog size="md" title="Share session" description={desc} onClose={onClose}
       footer={<><button onClick={onClose}>Cancel</button><button className="td-primary" disabled={h?.status !== "connected"} data-reason={`${h?.name} is ${h?.status}`} onClick={() => t.startShare(paneId)}><Users /> Start sharing</button></>}>
@@ -26,7 +26,7 @@ export function ShareDialog({ paneId, onClose }: { paneId: string; onClose: () =
   return (
     <Dialog size="md" title="Share session" description={desc} onClose={onClose}
       footer={<><span className="td-small td-muted td-foot-note">{s.controller === "You" ? "You have control" : `${s.controller} has control`}</span><button className="td-danger" onClick={() => a({ t: "end" })}>End sharing</button><button className="td-primary" onClick={onClose}>Done</button></>}>
-      <div className="td-share-link"><Link2 /><span className="td-mono">{s.link}</span><button onClick={() => navigator.clipboard?.writeText(s.link).then(() => setNote("Link copied · joins as viewer"), () => setNote("Copy blocked by the browser"))}><Copy /> Copy link</button></div>
+      <div className="td-share-link"><Link2 /><span className="td-mono">{s.link}</span><button onClick={() => navigator.clipboard?.writeText(s.link).then(() => setNote("Link copied. It joins as a viewer."), () => setNote("Copy blocked by the browser"))}><Copy /> Copy link</button></div>
       <div className="td-form-row td-share-invite">
         <label className="td-field">Invite<select value={free.includes(who) ? who : free[0] ?? ""} onChange={(e) => setWho(e.target.value)} disabled={!free.length}>{free.map((n) => <option key={n}>{n}</option>)}</select></label>
         <label className="td-field">Role<select value={role} onChange={(e) => setRole(e.target.value as Role)}><option value="view">View only</option><option value="control">Can request control</option></select></label>
@@ -35,10 +35,10 @@ export function ShareDialog({ paneId, onClose }: { paneId: string; onClose: () =
       {note && <p className="td-small td-muted" role="status">{note}</p>}
       {s.requests.map((r) => <div key={r} className="td-share-req" role="alert"><Hand /><span><strong>{r}</strong> requested control</span><button onClick={() => a({ t: "deny", name: r })}>Deny</button><button className="td-primary" onClick={() => a({ t: "allow", name: r })}>Allow</button></div>)}
       <ul className="td-share-people">
-        <li><span className="td-avatar">V</span><span>You<small>Owner{s.controller === "You" ? " · has control" : ""}</small></span>{s.controller !== "You" && <button onClick={() => a({ t: "take-back" })}>Take back control</button>}</li>
+        <li><span className="td-avatar">V</span><span>You<small>Owner{s.controller === "You" ? ", has control" : ""}</small></span>{s.controller !== "You" && <button onClick={() => a({ t: "take-back" })}>Take back control</button>}</li>
         {s.participants.map((x) => (
           <li key={x.name} className={cx(x.conn === "lost" && "lost")}><span className="td-avatar">{x.name[0]}</span>
-            <span>{x.name}<small>{x.conn === "lost" ? <><WifiOff /> Connection lost · will rejoin automatically</> : s.controller === x.name ? "Has control · typing goes to the shell" : x.role === "view" ? "Viewing · view only" : "Viewing · can request control"}</small></span>
+            <span>{x.name}<small>{x.conn === "lost" ? <><WifiOff /> Connection lost. Rejoins automatically.</> : s.controller === x.name ? "Has control. Typing goes to the shell." : x.role === "view" ? "View only" : "Viewing, can request control"}</small></span>
             <select aria-label={`Role for ${x.name}`} value={x.role} onChange={(e) => a({ t: "role", name: x.name, role: e.target.value as Role })}><option value="view">View only</option><option value="control">Can request control</option></select>
             {s.controller === x.name ? <button onClick={() => a({ t: "take-back" })}>Revoke control</button> : x.role === "control" && x.conn === "connected" ? <button onClick={() => a({ t: "allow", name: x.name })}>Give control</button> : null}
             <button aria-label={`Remove ${x.name}`} data-tip="Remove from session" onClick={() => a({ t: "revoke", name: x.name })}><UserMinus /></button>

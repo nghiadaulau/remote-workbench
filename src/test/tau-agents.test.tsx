@@ -78,7 +78,7 @@ describe("honesty rules", () => {
     const { result } = setup();
     expect(result.current.sessions.filter((s) => s.hostId === "staging").length).toBe(2);
     const st = result.current.hosts.find((h) => h.id === "staging")!;
-    expect(offlineText(st)).toBe("Disconnected · last seen 14:02 with tmux session `api`; state unknown until reconnect");
+    expect(offlineText(st)).toBe("Disconnected, last seen 14:02 with tmux session `api`; state unknown until reconnect");
     expect(result.current.hosts.filter(agentStatusUnavailable).map((h) => h.name)).toEqual(["edge-ams-1"]);
   });
   it("going to a detached session attaches it once and never starts a new agent", () => {

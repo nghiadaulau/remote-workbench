@@ -2,11 +2,11 @@ import { STATUS, sortAttention, canCancel, resolveCancel, connectionOf, needsInp
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
 import { baseName, type Edit, type FNode } from "./files-logic";
-import { findDiffTab, focusAfterClose, type GoneSpace } from "./projects-logic";
+import { dedupeAllTabs, findDiffTab, focusAfterClose, type GoneSpace } from "./projects-logic";
 import { trees as fileTreesData } from "./files-data";
 import { EMPTY_PREFS, applyCheck, bindingOf, comboFromEvent, finishUpdate, readPrefs, resetGroup as resetPrefGroup, setValue, clearOverride, override as overridePref, value as prefValue, type AppUpdate, type Dep, type GroupId, type Prefs, type Val } from "./settings-logic";
 import { initialDeps, DEP_SCENARIOS, type DepScenario } from "./settings-data";
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialJobs, initialTunnels, initialVaults, initialIdentities, initialHostIdentity, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
@@ -116,7 +116,7 @@ function simulate(cmd: string, host: Host, project: Project, shell: string): Lin
     if (!project.branch) return [out("fatal: not a git repository (or any of the parent directories): .git", "err")];
     return ch.length ? [out(`On branch ${project.branch}`), ...ch.map((x) => out(`  ${x.status === "A" ? "new file" : x.status === "D" ? "deleted" : x.status === "R" ? "renamed" : x.status === "U" ? "both modified" : "modified"}:   ${x.path}`, x.status === "D" ? "err" : "out"))] : [out(`On branch ${project.branch}`), out("nothing to commit, working tree clean", "muted")];
   }
-  if (/^(pnpm|npm|yarn) (run )?test/.test(c)) return [out("✓ session.test.ts (12 tests)", "ok"), out("✓ refresh.test.ts (8 tests)", "ok"), out("Tests  20 passed · 1.38s")];
+  if (/^(pnpm|npm|yarn) (run )?test/.test(c)) return [out("✓ session.test.ts (12 tests)", "ok"), out("✓ refresh.test.ts (8 tests)", "ok"), out("      Tests  20 passed (20)"), out("   Duration  1.38s")];
   if (DESTRUCTIVE.test(c)) return [out(`${c.split(" ")[0]}: completed (simulated)`, "muted")];
   const bin = c.split(" ")[0]!;
   if (AGENT_CMD[bin] || Object.values(AGENT_CMD).includes(bin)) return [out(`Use New tab → Start an agent to launch ${bin} as its own session.`, "muted")];
@@ -126,7 +126,8 @@ function simulate(cmd: string, host: Host, project: Project, shell: string): Lin
 function useTauState() {
   const [hosts, setHosts] = useState<Host[]>(baseHosts);
   const [projects, setProjects] = useState<Project[]>(baseProjects);
-  const [tabs, setTabs] = useState<Record<string, Tab[]>>(initialTabs);
+  const [tabs, setTabsRaw] = useState<Record<string, Tab[]>>(() => dedupeAllTabs(initialTabs()));
+  const setTabs = useCallback((u: SetStateAction<Record<string, Tab[]>>) => setTabsRaw((m) => dedupeAllTabs(typeof u === "function" ? u(m) : u)), []);
   const [selected, setSelected] = useState<Record<string, string>>({});
   const [projectId, setProjectId] = useState<string>(HOME_PROJECT);
   const [focused, setFocused] = useState<Record<string, string>>({});
@@ -233,7 +234,7 @@ function useTauState() {
     for (const [pid, ts] of Object.entries(tabs)) {
       const p = projects.find((x) => x.id === pid); if (!p) continue;
       const h = hosts.find((x) => x.id === p.hostId)!;
-      for (const t of ts) for (const pane of t.panes) if (pane.question) list.push({ id: pane.id, kind: "input", text: pane.question.text, agent: pane.agent ?? pane.title, ...(pane.since ? { since: pane.since } : {}), sub: `${pane.agent ?? pane.title} · ${h.name} · ${p.name}`, hostId: h.id, projectId: pid, tabId: t.id, paneId: pane.id });
+      for (const t of ts) for (const pane of t.panes) if (pane.question) list.push({ id: pane.id, kind: "input", text: pane.question.text, agent: pane.agent ?? pane.title, ...(pane.since ? { since: pane.since } : {}), sub: `${p.name} on ${h.name}`, hostId: h.id, projectId: pid, tabId: t.id, paneId: pane.id });
     }
     return sortAttention(list);
   }, [tabs, hosts, projects]);
@@ -311,7 +312,7 @@ function useTauState() {
   const resetLayout = useCallback(() => {
     setLayout((l) => ({ ...l, [device]: LAYOUT_DEFAULTS[device], panes: {} }));
     setLayoutRev((r) => r + 1); setNavOpen(true); setMaximized(null);
-    toast(`Layout reset · sidebar, inspector and split sizes back to defaults on ${device}`);
+    toast(`Layout reset. Sidebar, inspector and split sizes back to defaults on ${device}`);
   }, [device, toast]);
 
   const addTab = useCallback((pid: string, t: Omit<Tab, "id" | "projectId">) => {
@@ -333,7 +334,7 @@ function useTauState() {
     const pane = agentPane(agent, project.path, undefined, undefined, "starting", { task: agent, since: hhmm(), started: Date.now() });
     const id = addTab(projectId, { type: "agent", name: agent, layout: "rows", panes: [pane] });
     // Idle only once the agent itself printed its ready prompt.
-    setTimeout(() => mapPane(pane.id, (x) => (x.agentStatus === "starting" ? { ...x, agentStatus: "idle", since: hhmm(), lines: [...x.lines, { k: "out", t: `${agent} ready · waiting for a task` }] } : x)), 900);
+    setTimeout(() => mapPane(pane.id, (x) => (x.agentStatus === "starting" ? { ...x, agentStatus: "idle", since: hhmm(), lines: [...x.lines, { k: "out", t: `${agent} ready, waiting for a task` }] } : x)), 900);
     return id;
   }, [addTab, projectId, project.path, host]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -362,7 +363,7 @@ function useTauState() {
     setSelected((s) => ({ ...s, [t.projectId]: focusAfterClose(tabs[t.projectId] ?? [], tabId, s[t.projectId]) }));
     setOverlay(null);
     if (t.type === "preview") setTunnels((ts) => releaseTab(ts, tabId));
-    toast(t.type === "diff" ? `Diff of ${t.name} closed` : t.type === "preview" ? "Preview closed · dev server and tunnel keep running" : mode === "detach" ? `${t.name} detached · session keeps running on the host` : `${t.name} ended`);
+    toast(t.type === "diff" ? `Diff of ${t.name} closed` : t.type === "preview" ? "Preview closed. Dev server and tunnel keep running." : mode === "detach" ? `${t.name} detached. Session keeps running on the host.` : `${t.name} ended`);
   }, [tabs, toast, projects]);
 
   /** Diff of a file opens as its own tab in the project; the same file focuses the existing diff tab. */
@@ -379,11 +380,11 @@ function useTauState() {
   /** Restore session for a project whose Herdr space is gone. Every path says what happened; none recreates the space. */
   const resolveGone = useCallback((pid: string, action: "fresh" | "tmux" | "remove", tmuxTabId?: string) => {
     setGoneSpaces((g) => g.filter((x) => x.projectId !== pid));
-    if (action === "remove") { setHiddenRecent((r) => [...new Set([...r, pid])]); toast("Removed from Recent · the folder on the host is unchanged"); return; }
+    if (action === "remove") { setHiddenRecent((r) => [...new Set([...r, pid])]); toast("Removed from Recent. The folder on the host is unchanged."); return; }
     setProjects((ps) => ps.map((p) => { if (p.id !== pid) return p; const { herdrSpace: _gone, ...rest } = p; return { ...rest, source: "manual" as const }; }));
     setStartOpen(false);
-    if (action === "tmux" && tmuxTabId) { openProject(pid, tmuxTabId); toast("Reattached tmux tabs · Herdr tabs are not recoverable"); return; }
-    openProject(pid); newShellTab(undefined, pid); toast("Opened with a fresh terminal · Herdr tabs are not recoverable");
+    if (action === "tmux" && tmuxTabId) { openProject(pid, tmuxTabId); toast("Reattached tmux tabs. Herdr tabs cannot be recovered."); return; }
+    openProject(pid); newShellTab(undefined, pid); toast("Opened with a fresh terminal. Herdr tabs cannot be recovered.");
   }, [openProject, newShellTab, toast]);
 
   const mapPane = useCallback((paneId: string, fn: (p: Pane) => Pane) => setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, ts.map((t) => ({ ...t, panes: t.panes.map((p) => (p.id === paneId ? fn(p) : p)) }))]))), []);
@@ -441,12 +442,12 @@ function useTauState() {
     setTimeout(() => {
       setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "connected" } : x)));
       const pids = projects.filter((p) => p.hostId === hostId).map((p) => p.id);
-      setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, pids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "ok" as const, t: `Reattached to existing ${h.runtime} session · output preserved` }] })) })) : ts])));
-      toast(`${h.name} reconnected · ${h.runtime} session reattached`);
+      setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, pids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "ok" as const, t: `Reattached to existing ${h.runtime} session, output preserved` }] })) })) : ts])));
+      toast(`${h.name} reconnected. ${h.runtime} session reattached.`);
     }, 1800);
   }, [hosts, projects, projectId, openProject, toast]);
 
-  const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline", lastSeen: hhmm() } : x))); const h = hosts.find((x) => x.id === hostId); toast(`Disconnected from ${h?.name ?? "host"} · session state unknown until reconnect`); }, [toast, hosts]);
+  const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline", lastSeen: hhmm() } : x))); const h = hosts.find((x) => x.id === hostId); toast(`Disconnected from ${h?.name ?? "host"} . Session state unknown until reconnect.`); }, [toast, hosts]);
 
   /** Rescan one host: preflight runtimes and list reachable sessions. Results merge by stable session key. */
   const rescan = useCallback((hostId: string) => {
@@ -487,7 +488,7 @@ function useTauState() {
         const next = applyCheck({ ...d, ...(d.state === "unknown" && d.source === "manual" ? {} : {}) }, depScenario === "no-update" ? { kind: "ok", ...(d.installed ? { available: d.installed } : {}) } : { kind: "ok", ...(d.source === "manual" && d.installed ? { available: d.installed } : {}) }, hhmm());
         return depScenario === "permission" && next.permission.needs === "sudo" ? { ...next, permission: { ...next.permission, ok: false, note: `${h.user} is not in the sudoers file on ${h.name}; ask an admin or run the command yourself` } } : depScenario === "permission" ? { ...next, permission: { ...next.permission, ok: false, note: `~/.local/bin is not writable by ${h.user} on ${h.name}` } } : { ...next, permission: initialDeps().find((x) => x.hostId === hostId && x.name === name)?.permission ?? next.permission };
       });
-      toast(offline ? `${name} on ${h.name}: check failed · last known state kept` : `${name} on ${h.name}: checked`);
+      toast(offline ? `${name} on ${h.name}: check failed. Last known state kept.` : `${name} on ${h.name}: checked`);
     }, 900);
   }, [hosts, depScenario, patchDep, toast]);
   /** Install or update after an explicit click. Never restarts the runtime server; writes the verified version into the shared inventory. */
@@ -501,12 +502,12 @@ function useTauState() {
     setTimeout(() => {
       if (depScenario === "failed") {
         patchDep(hostId, name, (d) => finishUpdate(d, { ok: false, error: name === "tmux" ? `E: Failed to fetch http://ports.ubuntu.com/pool/main/t/tmux/tmux_${target}_arm64.deb  404  Not Found [IP: 185.125.190.36 80]` : "error: download interrupted (curl: (56) Recv failure: Connection reset by peer)" }));
-        toast(`${name} on ${h.name}: update failed · nothing changed`); return;
+        toast(`${name} on ${h.name}: update failed. Nothing changed.`); return;
       }
       patchDep(hostId, name, (d) => finishUpdate(d, { ok: true, version: target }));
       setInventory((m) => { const inv = m[hostId] ?? { hostId, runtimes: [], scannedAt: hhmm() }; return { ...m, [hostId]: { ...inv, runtimes: [...inv.runtimes.filter((r) => r.name !== name), { name, version: target }], scannedAt: hhmm() } }; });
       if (h.runtime === "ssh") updateHost(hostId, { runtime: name === "tmux" ? "tmux" : "herdr" });
-      toast(`${name} ${target} verified on ${h.name} · new sessions can use it`);
+      toast(`${name} ${target} verified on ${h.name}. New sessions can use it.`);
     }, 1700);
   }, [hosts, deps, depScenario, patchDep, toast, updateHost]);
   const checkApp = useCallback(() => {
@@ -531,7 +532,7 @@ function useTauState() {
     if (existing) { openProject(existing.projectId, existing.id); return; }
     const inv = inventory[s.hostId]; const ver = inv?.runtimes.find((r) => r.name.toLowerCase().includes(s.runtime))?.version;
     const many = s.windows.length > 4;
-    const panes = (many ? s.windows.slice(0, 1) : s.windows).map((w) => ({ ...shellPane(s.hostId, w.cwd ?? p.path, "bash", [{ k: "muted" as const, t: `${s.runtime} ${s.name}:${w.index} ${w.name} · attached · output preserved` }], `${w.index}: ${w.name}`), ...(w.cwd ? { cwd: w.cwd } : {}) }));
+    const panes = (many ? s.windows.slice(0, 1) : s.windows).map((w) => ({ ...shellPane(s.hostId, w.cwd ?? p.path, "bash", [{ k: "muted" as const, t: `${s.runtime} ${s.name}:${w.index} ${w.name}, attached, output preserved` }], `${w.index}: ${w.name}`), ...(w.cwd ? { cwd: w.cwd } : {}) }));
     const t: Tab = { id: uid("t"), projectId, type: "terminal", name: `${s.name}`, layout: panes.length > 2 ? "rows" : "cols", panes, runtime: { kind: s.runtime, ...(ver ? { version: ver } : {}), session: s.name, sessionId: s.id, ...(s.windows.length === 1 ? { window: String(s.windows[0]!.index) } : {}) }, discoveredKey: key, ...(many ? { windows: s.windows, activeWindow: s.windows[0]!.index } : {}) };
     setTabs((m) => ({ ...m, [projectId]: [...(m[projectId] ?? []), t] }));
     openProject(projectId, t.id);
@@ -554,7 +555,7 @@ function useTauState() {
     const s = sessions.find((x) => x.id === id); if (!s) return;
     if (s.tabId && s.paneId) { openProject(s.projectId, s.tabId, s.paneId, false); return; }
     const h = hosts.find((x) => x.id === s.hostId); const p = projects.find((x) => x.id === s.projectId); if (!h || !p) return;
-    if (h.status !== "connected") { openProject(p.id); toast(`Cannot attach ${s.name}: ${h.name} is ${connectionOf(h).toLowerCase()} · last known ${STATUS[s.status].label}`); return; }
+    if (h.status !== "connected") { openProject(p.id); toast(`Cannot attach ${s.name}: ${h.name} is ${connectionOf(h).toLowerCase()}. Last known ${STATUS[s.status].label}`); return; }
     if (attaching) return;
     const pane: Pane = { ...agentPane(s.agent, p.path, [], undefined, s.status, { task: s.name, since: s.since, started: s.started, sessionId: s.id, ...(s.cause ? { cause: s.cause } : {}) }) };
     const tid = uid("t");
@@ -575,7 +576,7 @@ function useTauState() {
       if (x.id !== tabId || !x.windows) return x;
       const w = x.windows.find((y) => y.index === index); const pane = x.panes[0]; if (!w || !pane) return x;
       winLines.current[`${tabId}:${x.activeWindow}`] = pane.lines;
-      const lines = winLines.current[`${tabId}:${index}`] ?? [{ k: "muted" as const, t: `${x.runtime?.kind ?? "tmux"} ${x.name}:${w.index} ${w.name} · attached · output preserved` }];
+      const lines = winLines.current[`${tabId}:${index}`] ?? [{ k: "muted" as const, t: `${x.runtime?.kind ?? "tmux"} ${x.name}:${w.index} ${w.name}, attached, output preserved` }];
       return { ...x, activeWindow: index, panes: [{ ...pane, title: `${w.index}: ${w.name}`, lines, ...(w.cwd ? { cwd: w.cwd } : {}) }] };
     })])));
   }, []);
@@ -588,14 +589,14 @@ function useTauState() {
     const apply = (st: AgentStatus, cause?: string) => {
       if (s.paneId) mapPane(s.paneId, (x) => {
         const { question: _q, ...noQ } = x; const base = st === "cancelled" ? noQ : x;
-        const line: Line = st === "cancelling" ? { k: "muted", t: "Cancel requested · waiting for the agent to confirm" } : st === "cancelled" ? { k: "out", t: "Task cancelled by user (confirmed)" } : { k: "err", t: cause ?? "" };
+        const line: Line = st === "cancelling" ? { k: "muted", t: "Cancel requested, waiting for the agent to confirm" } : st === "cancelled" ? { k: "out", t: "Task cancelled by user (confirmed)" } : { k: "err", t: cause ?? "" };
         return { ...base, agentStatus: st, since: hhmm(), ...(cause ? { cause } : {}), lines: [...x.lines, line] };
       });
       else setDetached((d) => d.map((x) => (x.id === sessionId ? { ...x, status: st, since: hhmm(), ...(cause ? { cause } : {}) } : x)));
     };
     apply("cancelling");
     const ok = cancelScenario === "confirm";
-    setTimeout(() => { const r = resolveCancel(prev, ok, `${s.agent} on ${h.name} did not acknowledge within 10 s`); apply(r.status, r.cause); toast(ok ? `${s.name} cancelled on ${h.name}` : `${s.name}: cancel not confirmed · back to ${STATUS[prev].label}`); }, 1300);
+    setTimeout(() => { const r = resolveCancel(prev, ok, `${s.agent} on ${h.name} did not acknowledge within 10 s`); apply(r.status, r.cause); toast(ok ? `${s.name} cancelled on ${h.name}` : `${s.name}: cancel not confirmed, back to ${STATUS[prev].label}`); }, 1300);
   }, [sessions, hosts, mapPane, toast, cancelScenario]);
   /** Review-layer demo states. Reset demo clears stored state and reloads; the rest change only what they name. */
   const applyDemo = useCallback((k: string) => {
@@ -657,7 +658,7 @@ function useTauState() {
   const quitApp = useCallback(() => { setOverlay(null); setPalette(false); setLauncher(false); setLife("quit"); }, []);
   const launchApp = useCallback(() => {
     const localPids = projects.filter((p) => p.hostId === LOCAL_ID).map((p) => p.id);
-    setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, localPids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "muted" as const, t: p.kind === "agent" ? "Agent stopped when tauminus quit · start it again from New tab" : "Previous shell ended when tauminus quit · new shell started" }] })) })) : ts])));
+    setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, localPids.includes(k) ? ts.map((t) => ({ ...t, panes: t.panes.map((p) => ({ ...p, lines: [...p.lines, { k: "muted" as const, t: p.kind === "agent" ? "Agent stopped when Tauminus quit. Start it again from New tab." : "Previous shell ended when Tauminus quit. New shell started." }] })) })) : ts])));
     setLife("open");
   }, [projects]);
   useEffect(() => {
@@ -672,7 +673,7 @@ function useTauState() {
 
   const settings: Settings = { startup: prefValue<Startup>(prefs, "workspace.startup"), showStart: prefValue<boolean>(prefs, "workspace.showStart") };
   /** Restart into the downloaded version. Only after the user confirmed the affected list; local sessions end. */
-  const restartApp = useCallback(() => { setAppUpdate((u) => ({ phase: "up-to-date", current: u.latest ?? u.current, progress: 0 })); setOverlay(null); launchApp(); toast("Restarted into Tauminus 0.15.0 · local shells started again"); }, [launchApp, toast]);
+  const restartApp = useCallback(() => { setAppUpdate((u) => ({ phase: "up-to-date", current: u.latest ?? u.current, progress: 0 })); setOverlay(null); launchApp(); toast("Restarted into Tauminus 0.15.0. Local shells started again."); }, [launchApp, toast]);
   const setSettings = useCallback((x: Settings) => setPrefsState((p) => setValue(setValue(p, "workspace.startup", x.startup), "workspace.showStart", x.showStart !== false)), []);
 
   /** Desktop launch. Restores the saved workspace or opens the system shell in the home folder. */

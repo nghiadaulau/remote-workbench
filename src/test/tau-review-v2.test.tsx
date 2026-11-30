@@ -19,8 +19,8 @@ describe("tab origins and project markers", () => {
   });
   it("tooltips name the session", () => {
     const tmux = nlp.find((t) => tabOrigin(t) === "tmux")!;
-    expect(originTip(tmux)).toBe("tmux · build");
-    expect(originTip(nlp.find((t) => tabOrigin(t) === "herdr")!, "nlp-sweep")).toBe("Herdr · nlp-sweep · eval");
+    expect(originTip(tmux)).toBe("tmux session build");
+    expect(originTip(nlp.find((t) => tabOrigin(t) === "herdr")!, "nlp-sweep")).toBe("Herdr session eval in space nlp-sweep");
     expect(originTip(nlp.find((t) => tabOrigin(t) === "plain")!)).toBeNull();
   });
   it("card shows Herdr and tmux markers; a plain project shows none", () => {

@@ -66,7 +66,7 @@ describe("stable identity", () => {
 
 describe("runtimes and inventory", () => {
   it("labels and survival text are honest per runtime", () => {
-    expect(runtimeLabel({ kind: "tmux", session: "build", window: "2" })).toBe("tmux · session build · window 2");
+    expect(runtimeLabel({ kind: "tmux", session: "build", window: "2" })).toBe("tmux, session build, window 2");
     expect(survivalText(undefined)).toBe("Ends when the connection drops; no reattach");
     expect(survivalText({ kind: "herdr" })).toBe("Survives disconnects; reattach on reconnect");
   });

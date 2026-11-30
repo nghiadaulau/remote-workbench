@@ -46,7 +46,7 @@ function Work() {
   const t = useTau(); const tab = t.tab;
   if (t.doc) return <div className="td-workarea"><DocumentView /></div>;
   if (!tab) return (
-    <div className="td-workarea"><div className="td-center-empty"><strong>No open tabs in {t.project.name}</strong><span>{t.host.name} · {t.project.path}</span><button className="td-primary" onClick={() => t.newShellTab()}><TerminalIcon /> New {t.shells[t.host.id]} terminal</button></div></div>
+    <div className="td-workarea"><div className="td-center-empty"><strong>No open tabs in {t.project.name}</strong><span>{t.project.path} on {t.host.name}</span><button className="td-primary" onClick={() => t.newShellTab()}><TerminalIcon /> New {t.shells[t.host.id]} terminal</button></div></div>
   );
   if (tab.type === "preview") return <div className="td-workarea"><PreviewView /></div>;
   if (tab.type === "settings") return <div className="td-workarea"><HostSettings /></div>;
@@ -289,7 +289,7 @@ function AppWindow() {
       {t.startOpen && <StartScreen />}
       <div style={{ display: t.startOpen ? "none" : "contents" }}><Body plusRef={plusRef} sheetNav={sheetNav} setSheetNav={setSheetNav} sheetInsp={sheetInsp} setSheetInsp={setSheetInsp} onMode={setMode} /></div>
       <footer className="td-footer">
-        <span className={cx("td-footer-state", h.status !== "connected" && "warn")} role="status" data-tip={h.kind === "local" ? undefined : `${h.name} · ${h.user}@${h.addr}`}>{h.status === "connected" ? <Link2 /> : <WifiOff />} {h.kind === "local" ? "Local shell" : `${h.name} · ${connectionOf(h)} · ${h.runtime}`}</span>
+        <span className={cx("td-footer-state", h.status !== "connected" && "warn")} role="status" data-tip={h.kind === "local" ? undefined : `${h.name} at ${h.user}@${h.addr}`}>{h.status === "connected" ? <Link2 /> : <WifiOff />} {h.kind === "local" ? "Local shell" : <><span>{h.name}</span><span>{connectionOf(h)}</span><span>{h.runtime}</span></>}</span>
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
         <span className="td-footer-right">
           <RunningWork />
@@ -323,7 +323,7 @@ export function Desktop() {
     </div>
     {t.life !== "open" && <div className="td-taskbar" role="toolbar" aria-label="Simulated taskbar">
       {t.life === "minimized" && <button className="td-taskbar-app running" aria-label="Restore tauminus" onClick={() => t.setLife("open")}><TerminalIcon /> tauminus</button>}
-      <span className="td-tray-icons">{t.life !== "quit" && <button aria-label="Tauminus in the tray · open" onClick={() => t.setLife("open")}><TerminalIcon /></button>}</span>
+      <span className="td-tray-icons">{t.life !== "quit" && <button aria-label="Open Tauminus from the tray" onClick={() => t.setLife("open")}><TerminalIcon /></button>}</span>
     </div>}
     <Tooltips />
   </>);

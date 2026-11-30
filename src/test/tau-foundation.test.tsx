@@ -55,7 +55,7 @@ describe("window lifecycle", () => {
     expect(result.current.life).toBe("quit");
     act(() => result.current.launchApp());
     const local = result.current.tabs["local-home"]![0]!.panes[0]!;
-    expect(local.lines.at(-1)!.t).toMatch(/ended when tauminus quit/);
+    expect(local.lines.at(-1)!.t).toMatch(/ended when Tauminus quit/);
     expect(JSON.stringify(result.current.tabs["dev-synapse"])).toBe(remote);
   });
 });

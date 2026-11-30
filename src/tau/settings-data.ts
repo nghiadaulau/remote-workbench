@@ -16,7 +16,7 @@ export const initialDeps = (): Dep[] => [
   d({ hostId: "prod-web", name: "tmux", installed: "3.3a", available: "3.3a", source: "apt", state: "up-to-date", compat: "Compatible", checkedAt: "13:12" }),
   d({ hostId: "prod-web", name: "Herdr Core", source: "herdr-installer", state: "not-installed", compat: "Debian 12 x64 supported", permission: { needs: "user", ok: true }, available: "0.10.1", checkedAt: "13:12" }),
   d({ hostId: "db-replica", name: "tmux", installed: "3.3a", source: "manual", state: "unknown", compat: "Built from source in /usr/local/bin", checkedAt: "13:12" }),
-  d({ hostId: "pi-lab", name: "tmux", installed: "3.3a-3", available: "3.3a-3+deb12u1", source: "apt", state: "update-available", compat: "Compatible · security update", checkedAt: "09:40" }),
+  d({ hostId: "pi-lab", name: "tmux", installed: "3.3a-3", available: "3.3a-3+deb12u1", source: "apt", state: "update-available", compat: "Compatible security update", checkedAt: "09:40" }),
   d({ hostId: "pi-lab", name: "Herdr Core", source: "herdr-installer", state: "unsupported", compat: "arm64 build not published", unsupportedWhy: "Herdr Core has no arm64 build for Raspberry Pi OS yet", checkedAt: "09:40" }),
   d({ hostId: "ci-runner-02", name: "tmux", source: "apt", state: "not-installed", compat: "Ubuntu 22.04 ships 3.2a", available: "3.2a", permission: { needs: "sudo", ok: false, note: "ci is not in the sudoers file on ci-runner-02; ask an admin to run the command" }, checkedAt: "12:15" }),
   d({ hostId: "edge-ams-1", name: "tmux", source: "apk", state: "check-failed", compat: "Alpine 3.20 ships 3.4", error: "ssh: connect to host edge-ams-1.cdn.example.net port 22: Connection timed out", checkedAt: "11:58" }),

@@ -32,7 +32,7 @@ describe("command palette", () => {
     const secs = groupCommands(buildCommands(ctx()), "gpu-lab");
     const nav = secs.find((s) => s.group === "Project & sessions")!;
     expect(nav.items.map((c) => c.label)).toContain("NLP");
-    expect(nav.items.find((c) => c.label === "NLP")!.target).toBe("gpu-lab · ~/NLP");
+    expect(nav.items.find((c) => c.label === "NLP")!.target).toBe("~/NLP on gpu-lab");
   });
   it("no match returns no sections", () => {
     expect(groupCommands(buildCommands(ctx()), "xyzzy")).toEqual([]);

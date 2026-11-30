@@ -37,9 +37,9 @@ export function HostTools() {
     <Dialog size="lg" title={narrow && level === "page" ? sec : "Host tools"} label="Host tools" description={narrow && level === "page" ? page.hint : undefined} onClose={close} onBack={back} className="td-ht">
       <div ref={probe} className="td-ht-top">
         <label className="td-ht-hostsel"><span>Target host</span>
-          <select value={h.id} onChange={(e) => { t.setToolsHost(e.target.value); setItem(null); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.kind === "local" ? "This computer" : x.name}{x.env === "production" ? " · production" : ""}</option>)}</select>
+          <select value={h.id} onChange={(e) => { t.setToolsHost(e.target.value); setItem(null); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.kind === "local" ? "This computer" : x.name}{x.env === "production" ? " (production)" : ""}</option>)}</select>
         </label>
-        <span className={cx("td-ht-hoststate", h.status !== "connected" && "td-amber")}><span className={cx("td-dot", h.status === "connected" ? "" : h.status === "reconnecting" ? "amber" : "off")} aria-hidden />{h.kind === "local" ? `Local · ${h.os}` : `${h.user}@${h.addr} · ${h.status === "offline" ? "offline" : h.status}`}</span>
+        <span className={cx("td-ht-hoststate", h.status !== "connected" && "td-amber")}><span className={cx("td-dot", h.status === "connected" ? "" : h.status === "reconnecting" ? "amber" : "off")} aria-hidden />{h.kind === "local" ? `Local, ${h.os}` : `${h.user}@${h.addr}, ${h.status === "offline" ? "offline" : h.status}`}</span>
         {h.env === "production" && <span className="td-env-prod">Production</span>}
       </div>
       <div className={cx("td-ht-main", narrow && "narrow")}>
@@ -79,19 +79,19 @@ function HostsPage({ item, setItem, say }: Nav) {
       <label className="td-field">Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <label className="td-field">Username<input value={form.user} onChange={(e) => setForm({ ...form, user: e.target.value })} /></label>
       <label className={cx("td-field", err.startsWith("Host") && "invalid")}>Hostname or IP<input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />{err.startsWith("Host") && <span className="td-field-err">{err}</span>}</label>
-      <label className="td-field">Identity<select value={t.hostIdentity[h.id] ?? ""} onChange={(e) => t.setHostIdentity((m) => ({ ...m, [h.id]: e.target.value }))}><option value="">SSH agent (no stored identity)</option>{t.identities.filter((i) => !t.vaults.find((v) => v.id === i.vault)?.locked).map((i) => <option key={i.id} value={i.id}>{i.name} · {i.type}</option>)}</select></label>
+      <label className="td-field">Identity<select value={t.hostIdentity[h.id] ?? ""} onChange={(e) => t.setHostIdentity((m) => ({ ...m, [h.id]: e.target.value }))}><option value="">SSH agent (no stored identity)</option>{t.identities.filter((i) => !t.vaults.find((v) => v.id === i.vault)?.locked).map((i) => <option key={i.id} value={i.id}>{i.name} ({i.type})</option>)}</select></label>
       {err === "Name is required" && <p className="td-field-err">{err}</p>}
-      <div className="td-ht-actions"><button onClick={() => setItem(null)}>Cancel</button><button className="td-primary" disabled={!!err} data-reason={err} onClick={() => { t.updateHost(h.id, { name: form.name.trim(), user: form.user.trim(), addr: form.addr.trim() }); setItem(null); say(`${form.name} saved · used on next connect`); }}>Save host</button></div>
+      <div className="td-ht-actions"><button onClick={() => setItem(null)}>Cancel</button><button className="td-primary" disabled={!!err} data-reason={err} onClick={() => { t.updateHost(h.id, { name: form.name.trim(), user: form.user.trim(), addr: form.addr.trim() }); setItem(null); say(`${form.name} saved. Used on next connect.`); }}>Save host</button></div>
     </div>);
   }
   return (<>
     <div className="td-ht-head"><h3>{h.kind === "local" ? "This computer" : h.name}</h3><div className="td-ht-actions"><button onClick={() => setItem("addhost")}><Plus /> Add host</button></div></div>
     <dl className="td-ht-dl">
-      <dt>Address</dt><dd className="td-mono">{h.kind === "local" ? "Local · no SSH" : `${h.user}@${h.addr}:22`}</dd>
-      <dt>Connection</dt><dd className={h.status !== "connected" ? "td-amber" : undefined}>{h.status === "connected" ? "Connected" : h.status === "reconnecting" ? "Reconnecting…" : `Disconnected${h.lastSeen ? ` · last seen ${h.lastSeen}` : ""}`}</dd>
-      <dt>Identity</dt><dd>{h.kind === "local" ? "Not needed" : ident ? `${ident.name} · ${ident.type}` : "SSH agent"}</dd>
+      <dt>Address</dt><dd className="td-mono">{h.kind === "local" ? "Local, no SSH" : `${h.user}@${h.addr}:22`}</dd>
+      <dt>Connection</dt><dd className={h.status !== "connected" ? "td-amber" : undefined}>{h.status === "connected" ? "Connected" : h.status === "reconnecting" ? "Reconnecting…" : `Disconnected${h.lastSeen ? `, last seen ${h.lastSeen}` : ""}`}</dd>
+      <dt>Identity</dt><dd>{h.kind === "local" ? "Not needed" : ident ? `${ident.name} (${ident.type})` : "SSH agent"}</dd>
       <dt>Runtimes</dt><dd>{inv ? (inv.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "None (plain SSH)") : "Not scanned"}{inv?.error && <><br /><span className="td-red">{inv.error}</span></>}</dd>
-      <dt>Shells</dt><dd>{h.shells.join(", ")} · default {t.shells[h.id] ?? h.defaultShell}</dd>
+      <dt>Shells</dt><dd>{h.shells.join(", ")}. Default {t.shells[h.id] ?? h.defaultShell}</dd>
       <dt>Projects</dt><dd>{t.projects.filter((p) => p.hostId === h.id).map((p) => p.name).join(", ") || "None yet"}</dd>
     </dl>
     <div className="td-ht-actions">
@@ -108,7 +108,7 @@ function HostsPage({ item, setItem, say }: Nav) {
 const locKey = (l: Loc) => `${l.hostId}:${l.path}`;
 function useListing(l: Loc): { entries: FsEntry[] | null; error?: string | undefined } {
   const t = useTau(); const h = t.hosts.find((x) => x.id === l.hostId);
-  if (h && h.status !== "connected") return { entries: null, error: `${h.name} is ${h.status === "offline" ? "offline" : "reconnecting"} · last listing not cached` };
+  if (h && h.status !== "connected") return { entries: null, error: `${h.name} is ${h.status === "offline" ? "offline" : "reconnecting"}. Last listing not cached.` };
   const base = listDir(l);
   if (!base) return { entries: null, error: l.hostId === "db-replica" && l.path === "/var/backups" ? undefined : `No SFTP listing for ${hostLabel(l.hostId)}:${l.path} in the prototype` };
   const extra = t.queue.jobs.filter((j) => j.state === "done" && locKey(j.to) === locKey(l) && !base.some((b) => b.name === j.file)).map((j): FsEntry => ({ name: j.file, kind: "file", size: j.size, modified: "just now", perms: "-rw-r--r--" }));
@@ -138,7 +138,7 @@ function FilePane({ side, loc, setLoc, sel, setSel, onDropFiles }: { side: "Sour
       onDrop={(e) => { setOver(false); const raw = e.dataTransfer.getData("application/x-tau-files"); if (!raw) return; const d = JSON.parse(raw) as { side: string; names: string[] }; if (d.side !== side) onDropFiles(d.names); }}>
       <div className="td-sftp-bar">
         <select aria-label={`${side} host`} value={loc.hostId} onChange={(e) => { setLoc({ hostId: e.target.value, path: homeOf(e.target.value) }); setSel([]); }}>
-          {t.hosts.map((h) => <option key={h.id} value={h.id}>{h.kind === "local" ? "This computer" : h.name}{h.status !== "connected" ? ` · ${h.status}` : ""}</option>)}
+          {t.hosts.map((h) => <option key={h.id} value={h.id}>{h.kind === "local" ? "This computer" : h.name}{h.status !== "connected" ? ` (${h.status})` : ""}</option>)}
         </select>
         <button aria-label="Parent folder" data-tip="Parent folder" disabled={crumbs(loc.path).length < 2} onClick={() => { setLoc({ ...loc, path: parentOf(loc.path) }); setSel([]); }}><ArrowUp /></button>
       </div>
@@ -169,7 +169,7 @@ function ConflictStep({ conflicts, onDone, onCancel }: { conflicts: ReturnType<t
     <h4><AlertTriangle className="td-amber" /> {conflicts.length} file{conflicts.length === 1 ? "" : "s"} already exist{conflicts.length === 1 ? "s" : ""} at the destination</h4>
     <div className="td-ht-actions"><span className="td-muted td-small">For all:</span><button onClick={() => all("replace")}>Replace all</button><button onClick={() => all("skip")}>Skip all</button><button onClick={() => all("keep-both")}>Keep both for all</button></div>
     <table className="td-table"><thead><tr><th>File</th><th>Incoming</th><th>Existing</th><th>Choice</th></tr></thead><tbody>
-      {conflicts.map((c) => <tr key={c.name}><td className="td-mono">{c.name}</td><td>{fmtSize(c.src.size)}<small>{c.src.modified}{c.src.modified > c.dest.modified ? " · newer" : ""}</small></td><td>{fmtSize(c.dest.size)}<small>{c.dest.modified}{c.dest.modified > c.src.modified ? " · newer" : ""}</small></td>
+      {conflicts.map((c) => <tr key={c.name}><td className="td-mono">{c.name}</td><td>{fmtSize(c.src.size)}<small>{c.src.modified}{c.src.modified > c.dest.modified ? ", newer" : ""}</small></td><td>{fmtSize(c.dest.size)}<small>{c.dest.modified}{c.dest.modified > c.src.modified ? ", newer" : ""}</small></td>
         <td><div className="td-seg" role="radiogroup" aria-label={`Choice for ${c.name}`}>{(["replace", "skip", "keep-both"] as const).map((k) => <button key={k} role="radio" aria-checked={choices[c.name] === k} onClick={() => setChoices((m) => ({ ...m, [c.name]: k }))}>{k === "replace" ? "Replace" : k === "skip" ? "Skip" : "Keep both"}</button>)}</div></td></tr>)}
     </tbody></table>
     <div className="td-ht-actions"><button onClick={onCancel}>Cancel transfer</button><button className="td-primary" disabled={left > 0} data-reason={`Choose for ${left} more file${left === 1 ? "" : "s"}`} onClick={() => onDone(choices)}>Continue</button></div>
@@ -195,12 +195,12 @@ function SftpPage({ item, setItem, say, narrow }: Nav) {
     const plan = planTransfer(files, toEntries, choices);
     const jobs: Job[] = plan.copies.map((c, i) => ({ id: `j${Date.now()}${i}`, file: c.target, size: c.src.size, from, to, state: "queued", done: 0, ...(to.path.startsWith("/etc") ? { failAt: `Permission denied: ${to.path} is owned by root` } : {}) }));
     t.addJobs(jobs); setPend(null);
-    say(`${jobs.length} queued → ${hostLabel(to.hostId)}:${to.path}${plan.skipped.length ? ` · ${plan.skipped.length} skipped` : ""}`);
+    say(`${jobs.length} queued → ${hostLabel(to.hostId)}:${to.path}${plan.skipped.length ? `, ${plan.skipped.length} skipped` : ""}`);
   };
   const up = () => begin(a, b, selA, la.entries, lb.entries), down = () => begin(b, a, selB, lb.entries, la.entries);
   const conflicts = pend ? conflictsFor(pend.files, (locKey(pend.to) === locKey(a) ? la : lb).entries ?? []) : [];
   const reveal = (j: Job) => { if (j.to.hostId === a.hostId) setA(j.to); else setB(j.to); setItem(null); };
-  const body = pend ? <ConflictStep conflicts={conflicts} onCancel={() => { setPend(null); say("Transfer cancelled · nothing copied"); }} onDone={(c) => commit(pend.from, pend.to, pend.files, (locKey(pend.to) === locKey(a) ? la : lb).entries ?? [], c)} />
+  const body = pend ? <ConflictStep conflicts={conflicts} onCancel={() => { setPend(null); say("Transfer cancelled. Nothing copied."); }} onDone={(c) => commit(pend.from, pend.to, pend.files, (locKey(pend.to) === locKey(a) ? la : lb).entries ?? [], c)} />
     : narrow ? <SftpSteps step={item} setStep={setItem} a={a} setA={setA} b={b} setB={setB} sel={selA} setSel={setSelA} onSend={up} />
     : (<div className="td-sftp">
       <FilePane side="Source" loc={a} setLoc={setA} sel={selA} setSel={setSelA} onDropFiles={(n) => begin(b, a, n, lb.entries, la.entries)} />
@@ -222,7 +222,7 @@ function SftpSteps({ step, setStep, a, setA, b, setB, sel, setSel, onSend }: { s
     {cur === 2 && <>{hostPick(b, setB)}<p className="td-small td-muted">Open the destination folder</p><FilePane side="Destination" loc={b} setLoc={setB} sel={[]} setSel={none} onDropFiles={none} /><div className="td-ht-actions"><button onClick={() => setStep(null)}>Back</button><button className="td-primary" disabled={b.hostId === a.hostId && b.path === a.path} data-reason="Destination equals source" onClick={() => setStep("files")}>Next: files</button></div></>}
     {cur === 3 && <><p className="td-small td-muted">{hostLabel(a.hostId)} → {hostLabel(b.hostId)}:{b.path}</p><FilePane side="Source" loc={a} setLoc={setA} sel={sel} setSel={setSel} onDropFiles={() => {}} /><div className="td-ht-actions"><button onClick={() => setStep("dest")}>Back</button><button className="td-primary" disabled={!sel.length} data-reason="Select files" onClick={() => setStep("review")}>Next: review</button></div></>}
     {cur === 4 && <><dl className="td-sftp-review"><dt>From</dt><dd className="td-mono">{hostLabel(a.hostId)}:{a.path}</dd><dt>To</dt><dd className="td-mono">{hostLabel(b.hostId)}:{b.path}</dd><dt>Files</dt><dd className="td-mono">{sel.join(", ")}</dd></dl>
-      <div className="td-ht-actions"><button onClick={() => setStep("files")}>Back</button><button className="td-primary" onClick={() => { onSend(); setSel([]); setStep(null); }}>Start transfer · {sel.length} file{sel.length === 1 ? "" : "s"}</button></div></>}
+      <div className="td-ht-actions"><button onClick={() => setStep("files")}>Back</button><button className="td-primary" onClick={() => { onSend(); setSel([]); setStep(null); }}>Start transfer of {sel.length} file{sel.length === 1 ? "" : "s"}</button></div></>}
   </div>);
 }
 
@@ -238,9 +238,9 @@ export function TransferQueue({ onReveal }: { onReveal?: (j: Job) => void }) {
     </button>
     {q.expanded && <ul className="td-queue-list">{[...q.jobs].reverse().filter((j) => j.state !== "cancelled" || true).map((j) => (
       <li key={j.id}>
-        <span className="td-queue-file"><span className="td-mono">{j.file}</span><small>{routeOf(j)} · {fmtSize(j.size)}</small></span>
+        <span className="td-queue-file"><span className="td-mono">{j.file}</span><small>{routeOf(j)}, {fmtSize(j.size)}</small></span>
         <span className={cx("td-queue-state", j.state === "failed" && "td-red", j.state === "done" && "td-green")}>
-          {j.state === "active" ? `${Math.round((j.done / j.size) * 100)}%` : j.state === "queued" ? "Queued" : j.state === "paused" ? `Paused · ${Math.round((j.done / j.size) * 100)}%` : j.state === "done" ? "Done" : j.state === "cancelled" ? "Cancelled" : "Failed"}
+          {j.state === "active" ? `${Math.round((j.done / j.size) * 100)}%` : j.state === "queued" ? "Queued" : j.state === "paused" ? `Paused at ${Math.round((j.done / j.size) * 100)}%` : j.state === "done" ? "Done" : j.state === "cancelled" ? "Cancelled" : "Failed"}
           {j.state === "failed" && j.reason && <small>{j.reason}</small>}
         </span>
         <span className="td-queue-acts">
@@ -264,7 +264,7 @@ function TunnelsPage({ say }: Nav) {
   const pErr = (v: string) => { const n = Number(v); return !/^\d+$/.test(v) || n < 1 || n > 65535 ? "Port must be 1 to 65535" : ""; };
   const listenErr = pErr(nf.listen), targetErr = nf.kind === "Dynamic" ? "" : /^[\w.-]+:\d{1,5}$/.test(nf.target) ? "" : "Use host:port, for example 127.0.0.1:3000";
   const host = t.hosts.find((h) => h.id === t.toolsHost)!;
-  const copy = (u: string) => { navigator.clipboard?.writeText(u).then(() => say(`Copied ${u}`), () => say(`Copy blocked by the browser · ${u}`)); };
+  const copy = (u: string) => { navigator.clipboard?.writeText(u).then(() => say(`Copied ${u}`), () => say(`Copy blocked by the browser: ${u}`)); };
   return (<>
     <div className="td-ht-head"><h3>Tunnels{t.toolsHost !== "local" ? ` on ${host.name}` : ""}</h3><div className="td-ht-actions"><button disabled={host.kind === "local"} data-reason="Pick an SSH host as target" onClick={() => setAdding(true)}><Plus /> New tunnel</button></div></div>
     {adding && <div className="td-ht-card" role="group" aria-label="New tunnel">
@@ -272,20 +272,20 @@ function TunnelsPage({ say }: Nav) {
         <label className="td-field">Type<select value={nf.kind} onChange={(e) => setNf({ ...nf, kind: e.target.value as TunnelKind })}><option>Local</option><option>Remote</option><option>Dynamic</option></select></label></div>
       <div className="td-form-row"><label className={cx("td-field", nf.listen && listenErr && "invalid")}>{nf.kind === "Remote" ? `Listen on ${host.name}` : "Listen on This computer"}<input inputMode="numeric" value={nf.listen} onChange={(e) => setNf({ ...nf, listen: e.target.value })} placeholder="3300" />{nf.listen && listenErr && <span className="td-field-err">{listenErr}</span>}</label>
         {nf.kind !== "Dynamic" && <label className={cx("td-field", targetErr && "invalid")}>Target as seen from {nf.kind === "Remote" ? "This computer" : host.name}<input className="td-mono" value={nf.target} onChange={(e) => setNf({ ...nf, target: e.target.value })} />{targetErr && <span className="td-field-err">{targetErr}</span>}</label>}</div>
-      <div className="td-ht-actions"><button onClick={() => setAdding(false)}>Cancel</button><button className="td-primary" disabled={!nf.name.trim() || !!listenErr || !!targetErr} data-reason={!nf.name.trim() ? "Name the tunnel" : listenErr || targetErr} onClick={() => { t.setTunnels((ts) => [...ts, { id: `tn${Date.now()}`, name: nf.name.trim(), hostId: host.id, kind: nf.kind, listen: Number(nf.listen), target: nf.kind === "Dynamic" ? "any" : nf.target, state: "stopped", service: "unknown", users: [] }]); setAdding(false); say(`${nf.name} saved · not started`); setNf({ name: "", kind: "Local", listen: "", target: "127.0.0.1:" }); }}>Save tunnel</button></div>
+      <div className="td-ht-actions"><button onClick={() => setAdding(false)}>Cancel</button><button className="td-primary" disabled={!nf.name.trim() || !!listenErr || !!targetErr} data-reason={!nf.name.trim() ? "Name the tunnel" : listenErr || targetErr} onClick={() => { t.setTunnels((ts) => [...ts, { id: `tn${Date.now()}`, name: nf.name.trim(), hostId: host.id, kind: nf.kind, listen: Number(nf.listen), target: nf.kind === "Dynamic" ? "any" : nf.target, state: "stopped", service: "unknown", users: [] }]); setAdding(false); say(`${nf.name} saved. Not started.`); setNf({ name: "", kind: "Local", listen: "", target: "127.0.0.1:" }); }}>Save tunnel</button></div>
     </div>}
     {!list.length ? <div className="td-ht-empty"><Network /><span>No tunnels saved for {host.name}.</span><button onClick={() => setAdding(true)}>New tunnel</button></div> :
       <ul className="td-ht-rows">{list.map((x) => {
         const port = t.ports.find((p) => p.id === x.portId); const free = nextFreePort(x.listen, used);
         return (<li key={x.id} className="td-tunnel">
           <div className="td-tunnel-main"><strong>{x.name}</strong><span className="td-mono td-small">{x.kind === "Remote" ? `${x.hostId}:${x.listen} → This computer ${x.target}` : x.kind === "Dynamic" ? `This computer:${x.listen} → SOCKS via ${x.hostId}` : `This computer:${x.listen} → ${x.hostId} ${x.target}`}</span>
-            <span className={cx("td-small", x.state === "conflict" ? "td-red" : x.state === "running" && x.service === "not responding" ? "td-amber" : x.state === "running" ? "td-green" : "td-muted")}>{tunnelLine(x)}{x.users.length ? ` · used by ${x.users.length} preview tab${x.users.length === 1 ? "" : "s"}` : ""}</span>
+            <span className={cx("td-small", x.state === "conflict" ? "td-red" : x.state === "running" && x.service === "not responding" ? "td-amber" : x.state === "running" ? "td-green" : "td-muted")}>{tunnelLine(x)}{x.users.length ? `. Used by ${x.users.length} preview tab${x.users.length === 1 ? "" : "s"}` : ""}</span>
             {x.state === "conflict" && <div className="td-ht-actions"><button className="td-primary" onClick={() => { t.setTunnelOn(x.id, true, free); say(`${x.name} started on ${free}`); }}>Use {free}</button>
               <label className="td-inline-port">Choose port<input inputMode="numeric" aria-label={`Port for ${x.name}`} value={choose[x.id] ?? ""} onChange={(e) => setChoose((m) => ({ ...m, [x.id]: e.target.value }))} /></label>
               <button disabled={!!pErr(choose[x.id] ?? "")} data-reason={pErr(choose[x.id] ?? "")} onClick={() => t.setTunnelOn(x.id, true, Number(choose[x.id]))}>Start on {choose[x.id] || "…"}</button></div>}
           </div>
           <div className="td-ht-actions">
-            {x.state === "running" ? <><button onClick={() => { t.setTunnelOn(x.id, false); say(`${x.name} stopped${x.users.length ? ` · ${x.users.length} preview tab${x.users.length === 1 ? "" : "s"} will show the service as unreachable` : ""}`); }}><Square /> Stop</button>
+            {x.state === "running" ? <><button onClick={() => { t.setTunnelOn(x.id, false); say(`${x.name} stopped${x.users.length ? `. ${x.users.length} preview tab${x.users.length === 1 ? "" : "s"} will show the service as unreachable` : ""}`); }}><Square /> Stop</button>
               <button onClick={() => { t.setTunnelOn(x.id, false); t.setTunnelOn(x.id, true); say(`${x.name} restarted on ${x.listen}`); }}><RefreshCw /> Restart</button></>
               : x.state === "stopped" ? <button disabled={t.hosts.find((h) => h.id === x.hostId)?.status !== "connected"} data-reason={`${x.hostId} is offline`} onClick={() => { t.setTunnelOn(x.id, true); }}><Play /> Start</button> : null}
             {x.kind !== "Dynamic" && <button disabled={x.state !== "running"} data-reason="Start the tunnel first" onClick={() => copy(tunnelUrl(x))}><Copy /> Copy URL</button>}
@@ -308,7 +308,7 @@ function KeysPage({ item, setItem, say }: Nav) {
       <BackRow label="Back to vaults" onBack={() => setItem(null)} />
       <h3>{id.name}</h3>
       <dl className="td-ht-dl"><dt>Type</dt><dd>{id.type}</dd><dt>Vault</dt><dd>{v.name}</dd><dt>Fingerprint</dt><dd className="td-mono td-wrap">{id.fingerprint}</dd>
-        <dt>Public key</dt><dd className="td-mono td-wrap">{id.publicKey ?? "Certificate · public part held by the CA"}</dd>
+        <dt>Public key</dt><dd className="td-mono td-wrap">{id.publicKey ?? "Certificate. The CA holds the public part."}</dd>
         <dt>Private key</dt><dd className="td-muted">Stored in {v.name}; never shown or exported here</dd>
         <dt>Used by</dt><dd>{hosts.length ? hosts.join(", ") : "No host yet"}</dd></dl>
       <div className="td-ht-actions">
@@ -324,11 +324,11 @@ function KeysPage({ item, setItem, say }: Nav) {
       return (<section key={v.id} className="td-vault" aria-label={v.name}>
         <header>{v.locked ? <LockKeyhole /> : <LockKeyholeOpen />}<strong>{v.name}</strong><span className="td-small td-muted">{v.scope}</span>
           {v.locked ? <span className="td-small td-amber td-vault-st">Locked</span> : <button className="td-vault-st" onClick={() => t.setVaults((vs) => vs.map((x) => (x.id === v.id ? { ...x, locked: true } : x)))}>Lock</button>}</header>
-        {v.locked ? <form className="td-vault-unlock" onSubmit={(e) => { e.preventDefault(); const next = unlockVault(t.vaults, v.id, pass[v.id] ?? ""); t.setVaults(next); if (!next.find((x) => x.id === v.id)!.locked) { say(`${v.name} unlocked · ${ids.length} identities`); setPass((m) => ({ ...m, [v.id]: "" })); } }}>
+        {v.locked ? <form className="td-vault-unlock" onSubmit={(e) => { e.preventDefault(); const next = unlockVault(t.vaults, v.id, pass[v.id] ?? ""); t.setVaults(next); if (!next.find((x) => x.id === v.id)!.locked) { say(`${v.name} unlocked with ${ids.length} identities`); setPass((m) => ({ ...m, [v.id]: "" })); } }}>
           <label className={cx("td-field", v.error && "invalid")}>Passphrase for {v.name}<input type="password" autoComplete="off" value={pass[v.id] ?? ""} onChange={(e) => setPass((m) => ({ ...m, [v.id]: e.target.value }))} />{v.error ? <span className="td-field-err" role="alert">{v.error}</span> : null}</label>
           <button className="td-primary" type="submit">Unlock</button></form>
-          : !ids.length ? <div className="td-ht-empty"><KeyRound /><span>No identities in {v.name}.</span><button onClick={() => { const n = { id: `k${Date.now()}`, name: `Ed25519 · ${v.name.split(" ")[0]}`, type: "Ed25519", vault: v.id, fingerprint: "SHA256:Tq9rB2vL7cXw4KmP0sYd8NfJ3hGa6EuZ1oRi5VnWk2Q", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB7v…Xr4 vinh@vinh-pc" }; t.setIdentities((x) => [...x, n]); say(`Key generated in ${v.name} · private part stays in the vault`); }}><Plus /> Generate key</button></div>
-          : <ul className="td-ht-rows">{ids.map((i) => <li key={i.id}><button className="td-ht-rowbtn" onClick={() => setItem(i.id)}><KeyRound /><span>{i.name}<small>{i.type} · {usedBy(i.id, t.hostIdentity).join(", ") || "not used"}</small></span><span className="td-mono td-small td-muted td-fp">{i.fingerprint.slice(0, 19)}…</span><ChevronRight /></button></li>)}</ul>}
+          : !ids.length ? <div className="td-ht-empty"><KeyRound /><span>No identities in {v.name}.</span><button onClick={() => { const n = { id: `k${Date.now()}`, name: `Ed25519 ${v.name.split(" ")[0]}`, type: "Ed25519", vault: v.id, fingerprint: "SHA256:Tq9rB2vL7cXw4KmP0sYd8NfJ3hGa6EuZ1oRi5VnWk2Q", publicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB7v…Xr4 vinh@vinh-pc" }; t.setIdentities((x) => [...x, n]); say(`Key generated in ${v.name} . The private part stays in the vault.`); }}><Plus /> Generate key</button></div>
+          : <ul className="td-ht-rows">{ids.map((i) => <li key={i.id}><button className="td-ht-rowbtn" onClick={() => setItem(i.id)}><KeyRound /><span>{i.name}<small>{i.type}, {usedBy(i.id, t.hostIdentity).join(", ") || "not used"}</small></span><span className="td-mono td-small td-muted td-fp">{i.fingerprint.slice(0, 19)}…</span><ChevronRight /></button></li>)}</ul>}
       </section>);
     })}
   </>);
@@ -373,7 +373,7 @@ export function RunningWork() {
   const t = useTau(); const s = queueSummary(t.queue.jobs); const tn = t.tunnels.filter((x) => x.state === "running").length;
   if (!s.running && !tn && !s.failed) return null;
   return (<span className="td-footer-work">
-    {(s.running > 0 || s.failed > 0) && <button onClick={() => t.setTools("SFTP")} data-tip="Open SFTP transfers"><FolderSync />{s.running ? `${s.running} transfer${s.running === 1 ? "" : "s"}` : ""}{s.failed ? <span className="td-red">{s.running ? " · " : ""}{s.failed} failed</span> : null}</button>}
+    {(s.running > 0 || s.failed > 0) && <button onClick={() => t.setTools("SFTP")} data-tip="Open SFTP transfers"><FolderSync />{s.running ? `${s.running} transfer${s.running === 1 ? "" : "s"}` : ""}{s.running && s.failed ? <span aria-hidden style={{ width: 8 }} /> : null}{s.failed ? <span className="td-red">{s.failed} failed</span> : null}</button>}
     {tn > 0 && <button onClick={() => t.setTools("Tunnels")} data-tip="Open tunnels"><Network />{tn} tunnel{tn === 1 ? "" : "s"}</button>}
   </span>);
 }

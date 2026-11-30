@@ -9,7 +9,7 @@ export const trees: Record<string, FNode[]> = {
   "local-home": [
     d("Desktop", []), d("Documents", [f("invoice-2026-10-tauminus-hosting.pdf"), f("ssh-onboarding-notes.md")], { load: "slow" }),
     d("Downloads", [f("release.tar.gz"), f("settings.json"), f("nginx.conf"), f("db-dump-2026-11-15.sql.gz"), f("README.md"), d("tauminus-0.9.2", [f("tauminus-0.9.2-x64-setup.exe")])]),
-    d(".ssh", [f("config"), f("id_ed25519", { readonly: "Private key · not opened in the editor" }), f("id_ed25519.pub"), f("known_hosts")], { hidden: true }),
+    d(".ssh", [f("config"), f("id_ed25519", { readonly: "Private key. Not opened in the editor." }), f("id_ed25519.pub"), f("known_hosts")], { hidden: true }),
     d("AppData", [], { hidden: true, load: "denied", error: "Access to the path 'C:\\Users\\vinh\\AppData\\Local\\Microsoft\\Credentials' is denied." }),
     f(".gitconfig", { hidden: true }),
   ],
@@ -91,7 +91,7 @@ export const fileChanges: Record<string, FileChange[]> = {
     { path: "src/runbooks/restart-service.md", status: "A", add: 2, del: 0, diff: [S("hunk", "@@ -0,0 +1,2 @@ new file"), S("add", "# Restart a service safely", undefined, 1), S("add", "Drain, restart, wait for health, then undrain.", undefined, 2)] },
     { path: "src/runbooks/legacy.ts", status: "D", add: 0, del: 1, diff: [S("hunk", "@@ -1,1 +0,0 @@ deleted"), S("del", "export const legacyRunbooks = [];", 1)] },
     { path: "src/runbooks/providers/aws/ec2-instance-restart-with-health-check.ts", from: "src/runbooks/providers/aws/ec2-restart.ts", status: "R", add: 2, del: 1, diff: [S("hunk", "@@ -3,2 +3,3 @@ renamed from ec2-restart.ts"), S("del", "export async function restart(id: string) {", 3), S("add", "// Restart one instance, then wait for the target group to report healthy.", undefined, 3), S("add", "export async function restartWithHealthCheck(id: string, targetGroup: string) {", undefined, 4), S("ctx", "  await new EC2({}).rebootInstances({ InstanceIds: [id] });", 4, 5)] },
-    { path: "src/runbooks/providers/gcp/compute-engine-rolling-restart.ts", status: "U", add: 0, del: 0, diff: [S("hunk", "@@ conflict · both modified @@"), S("ctx", "<<<<<<< HEAD", 2, 2), S("ctx", "  const batch = 1;", 3, 3), S("ctx", "=======", 4, 4), S("ctx", "  const batch = Math.ceil(size / 4);", 5, 5), S("ctx", ">>>>>>> origin/main", 6, 6)] },
+    { path: "src/runbooks/providers/gcp/compute-engine-rolling-restart.ts", status: "U", add: 0, del: 0, diff: [S("hunk", "@@@ -1,6 -1,6 +1,14 @@@"), S("ctx", "<<<<<<< HEAD", 2, 2), S("ctx", "  const batch = 1;", 3, 3), S("ctx", "=======", 4, 4), S("ctx", "  const batch = Math.ceil(size / 4);", 5, 5), S("ctx", ">>>>>>> origin/main", 6, 6)] },
   ],
   "gpu-nlp": [{ path: "configs/distill.yaml", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -3,1 +3,1 @@"), S("del", "lr: 3.0e-5", 3), S("add", "lr: 2.0e-5", undefined, 3)] }],
   "prod-storefront": [{ path: "current/.env.production", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -7,1 +7,1 @@"), S("del", "WORKERS=6", 7), S("add", "WORKERS=8", undefined, 7)] }],

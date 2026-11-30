@@ -32,7 +32,7 @@ export function StartScreen() {
           <FolderOpen aria-hidden />
           <div><h3>Open project</h3><p>Recent projects across hosts.</p></div>
           <button className="td-start-act" onClick={() => t.openPalette("projects")}>Browse…</button>
-          <ul className="td-start-recent">{recentProjects.map((p) => <li key={p.id}><button onClick={() => { close(); t.openProject(p.id); }}>{p.name}<span className="td-muted td-mono td-small">{hn(p.hostId)} · {p.path}</span></button></li>)}</ul>
+          <ul className="td-start-recent">{recentProjects.map((p) => <li key={p.id}><button onClick={() => { close(); t.openProject(p.id); }}>{p.name}<span className="td-muted td-mono td-small">{p.path} on {hn(p.hostId)}</span></button></li>)}</ul>
         </section>
         <section className="td-start-path">
           <History aria-hidden />
@@ -42,14 +42,14 @@ export function StartScreen() {
             const ts = t.tabs[p.id] ?? []; const live = h.status === "connected" ? ts.map((x) => x.runtime?.session ?? "").filter(Boolean) : [];
             const o = restoreOptions(g, h.name, ts, live);
             return (<div key={g.projectId} className="td-start-gone" role="group" aria-label={`Restore ${p.name}`}>
-              <p className="td-start-gone-msg"><AlertTriangle aria-hidden /><span><strong>{p.name}</strong> · {o.message}. {g.lostTabs.length ? `Its Herdr tabs (${g.lostTabs.join(", ")}) cannot be restored.` : ""} <span className="td-dim">{o.tmuxNote}.</span></span></p>
+              <p className="td-start-gone-msg"><AlertTriangle aria-hidden /><span><strong>{p.name}</strong>: {o.message}. {g.lostTabs.length ? `Its Herdr tabs (${g.lostTabs.join(", ")}) cannot be restored.` : ""} <span className="td-dim">{o.tmuxNote}.</span></span></p>
               <div className="td-start-gone-acts">
                 <button className="td-start-act" onClick={() => t.resolveGone(p.id, "fresh")}>Open with fresh terminals</button>
                 {o.tmux.length > 0 && <button className="td-start-act" onClick={() => t.resolveGone(p.id, "tmux", o.tmux[0]!.id)}>Reopen tmux tabs ({o.tmux.length})</button>}
                 <button className="td-start-act" onClick={() => t.resolveGone(p.id, "remove")}>Remove from recent</button>
               </div>
             </div>); })}
-          <ul className="td-start-recent">{recentSessions.map((s) => <li key={s.id}><button onClick={() => { close(); t.goSession(s.id); }}>{s.name}<span className="td-muted td-small">{hn(s.hostId)} · {STATUS[s.status].label}</span><small>{s.since}</small></button></li>)}</ul>
+          <ul className="td-start-recent">{recentSessions.map((s) => <li key={s.id}><button onClick={() => { close(); t.goSession(s.id); }}>{s.name}<span className="td-muted td-small">{STATUS[s.status].label} on {hn(s.hostId)}</span><small>{s.since}</small></button></li>)}</ul>
         </section>
         <div className="td-start-foot">
           <label className="td-start-check"><input type="checkbox" checked={show} onChange={(e) => t.setSettings({ ...t.settings, showStart: e.target.checked })} /> Show at startup</label>

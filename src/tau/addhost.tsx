@@ -52,14 +52,14 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
     setTouched({ name: true, host: true, port: true, user: true, identity: true });
     if (Object.keys(errs).length) return;
     t.addHost({ name: f.name.trim(), user: f.user.trim(), addr: f.host.trim(), runtime: "ssh", shell: "", connected: false });
-    t.toast(`${f.name} saved · not connected yet; connect to run preflight`); onClose();
+    t.toast(`${f.name} saved. Connect to run preflight.`); onClose();
   };
   const finish = () => {
     if (!canBeReady(s) || !s.preflight) return;
     const pf = s.preflight; const has = (n: string) => pf.runtimes.some((r) => r.name === n);
     const rt = s.runtime === "none" ? "ssh" : has("tmux") ? "tmux" : has("Herdr Core") ? "herdr" : "ssh";
     t.addHost({ name: f.name.trim(), user: f.user.trim(), addr: f.host.trim(), runtime: rt, shell: s.shell, shells: pf.shells, agents: pf.agents.map((a) => a.name), os: pf.os, inventory: pf.runtimes });
-    t.toast(`${f.name} added · default terminal ${s.shell}`);
+    t.toast(`${f.name} added. Default terminal is ${s.shell}.`);
   };
 
   const stepIdx = STEPS.indexOf(s.step);
@@ -74,12 +74,12 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
     const known = (a: (typeof SSH_CONFIG)[number]) => t.hosts.some((h) => h.addr === a.host);
     const sel = SSH_CONFIG.filter((a) => picked[a.alias] && !known(a));
     body = (<div className="td-import">
-      <p className="td-muted td-small">From ~/.ssh/config on This computer · {SSH_CONFIG.length} hosts</p>
+      <p className="td-muted td-small">{SSH_CONFIG.length} hosts in ~/.ssh/config on This computer</p>
       <ul className="td-choice-list">{SSH_CONFIG.map((a) => { const k = known(a); return (
         <li key={a.alias}><label className={cx("td-choice", k && "disabled")}><input type="checkbox" disabled={k} checked={!!picked[a.alias] && !k} onChange={(e) => setPicked((p) => ({ ...p, [a.alias]: e.target.checked }))} />
           <span><span className="td-mono">{a.alias} → {a.user}@{a.host}:{a.port}</span><small className="td-mono">IdentityFile {a.identity}</small></span>{k && <small className="td-muted">Already added</small>}</label></li>); })}</ul>
     </div>);
-    footer = <><button onClick={onClose}>Cancel</button><button className="td-primary" disabled={!sel.length} data-reason="Select at least one host that is not added yet" onClick={() => { sel.forEach((a) => t.addHost({ name: a.alias, user: a.user, addr: a.host, runtime: "ssh", shell: "", connected: false })); t.toast(`Imported ${sel.length} host${sel.length === 1 ? "" : "s"} · not connected yet; connect to run preflight`); onClose(); }}>Import selected{sel.length ? ` (${sel.length})` : ""}</button></>;
+    footer = <><button onClick={onClose}>Cancel</button><button className="td-primary" disabled={!sel.length} data-reason="Select at least one host that is not added yet" onClick={() => { sel.forEach((a) => t.addHost({ name: a.alias, user: a.user, addr: a.host, runtime: "ssh", shell: "", connected: false })); t.toast(`Imported ${sel.length} host${sel.length === 1 ? "" : "s"}. Connect to run preflight.`); onClose(); }}>Import selected{sel.length ? ` (${sel.length})` : ""}</button></>;
   } else if (s.step === "connection") {
     body = (<>
       {s.failure && <div className="td-inline-err" role="alert"><AlertTriangle /><div><strong>{s.failure.kind === "offline" ? "Host unreachable" : "Authentication failed"}</strong><p>{s.failure.message}</p>
@@ -102,7 +102,7 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
       <fieldset className="td-fieldset"><legend>Authentication</legend>
         <div className="td-form-row">
           <Field label="Method"><select value={f.auth} onChange={(e) => set({ auth: e.target.value as AuthMethod })}>{AUTH.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-          {(f.auth === "key" || f.auth === "fido2") && <Field label="Identity" err={show("identity")}><select value={f.identity} onChange={(e) => set({ identity: e.target.value })}>{initialKeys.map((k) => <option key={k.name} value={k.name}>{k.name} · {k.sub}</option>)}<option value="~/.ssh/id_ed25519">Browse… ~/.ssh/id_ed25519</option></select></Field>}
+          {(f.auth === "key" || f.auth === "fido2") && <Field label="Identity" err={show("identity")}><select value={f.identity} onChange={(e) => set({ identity: e.target.value })}>{initialKeys.map((k) => <option key={k.name} value={k.name}>{k.name} ({k.sub})</option>)}<option value="~/.ssh/id_ed25519">Browse… ~/.ssh/id_ed25519</option></select></Field>}
           {f.auth === "password" && <Field label="Password" hint="Asked again if the server requires it"><input type="password" value={f.password} onChange={(e) => set({ password: e.target.value })} /></Field>}
           {f.auth === "agent" && <p className="td-small td-muted td-self-end"><KeyRound /> Uses keys loaded in the SSH agent on This computer</p>}
         </div>
@@ -134,8 +134,8 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
     const pf = s.preflight!;
     const opts: [RuntimeChoice, string, string, boolean][] = [
       ["reuse", "Reuse installed", pf.runtimes.length ? pf.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") : "Nothing installed", !pf.runtimes.length],
-      ["tmux", "Install tmux", "apt-get install tmux · needs sudo", pf.runtimes.some((r) => r.name === "tmux")],
-      ["herdr", "Install Herdr Core", "Agent-aware sessions · needs sudo", pf.runtimes.some((r) => r.name === "Herdr Core")],
+      ["tmux", "Install tmux", "apt-get install tmux (needs sudo)", pf.runtimes.some((r) => r.name === "tmux")],
+      ["herdr", "Install Herdr Core", "Agent-aware sessions (needs sudo)", pf.runtimes.some((r) => r.name === "Herdr Core")],
       ["none", "Continue without persistence", "Sessions end when the connection drops", false],
     ];
     const installing = s.runtime === "tmux" || s.runtime === "herdr";
@@ -155,7 +155,7 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
   } else {
     const pf = s.preflight!;
     body = canBeReady(s) ? (<><p><CircleCheck className="td-green" /> {f.name} is ready.</p>
-      <dl className="td-info-list"><div><dt>Target</dt><dd className="td-mono">{f.user}@{f.host}:{f.port}</dd></div><div><dt>Default shell</dt><dd>{s.shell}</dd></div><div><dt>Runtime</dt><dd>{s.runtime === "none" ? "Plain SSH (no persistence)" : pf.runtimes.map((r) => `${r.name} ${r.version}`).join(", ")}{s.installed ? ` · installed now, version re-checked` : ""}</dd></div><div><dt>Agents</dt><dd>{pf.agents.map((a) => `${a.name} ${a.version}`).join(", ") || "None found"}</dd></div></dl></>)
+      <dl className="td-info-list"><div><dt>Target</dt><dd className="td-mono">{f.user}@{f.host}:{f.port}</dd></div><div><dt>Default shell</dt><dd>{s.shell}</dd></div><div><dt>Runtime</dt><dd>{s.runtime === "none" ? "Plain SSH (no persistence)" : pf.runtimes.map((r) => `${r.name} ${r.version}`).join(", ")}{s.installed ? `, installed now and version re-checked` : ""}</dd></div><div><dt>Agents</dt><dd>{pf.agents.map((a) => `${a.name} ${a.version}`).join(", ") || "None found"}</dd></div></dl></>)
       : <p className="td-red">Not ready: a check failed. Go back to fix it.</p>;
     footer = <><button onClick={() => setS(back)}>Back</button><button className="td-primary" disabled={!canBeReady(s)} onClick={finish}>Open {f.name}</button></>;
   }
@@ -178,7 +178,7 @@ function PreflightView({ s, compact }: { s: FlowState; compact?: boolean }) {
   const ok = (t: string) => <li><CircleCheck className="td-green" />{t}</li>;
   return (
     <div className={cx("td-preflight", compact && "compact")}>
-      <p className="td-small td-muted">{pf.os} · {s.form.user}@{s.form.host}</p>
+      <p className="td-small td-muted">{s.form.user}@{s.form.host} running {pf.os}</p>
       <ul className="td-check-list">
         {ok(`Shells: ${pf.shells.join(", ")} (login: ${pf.loginShell})`)}
         {pf.agents.length ? ok(`Agent CLIs: ${pf.agents.map((a) => `${a.name} ${a.version}`).join(", ")}`) : null}

@@ -62,7 +62,7 @@ export function groupSessions(list: AgentSession[]) {
   return GROUPS.map((g) => ({ ...g, rows: sorted.filter((x) => groupOf(x.status) === g.id) })).filter((g) => g.rows.length > 0);
 }
 /** Tooltip for a row's group marker. */
-export const statusTip = (s: AgentStatus) => (s === "unknown" ? "Status unknown" : `${STATUS[s].label} · ${STATUS[s].hint}`);
+export const statusTip = (s: AgentStatus) => (s === "unknown" ? "Status unknown" : `${STATUS[s].label}. ${STATUS[s].hint}`);
 /** The single Needs input number. Connection problems never add to it. */
 export const needsInputCount = (list: AgentSession[]) => list.filter((x) => x.status === "needs-input").length;
 
@@ -84,7 +84,7 @@ export const requestCancel = (s: AgentSession): AgentSession => (isFinished(s.st
 
 /** The one sentence for a disconnected host's sessions. Never claims they kept running. */
 export const offlineText = (h: Host) =>
-  `Disconnected${h.lastSeen ? ` · last seen ${h.lastSeen}` : ""}${h.lastSession ? ` with ${h.runtime} session \`${h.lastSession}\`` : h.runtime === "tmux" || h.runtime === "herdr" ? ` with a ${h.runtime} session` : ""}; state unknown until reconnect`;
+  `Disconnected${h.lastSeen ? `, last seen ${h.lastSeen}` : ""}${h.lastSession ? ` with ${h.runtime} session \`${h.lastSession}\`` : h.runtime === "tmux" || h.runtime === "herdr" ? ` with a ${h.runtime} session` : ""}; state unknown until reconnect`;
 
 /** Needs input list: oldest question first (HH:MM asked); rows without a time go last, order otherwise stable. */
 export function sortAttention<T extends { since?: string }>(list: T[]): T[] {

@@ -9,8 +9,8 @@ export interface SessionRuntime { kind: RuntimeKind; version?: string; session?:
 export const SOURCE_LABEL: Record<ProjectSource, string> = { manual: "Added manually", herdr: "Discovered via Herdr" };
 export const runtimeLabel = (r?: SessionRuntime) => {
   if (!r || r.kind === "plain") return "Plain terminal";
-  if (r.kind === "herdr") return `Herdr Core${r.session ? ` · session ${r.session}` : ""}`;
-  return `tmux${r.session ? ` · session ${r.session}` : ""}${r.window ? ` · window ${r.window}` : ""}`;
+  if (r.kind === "herdr") return `Herdr Core${r.session ? `, session ${r.session}` : ""}`;
+  return `tmux${r.session ? `, session ${r.session}` : ""}${r.window ? `, window ${r.window}` : ""}`;
 };
 export const survivalText = (r?: SessionRuntime) => (!r || r.kind === "plain" ? "Ends when the connection drops; no reattach" : "Survives disconnects; reattach on reconnect");
 

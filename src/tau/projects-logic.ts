@@ -11,11 +11,11 @@ export function tabOrigin(t: TabLike): TabOrigin {
   return t.runtime?.kind === "herdr" ? "herdr" : t.runtime?.kind === "tmux" ? "tmux" : "plain";
 }
 
-/** Tooltip naming the session: "tmux · build", "Herdr · nlp-sweep · eval". Plain terminals have none. */
+/** Tooltip naming the session: "tmux session build", "Herdr session eval in space nlp-sweep". Plain terminals have none. */
 export function originTip(t: TabLike & Pick<Tab, "name">, space?: string): string | null {
   const o = tabOrigin(t); const s = t.runtime?.session;
-  if (o === "tmux") return `tmux · ${s ?? t.name}`;
-  if (o === "herdr") return `Herdr · ${[space, s].filter(Boolean).join(" · ") || t.name}`;
+  if (o === "tmux") return `tmux session ${s ?? t.name}`;
+  if (o === "herdr") return `Herdr session ${s ?? t.name}${space ? ` in space ${space}` : ""}`;
   return null;
 }
 
@@ -48,4 +48,21 @@ export function restoreOptions(g: GoneSpace, hostName: string, tabs: Tab[], live
   const alive = tmuxTabs.filter((t) => !!t.runtime?.session && liveTmux.includes(t.runtime.session));
   const tmuxNote = !tmuxTabs.length ? "No tmux tabs in this project" : alive.length ? `tmux ${alive.map((t) => t.runtime!.session).join(", ")} still running` : "Its tmux sessions have ended too";
   return { message: `Herdr space ${g.space} on ${hostName} no longer exists`, fresh: true, tmux: alive, tmuxNote };
+}
+
+/** Duplicate tab names inside one project get " (2)", " (3)" like terminals do; the first keeps its name. Returns the same array when nothing changes. */
+export function dedupeTabNames<T extends { name: string }>(tabs: T[]): T[] {
+  const seen = new Set<string>(); let changed = false;
+  const out = tabs.map((t) => {
+    if (!seen.has(t.name)) { seen.add(t.name); return t; }
+    const base = t.name.replace(/ \(\d+\)$/, ""); let n = 2;
+    while (seen.has(`${base} (${n})`)) n++;
+    const name = `${base} (${n})`; seen.add(name); changed = true; return { ...t, name };
+  });
+  return changed ? out : tabs;
+}
+export function dedupeAllTabs<T extends { name: string }>(m: Record<string, T[]>): Record<string, T[]> {
+  let changed = false; const out: Record<string, T[]> = {};
+  for (const k of Object.keys(m)) { const v = dedupeTabNames(m[k]!); if (v !== m[k]) changed = true; out[k] = v; }
+  return changed ? out : m;
 }

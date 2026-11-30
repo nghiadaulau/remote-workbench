@@ -39,20 +39,20 @@ export function SettingsDialog({ group: g0, hostId: h0, onClose }: { group?: Gro
       if (d?.apply === "reconnect") notes.add(hid ? `reconnect ${t.hosts.find((h) => h.id === hid)?.name}` : "reconnect hosts using the app value");
       if (d?.apply === "restart") notes.add("restart Tauminus");
     }
-    t.toast(`Applied ${Object.keys(pending).length} setting${Object.keys(pending).length === 1 ? "" : "s"}${notes.size ? ` · takes effect after you ${[...notes].join(" and ")}` : ""}`);
+    t.toast(`Applied ${Object.keys(pending).length} setting${Object.keys(pending).length === 1 ? "" : "s"}${notes.size ? `. Takes effect after you ${[...notes].join(" and ")}` : ""}`);
     setPending({});
   };
-  const needsNote = [...new Set(Object.keys(pending).map((k) => applyNote(defOf(k.split("|")[1]!)!)).filter(Boolean))].join(" · ");
+  const needsNote = [...new Set(Object.keys(pending).map((k) => applyNote(defOf(k.split("|")[1]!)!)).filter(Boolean))].join(", ");
 
   return (
     <Dialog size="lg" title="Settings" label="Settings" className="td-settings-dialog" dirty={dirty} onClose={onClose}
       {...(page === "group" ? { onBack: () => setPage("nav") } : {})}
-      footer={dirty ? <><span className="td-set-dirty" role="status">{Object.keys(pending).length} change{Object.keys(pending).length === 1 ? "" : "s"} not applied{needsNote ? ` · ${needsNote}` : ""}</span><button onClick={() => setPending({})}>Discard</button><button className="td-primary" onClick={apply}>Apply</button></> : undefined}>
+      footer={dirty ? <><span className="td-set-dirty" role="status">{Object.keys(pending).length} change{Object.keys(pending).length === 1 ? "" : "s"} not applied{needsNote ? `. ${needsNote}` : ""}</span><button onClick={() => setPending({})}>Discard</button><button className="td-primary" onClick={apply}>Apply</button></> : undefined}>
       <div className="td-set" data-page={q ? "group" : page}>
         <div className="td-set-top">
           <label className="td-set-scope"><span>Scope</span>
             <select aria-label="Settings scope" value={hostId ?? ""} onChange={(e) => setHostId(e.target.value || undefined)}>
-              <option value="">App · This computer and synced devices</option>
+              <option value="">App: This computer and synced devices</option>
               {t.hosts.map((h) => <option key={h.id} value={h.id}>Host: {h.name}</option>)}
             </select></label>
           <div className="td-search"><Search /><input aria-label="Search all settings" placeholder="Search settings…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
@@ -88,8 +88,8 @@ function GroupHead({ group, hostId, hostName }: { group: GroupId; hostId: string
   const n = changedInGroup(t.prefs, group, hostId); const resettable = group !== "updates" && group !== "about";
   const what = hostId ? `Remove ${n} ${hostName} override${n === 1 ? "" : "s"} in ${groupLabel(group)}` : `Reset ${groupLabel(group)} to defaults`;
   return (<div className="td-set-head">
-    <div><h2>{groupLabel(group)}</h2><p>{hostId ? `Host scope · ${hostName}. Values marked Inherited come from the app.` : "App scope. Hosts inherit these values unless overridden."}</p></div>
-    {resettable && (ask ? <span className="td-set-confirm" role="group" aria-label="Confirm reset"><span>{what}?</span><button data-autofocus onClick={() => setAsk(false)}>Cancel</button><button className="td-danger" onClick={() => { t.resetPrefGroup(group, hostId); setAsk(false); t.toast(hostId ? `${groupLabel(group)} on ${hostName} back to inherited app values` : `${groupLabel(group)} reset to defaults · host overrides kept`); }}>Reset</button></span>
+    <div><h2>{groupLabel(group)}</h2><p>{hostId ? `Host scope for ${hostName}. Values marked Inherited come from the app.` : "App scope. Hosts inherit these values unless overridden."}</p></div>
+    {resettable && (ask ? <span className="td-set-confirm" role="group" aria-label="Confirm reset"><span>{what}?</span><button data-autofocus onClick={() => setAsk(false)}>Cancel</button><button className="td-danger" onClick={() => { t.resetPrefGroup(group, hostId); setAsk(false); t.toast(hostId ? `${groupLabel(group)} on ${hostName} back to inherited app values` : `${groupLabel(group)} reset to defaults. Host overrides kept.`); }}>Reset</button></span>
       : <button disabled={n === 0} data-tip={n === 0 ? "Nothing changed in this group" : what} onClick={() => setAsk(true)}><RotateCcw /> {hostId ? "Reset overrides" : "Reset group"}</button>)}
   </div>);
 }
@@ -138,7 +138,7 @@ function Row({ d, hostId, pending, setPending }: { d: SettingDef; hostId: string
           <span>{d.device ? "This device only" : "Syncs"}</span>
           {applyNote(d) && <span>{applyNote(d)}</span>}
           {hasPending && <span className="td-set-pend">Not applied yet</span>}
-          {missing && <span className="td-amber">Not installed on this computer · showing {missing}</span>}
+          {missing && <span className="td-amber">Not installed on this computer. Showing {missing}.</span>}
         </p>
       </div>
       <div className="td-set-ctl">
@@ -160,9 +160,9 @@ function Control({ d, id, value, disabled, onChange }: { d: SettingDef; id: stri
 function AppearancePreview() {
   const t = useTau();
   return (<div className="td-set-preview" aria-label="Live preview">
-    <div className="td-set-preview-ui"><strong>dev-box</strong><span>synapse · main</span><button>Connect</button></div>
+    <div className="td-set-preview-ui"><strong>dev-box</strong><span>synapse on main</span><button>Connect</button></div>
     <pre className="td-set-preview-term">{"vinh@dev-box:~/synapse$ git status\nOn branch main\nnothing to commit, working tree clean\n"}<span className="td-set-cursor" aria-hidden /></pre>
-    <p className="td-set-desc">Applies live · {t.resolvedTheme === "dark" ? "Dark" : "Light"}{t.theme === "system" ? " from System" : ""}</p>
+    <p className="td-set-desc">Applies live: {t.resolvedTheme === "dark" ? "Dark" : "Light"}{t.theme === "system" ? " from System" : ""}</p>
   </div>);
 }
 
@@ -170,7 +170,7 @@ function WorkspaceActions() {
   const t = useTau();
   return (<div className="td-set-actions">
     <div><strong>Layout sizes</strong><p className="td-set-desc">Sidebar, inspector and split sizes on {t.device}. Tabs and sessions stay open. This device only.</p></div><button onClick={t.resetLayout}><RotateCcw /> Reset layout</button>
-    <div><strong>Tree state</strong><p className="td-set-desc">Which hosts and projects are expanded in the sidebar.</p></div><button onClick={() => { t.expandAll(); t.toast("Tree expanded · every host and project open"); }}>Expand all</button>
+    <div><strong>Tree state</strong><p className="td-set-desc">Which hosts and projects are expanded in the sidebar.</p></div><button onClick={() => { t.expandAll(); t.toast("Tree expanded. Every host and project is open."); }}>Expand all</button>
   </div>);
 }
 
@@ -183,8 +183,8 @@ function TerminalExtras({ host, setHostId }: { host: Host | undefined; setHostId
   return (<div className="td-set-block"><div className="td-set-row">
     <div className="td-set-text"><label htmlFor="set-shell" className="td-set-label">Default shell on {host.name}</label>
       <p className="td-set-desc">Used for new terminals on {host.name} only. {open ? `${open} open terminal tab${open === 1 ? "" : "s"} keep their current shell.` : "No terminal tabs open there."}</p>
-      <p className="td-set-meta"><span>This device only · from preflight</span></p></div>
-    <div className="td-set-ctl">{host.shells.length ? <select id="set-shell" value={t.shells[host.id]} onChange={(e) => { t.setShell(host.id, e.target.value); t.toast(`New terminals on ${host.name} use ${e.target.value} · existing tabs unchanged`); }}>{host.shells.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+      <p className="td-set-meta"><span>This device only, from preflight</span></p></div>
+    <div className="td-set-ctl">{host.shells.length ? <select id="set-shell" value={t.shells[host.id]} onChange={(e) => { t.setShell(host.id, e.target.value); t.toast(`New terminals on ${host.name} use ${e.target.value}. Existing tabs are unchanged.`); }}>{host.shells.map((s) => <option key={s} value={s}>{s}</option>)}</select>
       : <span className="td-set-desc">No shells found yet. Run preflight under Connections.</span>}</div>
   </div></div>);
 }
@@ -194,9 +194,9 @@ function ConnectionExtras({ host }: { host: Host | undefined }) {
   if (!host) return <p className="td-set-desc td-set-block">Pick a host in Scope to override these for one host, re-run its preflight or open it in Host tools.</p>;
   const local = host.id === LOCAL_ID;
   return (<div className="td-set-actions">
-    <div><strong>Preflight · {host.name}</strong><p className="td-set-desc">{t.inventory[host.id] ? `Last scan ${t.inventory[host.id]!.scannedAt}: ${t.inventory[host.id]!.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "no tmux or Herdr"}` : local ? "This computer is checked at launch." : "Not scanned yet."}</p></div>
+    <div><strong>Preflight on {host.name}</strong><p className="td-set-desc">{t.inventory[host.id] ? `Last scan ${t.inventory[host.id]!.scannedAt}: ${t.inventory[host.id]!.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "no tmux or Herdr"}` : local ? "This computer is checked at launch." : "Not scanned yet."}</p></div>
     <button disabled={local || host.status !== "connected" || t.scanning[host.id]} data-tip={local ? "This computer runs preflight at launch" : host.status !== "connected" ? `${host.name} is not connected` : undefined} onClick={() => t.rescan(host.id)}><RefreshCw className={cx(t.scanning[host.id] && "live")} /> {t.scanning[host.id] ? "Running…" : "Run preflight again"}</button>
-    <div><strong>Host details</strong><p className="td-set-desc">{local ? "This computer" : `${host.user}@${host.addr}`} · {host.os}</p></div>
+    <div><strong>Host details</strong><p className="td-set-desc">{local ? "This computer" : `${host.user}@${host.addr}`}, {host.os}</p></div>
     <button onClick={() => { t.setOverlay(null); t.setToolsHost(host.id); t.setTools("Hosts"); }}>Open in Host tools <ArrowUpRight /></button>
   </div>);
 }
@@ -245,7 +245,7 @@ function Shortcuts() {
           : <button className="td-kbd-key" aria-label={`Edit shortcut for ${d.label}, now ${b || "unassigned"}`} onClick={() => { setClash(null); setRec(d.id); }}><kbd>{b || "Unassigned"}</kbd></button>}
         <button className="td-icon-btn" aria-label={`Reset ${d.label} shortcut`} data-tip={changed ? `Back to ${d.def[p]}` : "Default"} disabled={!changed} onClick={() => t.setPrefs((pr) => { const { [kbdKey(d.id)]: _x, ...app } = pr.app; return { ...pr, app }; })}><RotateCcw /></button>
         {clash?.id === d.id && <div className="td-kbd-clash" role="alert"><CircleAlert /><span><kbd>{clash.combo}</kbd> is already used by <strong>{SHORTCUT_DEFS.find((x) => x.id === clash.other)!.label}</strong>.</span>
-          <button onClick={() => setClash(null)}>Cancel</button><button className="td-primary" onClick={() => { t.setPrefs((pr) => setBinding(setBinding(pr, clash.other, p, ""), clash.id, p, clash.combo)); t.toast(`${clash.combo} now runs ${d.label} · ${SHORTCUT_DEFS.find((x) => x.id === clash.other)!.label} unassigned`); setClash(null); }}>Use here, unassign other</button></div>}
+          <button onClick={() => setClash(null)}>Cancel</button><button className="td-primary" onClick={() => { t.setPrefs((pr) => setBinding(setBinding(pr, clash.other, p, ""), clash.id, p, clash.combo)); t.toast(`${clash.combo} now runs ${d.label}. ${SHORTCUT_DEFS.find((x) => x.id === clash.other)!.label} unassigned`); setClash(null); }}>Use here, unassign other</button></div>}
       </li>);
     })}</ul>
     {!rows.length && <p className="td-set-empty">No shortcut matches “{q}”.</p>}
@@ -262,8 +262,8 @@ function SecurityExtras() {
     <h3 className="td-set-gh">Sync status</h3>
     <p className="td-set-desc">Last synced 13:41 with vinh-laptop (macOS). Layout, installed fonts, shell paths and host runtimes stay on each device.</p>
     {conflict ? <div className="td-set-conflict" role="status"><CircleAlert /><span>Terminal font differs: <strong>JetBrains Mono</strong> here, <strong>Fira Code</strong> on vinh-laptop.</span>
-      <button onClick={() => { setConflict(false); t.toast("Kept JetBrains Mono · vinh-laptop gets it on next sync"); }}>Keep this device</button>
-      <button onClick={() => { setConflict(false); t.setPref("terminal.font", "Fira Code"); t.toast("Using Fira Code · not installed here, JetBrains Mono shows instead"); }}>Use vinh-laptop</button></div>
+      <button onClick={() => { setConflict(false); t.toast("Kept JetBrains Mono. vinh-laptop gets it on next sync."); }}>Keep this device</button>
+      <button onClick={() => { setConflict(false); t.setPref("terminal.font", "Fira Code"); t.toast("Using Fira Code. It is not installed here, so JetBrains Mono shows instead."); }}>Use vinh-laptop</button></div>
       : <p className="td-set-desc"><CircleCheck className="td-green td-inline-ico" /> No sync conflicts.</p>}
   </div>);
 }
@@ -277,7 +277,7 @@ function HistoryExtras({ host }: { host: Host | undefined }) {
     <div><strong>Delete history</strong>
       <label className="td-set-inline"><span>Scope</span><select aria-label="Delete scope" value={scope} onChange={(e) => { setScope(e.target.value); setAsk(false); }}>
         <option value="session">Current tab</option>{t.hosts.map((h) => <option key={h.id} value={`host:${h.id}`}>Host: {h.name}</option>)}<option value="all">Everything on this computer</option></select></label></div>
-    {ask ? <span className="td-set-confirm"><span>Delete {label}?</span><button onClick={() => setAsk(false)}>Cancel</button><button className="td-danger" onClick={() => { setAsk(false); t.toast(`Deleted ${label} · running sessions keep recording`); }}>Delete</button></span>
+    {ask ? <span className="td-set-confirm"><span>Delete {label}?</span><button onClick={() => setAsk(false)}>Cancel</button><button className="td-danger" onClick={() => { setAsk(false); t.toast(`Deleted ${label}. Running sessions keep recording.`); }}>Delete</button></span>
       : <button className="td-danger" disabled={scope === "session" && !t.tab} onClick={() => setAsk(true)}>Delete…</button>}
   </div>);
 }
@@ -293,7 +293,7 @@ function Updates({ host, setHostId }: { host: Host | undefined; setHostId: (h: s
     <section className="td-set-section" aria-label="Host dependencies">
       <div className="td-set-subhead"><h3 className="td-set-gh">Host dependencies</h3>
         <label className="td-set-inline"><span>Host</span><select aria-label="Dependency host" value={h.id} onChange={(e) => { setDepHost(e.target.value); if (host) setHostId(e.target.value); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.status !== "connected" ? ` (${x.status})` : ""}</option>)}</select></label></div>
-      <p className="td-set-desc">{h.name} · {h.os} · {h.status === "connected" ? "connected" : h.status}. Checks and installs run only on this host, and only when you click.</p>
+      <p className="td-set-desc">{h.name}, {h.os}, {h.status === "connected" ? "connected" : h.status}. Checks and installs run only on this host, and only when you click.</p>
       <ul className="td-deps">{t.deps.filter((d) => d.hostId === h.id).map((d) => <DepRow key={d.name} d={d} h={h} />)}</ul>
       <h3 className="td-set-gh">Agent CLIs on {h.name}</h3>
       <ul className="td-deps">{AGENTS.filter((a) => AGENT_CLI[a]).map((a) => <AgentCliRow key={a} a={a} h={h} />)}</ul>
@@ -309,14 +309,14 @@ function AppUpdateSection() {
   const plan = restartPlan({ terminals: localTabs.filter((x) => x.type === "terminal").length, agents: localTabs.filter((x) => x.type === "agent").length, transfers: t.transfers.filter((x) => x.state === "active").length, forwards: t.ports.filter((p) => p.on).length,
     plainSsh: remoteTabs.filter(({ x, h }) => !x.runtime && h.runtime === "ssh").length, persistentSsh: remoteTabs.filter(({ x, h }) => x.runtime || h.runtime !== "ssh").length });
   return (<section className="td-set-section" aria-label="Application update">
-    <div className="td-set-subhead"><h3 className="td-set-gh">Application update · This computer</h3>
+    <div className="td-set-subhead"><h3 className="td-set-gh">Application update on This computer</h3>
       <button disabled={u.phase === "checking" || u.phase === "downloading"} onClick={t.checkApp}><RefreshCw className={cx(u.phase === "checking" && "live")} /> {u.phase === "checking" ? "Checking…" : "Check for updates"}</button></div>
     <dl className="td-set-kv"><dt>Installed</dt><dd>Tauminus {u.current}</dd><dt>Latest</dt><dd>{u.latest ? `Tauminus ${u.latest}` : u.phase === "up-to-date" ? `Tauminus ${u.current}` : "Not checked this session"}</dd></dl>
     <div className="td-set-upd" role="status">
       {u.phase === "up-to-date" && <p><CircleCheck className="td-green td-inline-ico" /> Up to date.</p>}
       {u.phase === "offline" && <p><WifiOff className="td-inline-ico" /> Offline: could not reach updates.tauminus.dev. <button className="td-link" onClick={t.checkApp}>Retry</button></p>}
       {(u.phase === "available" || u.phase === "downloading" || u.phase === "failed" || u.phase === "ready") && u.latest && <>
-        <details className="td-set-notes" open={u.phase === "available"}><summary>Release notes · {u.latest}</summary><ul><li>Agents list shows Cancelling… until the agent confirms</li><li>SFTP resumes interrupted uploads over 2 GB</li><li>Fixes Git Bash prompt detection on Windows when HOME is set</li></ul></details>
+        <details className="td-set-notes" open={u.phase === "available"}><summary>Release notes for {u.latest}</summary><ul><li>Agents list shows Cancelling… until the agent confirms</li><li>SFTP resumes interrupted uploads over 2 GB</li><li>Fixes Git Bash prompt detection on Windows when HOME is set</li></ul></details>
         {u.phase === "available" && <button className="td-primary" onClick={t.downloadApp}><Download /> Download {u.latest}</button>}
         {u.phase === "downloading" && <div className="td-progress" role="progressbar" aria-label="Download progress" aria-valuenow={u.progress} aria-valuemin={0} aria-valuemax={100}><span style={{ width: `${u.progress}%` }} /><small>Downloading {u.progress}%</small></div>}
         {u.phase === "failed" && <p className="td-red"><CircleAlert className="td-inline-ico" /> {u.error} <button onClick={t.downloadApp}>Retry</button></p>}
@@ -324,7 +324,7 @@ function AppUpdateSection() {
           <ul>{plan.items.length ? plan.items.map((x) => <li key={x}>{x}</li>) : <li>Nothing is running on this computer.</li>}</ul>
           <p className="td-set-desc">tmux and Herdr sessions keep running on their hosts; everything listed above does not.</p>
           <div className="td-set-btns"><button data-autofocus onClick={() => setAsk(false)}>Cancel</button><button className="td-primary" onClick={() => { setAsk(false); t.restartApp(); }}>Restart now</button></div></div>
-          : <p><CircleCheck className="td-green td-inline-ico" /> Ready to restart{u.postponed ? " · postponed" : ""}. <button className="td-primary" onClick={() => setAsk(true)}>Restart…</button> <button onClick={() => { t.setAppUpdate({ ...u, postponed: true }); t.toast(`Tauminus ${u.latest} installs on next restart · nothing restarts now`); }}>Later</button></p>)}
+          : <p><CircleCheck className="td-green td-inline-ico" /> Ready to restart{u.postponed ? ", postponed" : ""}. <button className="td-primary" onClick={() => setAsk(true)}>Restart…</button> <button onClick={() => { t.setAppUpdate({ ...u, postponed: true }); t.toast(`Tauminus ${u.latest} installs on next restart. Nothing restarts now.`); }}>Later</button></p>)}
       </>}
     </div>
   </section>);
@@ -339,8 +339,8 @@ function DepRow({ d, h }: { d: Dep; h: Host }) {
     <div className="td-dep-main">
       <strong>{d.name}</strong>
       <span className={cx("td-dep-state", d.state === "check-failed" && "td-red", d.state === "update-available" && "td-amber")}><I aria-hidden />{d.phase === "checking" ? "Checking…" : d.phase === "updating" ? "Installing…" : DEP_LABEL[d.state]}</span>
-      <span className="td-dep-meta">{d.installed ? `Installed ${d.installed}` : d.state === "check-failed" || d.state === "unknown" ? "Installed version unknown" : "Not installed"}{d.available && d.available !== d.installed ? ` · available ${d.available}` : ""} · {d.source === "none" ? "no install source" : d.source === "herdr-installer" ? "Herdr installer (user)" : d.source} · needs {d.permission.needs}{!d.permission.ok ? " (missing)" : ""}{d.checkedAt ? ` · checked ${d.checkedAt}` : ""}</span>
-      <span className="td-dep-meta">{d.compat}{d.state === "check-failed" && d.error ? ` · ${d.error}` : ""}</span>
+      <span className="td-dep-meta">{d.installed ? `Installed ${d.installed}` : d.state === "check-failed" || d.state === "unknown" ? "Installed version unknown" : "Not installed"}{d.available && d.available !== d.installed ? `, available ${d.available}` : ""}. Source: {d.source === "none" ? "no install source" : d.source === "herdr-installer" ? "Herdr installer (user)" : d.source}. Needs {d.permission.needs}{!d.permission.ok ? " (missing)" : ""}{d.checkedAt ? `. Checked ${d.checkedAt}` : ""}</span>
+      <span className="td-dep-meta">{d.compat}{d.state === "check-failed" && d.error ? `. ${d.error}` : ""}</span>
     </div>
     <div className="td-dep-act">
       <button disabled={d.phase === "checking" || d.phase === "updating"} aria-label={`Check ${d.name} on ${h.name}`} onClick={() => t.checkDep(h.id, d.name)}>Check</button>
@@ -352,7 +352,7 @@ function DepRow({ d, h }: { d: Dep; h: Host }) {
     {how && <div className="td-set-impact"><p>{d.source === "manual" ? `Update ${d.name} the same way it was installed (built from source in /usr/local/bin). Tauminus will not install a second copy.` : d.state === "unsupported" ? d.unsupportedWhy : `Run this on ${h.name} as a user with ${d.permission.needs}:`}</p>{d.state !== "unsupported" && d.source !== "manual" && <code className="td-dep-cmd">{cmd}</code>}
       {d.state !== "unsupported" && d.source !== "manual" && <button onClick={() => { void navigator.clipboard?.writeText(cmd); t.toast("Command copied"); }}><Copy /> Copy command</button>}</div>}
     {impact && <div className="td-set-impact" role="group" aria-label="Update impact"><p>{im.text}</p><p className="td-set-desc">Tauminus does not restart the {d.name} server and does not promise a hot update.{d.source === "apt" ? " apt cannot roll back automatically; reinstall the old version if needed." : ""}</p>
-      <div className="td-set-btns"><button onClick={() => { setImpact(false); t.toast(`${d.name} update on ${h.name} postponed · nothing changed`); }}>Postpone</button><button className="td-primary" onClick={start}>{can.ok ? can.verb : "Update"} now</button></div></div>}
+      <div className="td-set-btns"><button onClick={() => { setImpact(false); t.toast(`${d.name} update on ${h.name} postponed. Nothing changed.`); }}>Postpone</button><button className="td-primary" onClick={start}>{can.ok ? can.verb : "Update"} now</button></div></div>}
     {d.log.length > 0 && (d.phase === "updating" || d.phase === "failed" || d.phase === "done") && <pre className="td-dep-log" aria-label={`${d.name} log on ${h.name}`}>{d.log.join("\n")}</pre>}
     {d.phase === "failed" && <p className="td-red td-dep-why"><CircleAlert className="td-inline-ico" /> Update failed; {d.name} {d.installed ?? ""} is unchanged. <button onClick={start}>Retry</button></p>}
   </li>);
@@ -361,7 +361,7 @@ function DepRow({ d, h }: { d: Dep; h: Host }) {
 function AgentCliRow({ a, h }: { a: string; h: Host }) {
   const t = useTau(); const cli = AGENT_CLI[a]!; const on = h.agents.includes(a); const [st, setSt] = useState<"idle" | "run" | "done">("idle"); const [how, setHow] = useState(false);
   return (<li className="td-dep">
-    <div className="td-dep-main"><strong>{a}</strong><span className={cx("td-dep-state", on && "td-green")}>{on ? "Installed" : "Not installed"}</span><span className="td-dep-meta">{cli.managed}{on ? ` · ${cli.path(h.os, h.home)}` : ""}</span></div>
+    <div className="td-dep-main"><strong>{a}</strong><span className={cx("td-dep-state", on && "td-green")}>{on ? "Installed" : "Not installed"}</span><span className="td-dep-meta">{cli.managed}{on ? ` at ${cli.path(h.os, h.home)}` : ""}</span></div>
     <div className="td-dep-act">
       {on && cli.update ? <button disabled={st === "run" || h.status !== "connected"} data-tip={h.status !== "connected" ? `${h.name} is not connected` : cli.update} onClick={() => { setSt("run"); setTimeout(() => { setSt("done"); t.toast(`${a} on ${h.name}: ${cli.cmd} --version verified after ${cli.update}`); }, 1200); }}>{st === "run" ? "Updating…" : st === "done" ? "Updated" : "Update"}</button>
         : <button onClick={() => setHow(!how)} aria-expanded={how}>Open instructions</button>}
@@ -372,16 +372,16 @@ function AgentCliRow({ a, h }: { a: string; h: Host }) {
 
 function About() {
   const t = useTau(); const [show, setShow] = useState(false);
-  const diag = [`Tauminus ${t.appUpdate.current} (build 2026.11.12-a41c9e) · Tauri 2.1.1 · WebView2 131.0`, "OS: Windows 11 23H2 x64 · locale en-US", `Theme: ${t.theme} → ${t.resolvedTheme}`,
-    ...t.hosts.map((h) => `host ${h.name}: ${h.status} · ${h.runtime}${t.inventory[h.id]?.runtimes.length ? ` (${t.inventory[h.id]!.runtimes.map((r) => `${r.name} ${r.version}`).join(", ")})` : ""} · user [removed] · address [removed]`),
-    "identities: 3 · passphrases [removed] · private keys never included", `transfers: ${t.transfers.length} · tunnels: ${t.tunnels.length}`].join("\n");
+  const diag = [`Tauminus ${t.appUpdate.current} (build 2026.11.12-a41c9e), Tauri 2.1.1, WebView2 131.0`, "OS: Windows 11 23H2 x64, locale en-US", `Theme: ${t.theme} → ${t.resolvedTheme}`,
+    ...t.hosts.map((h) => `host ${h.name}: ${h.status}, ${h.runtime}${t.inventory[h.id]?.runtimes.length ? ` (${t.inventory[h.id]!.runtimes.map((r) => `${r.name} ${r.version}`).join(", ")})` : ""}, user [removed], address [removed]`),
+    "identities: 3, passphrases [removed], private keys never included", `transfers: ${t.transfers.length}, tunnels: ${t.tunnels.length}`].join("\n");
   return (<div className="td-set-block">
-    <dl className="td-set-kv"><dt>Version</dt><dd>Tauminus {t.appUpdate.current} · build 2026.11.12-a41c9e</dd><dt>Environment</dt><dd>Windows 11 23H2 x64 · WebView2 131 · Tauri 2.1.1</dd><dt>Data folder</dt><dd><code>C:\Users\vinh\AppData\Roaming\Tauminus</code></dd></dl>
+    <dl className="td-set-kv"><dt>Version</dt><dd>Tauminus {t.appUpdate.current}, build 2026.11.12-a41c9e</dd><dt>Environment</dt><dd>Windows 11 23H2 x64, WebView2 131, Tauri 2.1.1</dd><dt>Data folder</dt><dd><code>C:\Users\vinh\AppData\Roaming\Tauminus</code></dd></dl>
     <div className="td-set-actions">
       <div><strong>Support</strong><p className="td-set-desc">Documentation and the issue tracker.</p></div>
       <span className="td-set-btns"><button onClick={() => { void navigator.clipboard?.writeText("https://docs.tauminus.dev"); t.toast("Copied https://docs.tauminus.dev"); }}><Copy /> Docs link</button><button onClick={() => { void navigator.clipboard?.writeText("https://github.com/tauminus/tauminus/issues"); t.toast("Copied issue tracker link"); }}><Copy /> Issues link</button></span>
       <div><strong>Diagnostics</strong><p className="td-set-desc">Secrets, usernames and addresses are removed. Nothing is sent automatically.</p></div>
-      <span className="td-set-btns"><button aria-expanded={show} onClick={() => setShow(!show)}><Keyboard /> {show ? "Hide" : "View"}</button><button onClick={() => { void navigator.clipboard?.writeText(diag); t.toast("Diagnostics copied · secrets removed"); }}><Copy /> Copy</button></span>
+      <span className="td-set-btns"><button aria-expanded={show} onClick={() => setShow(!show)}><Keyboard /> {show ? "Hide" : "View"}</button><button onClick={() => { void navigator.clipboard?.writeText(diag); t.toast("Diagnostics copied with secrets removed"); }}><Copy /> Copy</button></span>
     </div>
     {show && <pre className="td-dep-log" aria-label="Diagnostics">{diag}</pre>}
     <p className="td-set-desc"><Server className="td-inline-ico" /> Host-side logs stay on each host.</p>

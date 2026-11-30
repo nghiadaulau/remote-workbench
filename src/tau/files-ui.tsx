@@ -89,7 +89,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
     <TreeHead listed={listed} />
     <div className="td-tree-tools">
       <label className="td-search"><Search /><input aria-label={`Filter files in ${p.name}`} placeholder="Filter files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} /></label>
-      <button aria-label="Refresh" data-tip="Refresh listing" onClick={() => { setListed("Listing…"); setTimeout(() => setListed(`Listed just now · ${rows.length} visible`), 500); }}><RefreshCw /></button>
+      <button aria-label="Refresh" data-tip="Refresh listing" onClick={() => { setListed("Listing…"); setTimeout(() => setListed(`Listed just now, ${rows.length} visible`), 500); }}><RefreshCw /></button>
       <button aria-label="Collapse all folders" data-tip="Collapse all" onClick={() => setOpen(() => [])}><ChevronsDownUp /></button>
       <button aria-label={t.showHidden ? "Hide hidden files" : "Show hidden files"} aria-pressed={t.showHidden} data-tip={t.showHidden ? "Hide hidden files" : "Show hidden files"} onClick={() => t.setShowHidden(!t.showHidden)}>{t.showHidden ? <Eye /> : <EyeOff />}</button>
     </div>
@@ -114,7 +114,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
             <button className="td-tree-more" tabIndex={-1} aria-label={`More actions for ${r.name}`} onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ path: r.path, x: b.left, y: b.bottom }); }}><MoreHorizontal /></button>
           </div>}
           {r.node.dir && r.open && !q && (st === "loading" ? <div className="td-tree-note" style={{ paddingLeft: 8 + (r.depth + 1) * 14 + 18 }} role="status">Loading…</div>
-            : r.node.load === "denied" ? <div className="td-tree-note err" style={{ paddingLeft: 8 + (r.depth + 1) * 14 + 18 }} role="alert"><AlertTriangle /><span>{r.node.error}</span><button onClick={() => { t.setFolderState((m) => ({ ...m, [fsKey(r.path)]: "loading" })); setTimeout(() => { t.setFolderState((m) => ({ ...m, [fsKey(r.path)]: "ok" })); t.toast(`Still denied: ${r.name} · check permissions on ${h.name}`); }, 700); }}>Retry</button></div>
+            : r.node.load === "denied" ? <div className="td-tree-note err" style={{ paddingLeft: 8 + (r.depth + 1) * 14 + 18 }} role="alert"><AlertTriangle /><span>{r.node.error}</span><button onClick={() => { t.setFolderState((m) => ({ ...m, [fsKey(r.path)]: "loading" })); setTimeout(() => { t.setFolderState((m) => ({ ...m, [fsKey(r.path)]: "ok" })); t.toast(`Still denied: ${r.name}. Check permissions on ${h.name}.`); }, 700); }}>Retry</button></div>
             : !(r.node.children ?? []).filter((c) => t.showHidden || !c.hidden).length && !(inline && inline.dir === r.path) ? <div className="td-tree-note" style={{ paddingLeft: 8 + (r.depth + 1) * 14 + 18 }}>Empty folder</div> : null)}
           {inline && inline.kind !== "rename" && inline.dir === r.path && r.open && inlineRow(r.depth + 1)}
         </div>);
@@ -142,7 +142,7 @@ function TreeMenu({ menu, root, win, onClose, onOpen, onNew, onRename, onDiff }:
     ...(n?.dir ? [] : [["Open", () => onOpen(menu.path)] as [string, () => void]]),
     ...(n?.dir || !onDiff ? [] : [["Open diff", onDiff] as [string, () => void]]),
     ["Copy path", () => { navigator.clipboard?.writeText(full).then(() => t.toast(`Copied ${full}`), () => t.toast("Copy blocked by the browser")); }],
-    ["Reveal in File Explorer", null, local ? "Needs the desktop app; the browser prototype cannot open File Explorer" : "Remote file · use Copy path"],
+    ["Reveal in File Explorer", null, local ? "Needs the desktop app; the browser prototype cannot open File Explorer" : "Remote file. Use Copy path."],
     ["New file", () => onNew("new-file")], ["New folder", () => onNew("new-folder")],
     ["Rename", onRename],
   ];
@@ -169,7 +169,7 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
   const err = commitCheck(staged, msg); const add = ch.reduce((a, c) => a + c.add, 0), del = ch.reduce((a, c) => a + c.del, 0);
   const active = t.tab?.type === "diff" ? t.tab.diffFile ?? null : null;
   return (<div className="td-changes">
-    <div className="td-tree-head"><strong>Changes</strong><span className="td-tree-branch"><GitBranch />{p.branch}</span><span className="td-dim">{ch.length} files · <span className="td-green">+{add}</span> <span className="td-red">−{del}</span></span></div>
+    <div className="td-tree-head"><strong>Changes</strong><span className="td-tree-branch"><GitBranch />{p.branch}</span><span className="td-dim">{ch.length} files <span className="td-green">+{add}</span> <span className="td-red">−{del}</span></span></div>
     <div className="td-changes-list">
       {ORDER.map((g) => { const items = ch.filter((c) => c.status === g); if (!items.length) return null; return (<section key={g} aria-label={GIT_WORD[g]}>
         <h4>{GIT_WORD[g]} <span className="td-dim">{items.length}</span></h4>
@@ -177,7 +177,7 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
           return (<div key={c.path} className={cx("td-change-row", active === c.path && "selected")}>
             <input type="checkbox" checked={st} disabled={c.status === "U"} aria-label={st ? `Unstage ${c.path}` : `Stage ${c.path}`} title={c.status === "U" ? "Resolve the conflict markers first" : st ? "Unstage" : "Stage"} onChange={() => setSt((s) => (st ? s.filter((x) => x !== c.path) : [...s, c.path]))} />
             <button className="td-change-open" onClick={() => onOpen(c.path)} title={c.from ? `${c.from} → ${c.path}` : c.path}>
-              <FileIcon name={baseName(c.path)} /><span className="td-change-name"><span>{baseName(c.path)}</span><small>{c.from ? `from ${baseName(c.from)} · ` : ""}{dir}</small></span>
+              <FileIcon name={baseName(c.path)} /><span className="td-change-name"><span>{baseName(c.path)}</span><small>{c.from ? `from ${baseName(c.from)} in ` : ""}{dir}</small></span>
               <span className="td-change-n">{c.add > 0 && <span className="td-green">+{c.add}</span>}{c.del > 0 && <span className="td-red">−{c.del}</span>}</span><GitBadge m={c.status} />
             </button>
           </div>); })}
@@ -191,7 +191,7 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
   function commit() {
     if (err) return;
     t.setCommitted((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), ...staged] })); setSt(() => []); setMsg("");
-    t.toast(`Committed ${staged.length} file${staged.length === 1 ? "" : "s"} to ${p.branch} · “${msg.trim().split("\n")[0]}”`);
+    t.toast(`Committed ${staged.length} file${staged.length === 1 ? "" : "s"} to ${p.branch}: “${msg.trim().split("\n")[0]}”`);
   }
 }
 
@@ -284,7 +284,7 @@ export function DocumentView() {
           : <><input aria-label="Save as name" autoFocus value={saveAs} onChange={(ev) => setSaveAs(ev.target.value)} onKeyDown={(ev) => { if (ev.key === "Enter") doSaveAs(); if (ev.key === "Escape") { ev.stopPropagation(); setSaveAs(null); } }} />{saveAsErr && <span className="td-field-err">{saveAsErr}</span>}<button className="td-primary" disabled={!!saveAsErr} onClick={doSaveAs}>Save</button><button onClick={() => setSaveAs(null)}>Cancel</button></>}
       </div>}
       {doc.mode === "diff" ? <div className="td-doc-body"><DiffView file={file} /></div>
-        : unknown && !ro ? <div className="td-doc-body"><div className="td-empty"><strong>{baseName(file)}</strong>Binary or large file · not opened in the light editor. Use the terminal on {h.kind === "local" ? "This computer" : h.name}.</div></div>
+        : unknown && !ro ? <div className="td-doc-body"><div className="td-empty"><strong>{baseName(file)}</strong>Binary or large file. Open it in a terminal on {h.kind === "local" ? "This computer" : h.name}.</div></div>
         : ro && /^id_/.test(baseName(file)) ? <div className="td-doc-body"><div className="td-empty"><strong>{baseName(file)}</strong>Private key contents are never shown.</div></div>
         : (<div className="td-code">
           <div ref={gut} className="td-code-gutter" aria-hidden>{lines.map((_, i) => <span key={i}>{i + 1}</span>)}</div>
@@ -295,7 +295,7 @@ export function DocumentView() {
               onScroll={(ev) => { if (pre.current) { pre.current.scrollTop = ev.currentTarget.scrollTop; pre.current.scrollLeft = ev.currentTarget.scrollLeft; } if (gut.current) gut.current.scrollTop = ev.currentTarget.scrollTop; }} />}
           </div>
         </div>)}
-      {ask && createPortal(<Dialog size="sm" title={`Unsaved changes in ${baseName(file)}`} description={`${h.kind === "local" ? "This computer" : h.name} · ${file}`} onClose={() => setAsk(false)}
+      {ask && createPortal(<Dialog size="sm" title={`Unsaved changes in ${baseName(file)}`} description={`${h.kind === "local" ? "This computer" : h.name}: ${file}`} onClose={() => setAsk(false)}
         footer={<><button data-autofocus onClick={() => setAsk(false)}>Keep editing</button><button className="td-danger" onClick={() => { t.setEdits((m) => { const { [key]: _x, ...rest } = m; return rest; }); setAsk(false); leave(); }}>Discard</button><button className="td-primary" onClick={() => { const ok = save(); setAsk(false); if (ok) leave(); }}>Save and close</button></>}>
         <p>Closing without saving drops your edits. If saving fails, the editor stays open with your text.</p>
       </Dialog>, document.querySelector(".tm.td-app, .tm.td-mobile-page") ?? document.body)}
