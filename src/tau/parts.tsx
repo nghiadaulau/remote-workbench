@@ -530,7 +530,7 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
                 const el = e.currentTarget; const atEnd = el.selectionStart === val.length && el.selectionEnd === val.length;
                 if (e.key === "Enter") { submit(); return; }
                 if (e.key === "c" && e.ctrlKey) { setVal(""); setAt(null); return; }
-                if (ghost && atEnd && (e.key === "ArrowRight" || e.key === "End" || e.key === "Tab") && !e.ctrlKey) { e.preventDefault(); setVal(val + ghost); return; }
+                if (ghost && atEnd && (e.key === "ArrowRight" || e.key === "End") && !e.ctrlKey) { e.preventDefault(); setVal(val + ghost); return; }
                 if (ghost && atEnd && e.key === "ArrowRight" && e.ctrlKey) { e.preventDefault(); setVal(val + nextWord(ghost)); return; }
                 if (e.key === "ArrowUp" || e.key === "ArrowDown") {
                   if (!hist.length) return; e.preventDefault();

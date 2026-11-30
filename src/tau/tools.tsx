@@ -1,14 +1,14 @@
 import { Select } from "./select";
 import { plural } from "./copy";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "./icons";
+import { MoreHorizontal, AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "./icons";
 import { initialSnippets, sessionLogs } from "./data";
 import { useTau, type ToolSection } from "./store";
 import { cx } from "./parts";
 import { hostAxes } from "./agents";
 import { Dialog } from "./dialog";
 import { AddHostDialog } from "./addhost";
-import { conflictsFor, crumbs, fmtSize, homeOf, hostLabel, join, jobAction, listDir, parentOf, planTransfer, queueSummary, routeOf, tunnelLine, tunnelUrl, unlockVault, usedBy, nextFreePort, tunnelPorts, type ConflictChoice, type FsEntry, type Job, type Loc, type TunnelKind } from "./hosttools-logic";
+import { conflictsFor, crumbs, fmtSize, homeOf, hostLabel, join, jobAction, listDir, parentOf, planTransfer, queueSummary, routeOf, tunnelLine, tunnelRoute, tunnelStatus, tunnelUrl, unlockVault, usedBy, nextFreePort, tunnelPorts, type ConflictChoice, type FsEntry, type Job, type Loc, type TunnelKind } from "./hosttools-logic";
 
 const SECTIONS: { id: ToolSection; icon: typeof Server; hint: string }[] = [
   { id: "Hosts", icon: Server, hint: "Connections, identities, runtimes" },
@@ -261,6 +261,19 @@ export function TransferQueue({ onReveal }: { onReveal?: (j: Job) => void }) {
 }
 
 /* ---------- Tunnels ---------- */
+/** Less used tunnel actions behind "…": restart a running tunnel, delete a stopped one. */
+function TunnelMenu({ name, running, onRestart, onDelete }: { name: string; running: boolean; onRestart: () => void; onDelete?: (() => void) | undefined }) {
+  const [open, setOpen] = useState(false); const ref = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (!open) return; const d = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); }; document.addEventListener("pointerdown", d); return () => document.removeEventListener("pointerdown", d); }, [open]);
+  if (!running && !onDelete) return null;
+  return (<span ref={ref} className="td-tn-more">
+    <button aria-label={`More actions for ${name}`} aria-haspopup="menu" aria-expanded={open} data-tip="More" onClick={() => setOpen((v) => !v)}><MoreHorizontal /></button>
+    {open && <div className="td-menu td-side-menu down anim-in" role="menu" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setOpen(false); } }}>
+      {running && <button role="menuitem" className="td-launch-item" onClick={() => { setOpen(false); onRestart(); }}><RefreshCw /><span>Restart</span></button>}
+      {onDelete && <button role="menuitem" className="td-launch-item td-menu-danger" onClick={() => { setOpen(false); onDelete(); }}><Trash2 /><span>Delete</span></button>}
+    </div>}
+  </span>);
+}
 function TunnelsPage({ say }: Nav) {
   const t = useTau(); const [choose, setChoose] = useState<Record<string, string>>({});
   const [nf, setNf] = useState({ name: "", kind: "Local" as TunnelKind, listen: "", target: "127.0.0.1:" });
@@ -272,7 +285,7 @@ function TunnelsPage({ say }: Nav) {
   const host = t.hosts.find((h) => h.id === t.toolsHost)!;
   const copy = (u: string) => { navigator.clipboard?.writeText(u).then(() => say(`Copied ${u}`), () => say(`Copy blocked by the browser: ${u}`)); };
   return (<>
-    <div className="td-ht-head"><h3>Tunnels{t.toolsHost !== "local" ? ` on ${host.name}` : ""}</h3><div className="td-ht-actions"><button disabled={host.kind === "local"} data-reason="Pick an SSH host as target" onClick={() => setAdding(true)}><Plus /> New tunnel</button></div></div>
+    <div className="td-ht-head td-tn-head"><h3>Tunnels{t.toolsHost !== "local" ? ` on ${host.name}` : ""}<span className="td-tn-count">{list.length}</span></h3><button className="td-primary" disabled={host.kind === "local"} data-reason="Pick an SSH host as target" onClick={() => setAdding(true)}><Plus /> New</button></div>
     {adding && <div className="td-ht-card" role="group" aria-label="New tunnel">
       <div className="td-form-row"><label className="td-field">Name<input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} placeholder="Grafana" /></label>
         <label className="td-field">Type<Select value={nf.kind} onChange={(e) => setNf({ ...nf, kind: e.target.value as TunnelKind })}><option>Local</option><option>Remote</option><option>Dynamic</option></Select></label></div>
@@ -281,22 +294,29 @@ function TunnelsPage({ say }: Nav) {
       <div className="td-ht-actions"><button onClick={() => setAdding(false)}>Cancel</button><button className="td-primary" disabled={!nf.name.trim() || !!listenErr || !!targetErr} data-reason={!nf.name.trim() ? "Name the tunnel" : listenErr || targetErr} onClick={() => { t.setTunnels((ts) => [...ts, { id: `tn${Date.now()}`, name: nf.name.trim(), hostId: host.id, kind: nf.kind, listen: Number(nf.listen), target: nf.kind === "Dynamic" ? "any" : nf.target, state: "stopped", service: "unknown", users: [] }]); setAdding(false); say(`${nf.name} saved. Not started.`); setNf({ name: "", kind: "Local", listen: "", target: "127.0.0.1:" }); }}>Save tunnel</button></div>
     </div>}
     {!list.length ? <div className="td-ht-empty"><Network /><span>No tunnels saved for {host.name}.</span><button onClick={() => setAdding(true)}>New tunnel</button></div> :
-      <ul className="td-ht-rows">{list.map((x) => {
+      <ul className="td-tn-list">{list.map((x) => {
         const port = t.ports.find((p) => p.id === x.portId); const free = nextFreePort(x.listen, used);
-        return (<li key={x.id} className="td-tunnel">
-          <div className="td-tunnel-main"><strong>{x.name}</strong><span className="td-mono td-small">{x.kind === "Remote" ? `${x.hostId}:${x.listen} → This computer ${x.target}` : x.kind === "Dynamic" ? `This computer:${x.listen} → SOCKS via ${x.hostId}` : `This computer:${x.listen} → ${x.hostId} ${x.target}`}</span>
-            <span className={cx("td-small", x.state === "conflict" ? "td-red" : x.state === "running" && x.service === "not responding" ? "td-amber" : x.state === "running" ? "td-green" : "td-muted")}>{tunnelLine(x)}{x.users.length ? `. Used by ${plural(x.users.length, "preview tab")}` : ""}</span>
-            {x.state === "conflict" && <div className="td-ht-actions"><button className="td-primary" onClick={() => { t.setTunnelOn(x.id, true, free); say(`${x.name} started on ${free}`); }}>Use {free}</button>
-              <label className="td-inline-port">Choose port<input inputMode="numeric" aria-label={`Port for ${x.name}`} value={choose[x.id] ?? ""} onChange={(e) => setChoose((m) => ({ ...m, [x.id]: e.target.value }))} /></label>
-              <button disabled={!!pErr(choose[x.id] ?? "")} data-reason={pErr(choose[x.id] ?? "")} onClick={() => t.setTunnelOn(x.id, true, Number(choose[x.id]))}>Start on {choose[x.id] || "…"}</button></div>}
+        const st = tunnelStatus(x); const on = x.state === "running"; const hostName = t.hosts.find((h) => h.id === x.hostId)?.name ?? x.hostId;
+        const offline = t.hosts.find((h) => h.id === x.hostId)?.status !== "connected";
+        const full = `${tunnelLine(x)}${x.users.length ? `. Used by ${plural(x.users.length, "preview tab")}` : ""}`;
+        return (<li key={x.id} className={cx("td-tn", `tn-${st.tone}`)} aria-label={`${x.name}: ${tunnelRoute(x, hostName)}. ${full}`}>
+          <span className="td-tn-dot" aria-hidden />
+          <div className="td-tn-main">
+            <div className="td-tn-top"><strong className="td-trunc">{x.name}</strong><span className={cx("td-tn-pill", `tn-${st.tone}`)} data-tip={full}>{st.label}</span>{x.users.length > 0 && <span className="td-tn-uses" data-tip={`Used by ${plural(x.users.length, "preview tab")}`}>{x.users.length} {x.users.length === 1 ? "tab" : "tabs"}</span>}</div>
+            <span className="td-tn-route td-mono td-trunc" title={tunnelRoute(x, hostName)}>{tunnelRoute(x, hostName)}</span>
+            {st.hint && <span className={cx("td-tn-hint", `tn-${st.tone}`)}>{st.hint}</span>}
+            {x.state === "conflict" && <div className="td-tn-fix">
+              <button className="td-primary" onClick={() => { t.setTunnelOn(x.id, true, free); say(`${x.name} started on ${free}`); }}>Use {free}</button>
+              <input inputMode="numeric" aria-label={`Port for ${x.name}`} placeholder="Port" value={choose[x.id] ?? ""} onChange={(e) => setChoose((m) => ({ ...m, [x.id]: e.target.value }))} />
+              <button disabled={!!pErr(choose[x.id] ?? "")} data-reason={pErr(choose[x.id] ?? "")} onClick={() => t.setTunnelOn(x.id, true, Number(choose[x.id]))}>Start</button>
+            </div>}
           </div>
-          <div className="td-ht-actions">
-            {x.state === "running" ? <><button onClick={() => { t.setTunnelOn(x.id, false); say(`${x.name} stopped${x.users.length ? `. ${plural(x.users.length, "preview tab")} will show the service as unreachable` : ""}`); }}><Square /> Stop</button>
-              <button onClick={() => { t.setTunnelOn(x.id, false); t.setTunnelOn(x.id, true); say(`${x.name} restarted on ${x.listen}`); }}><RefreshCw /> Restart</button></>
-              : x.state === "stopped" ? <button disabled={t.hosts.find((h) => h.id === x.hostId)?.status !== "connected"} data-reason={`${x.hostId} is offline`} onClick={() => { t.setTunnelOn(x.id, true); }}><Play /> Start</button> : null}
-            {x.kind !== "Dynamic" && <button disabled={x.state !== "running"} data-reason="Start the tunnel first" onClick={() => copy(tunnelUrl(x))}><Copy /> Copy URL</button>}
-            {port?.preview && <button disabled={x.state !== "running"} data-reason="Start the tunnel first" onClick={() => t.openRouteTab("preview", port.projectId)}><Globe /> Open preview</button>}
-            {x.state === "stopped" && <button aria-label={`Delete ${x.name}`} data-tip="Delete saved tunnel" onClick={() => t.setTunnels((ts) => ts.filter((y) => y.id !== x.id))}><Trash2 /></button>}
+          <div className="td-tn-acts">
+            {port?.preview && <button className="td-tn-open" disabled={!on} data-reason="Start the tunnel first" data-tip="Open preview" aria-label={`Open preview of ${x.name}`} onClick={() => t.openRouteTab("preview", port.projectId)}><Globe /></button>}
+            {x.kind !== "Dynamic" && <button disabled={!on} data-reason="Start the tunnel first" data-tip={`Copy ${tunnelUrl(x)}`} aria-label={`Copy URL of ${x.name}`} onClick={() => copy(tunnelUrl(x))}><Copy /></button>}
+            {on ? <button className="td-tn-toggle on" data-tip="Stop" aria-label={`Stop ${x.name}`} onClick={() => { t.setTunnelOn(x.id, false); say(`${x.name} stopped${x.users.length ? `. ${plural(x.users.length, "preview tab")} will show the service as unreachable` : ""}`); }}><Square /></button>
+              : x.state === "stopped" ? <button className="td-tn-toggle" disabled={offline} data-reason={`${hostName} is offline`} data-tip="Start" aria-label={`Start ${x.name}`} onClick={() => t.setTunnelOn(x.id, true)}><Play /></button> : null}
+            <TunnelMenu name={x.name} running={on} onRestart={() => { t.setTunnelOn(x.id, false); t.setTunnelOn(x.id, true); say(`${x.name} restarted on ${x.listen}`); }} onDelete={x.state === "stopped" ? () => t.setTunnels((ts) => ts.filter((y) => y.id !== x.id)) : undefined} />
           </div>
         </li>);
       })}</ul>}

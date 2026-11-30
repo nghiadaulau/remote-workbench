@@ -278,3 +278,20 @@ describe("terminal autosuggestions", () => {
     expect(nextWord(" -u origin main")).toBe(" -u");
   });
 });
+
+import { tunnelRoute, tunnelStatus, type Tunnel } from "@/tau/hosttools-logic";
+describe("tunnel rows", () => {
+  const base: Tunnel = { id: "t", name: "Web", hostId: "dev-box", kind: "Local", listen: 4310, target: "127.0.0.1:3000", state: "running", service: "answering", users: [] };
+  it("shows the route in one short line for each kind", () => {
+    expect(tunnelRoute(base)).toBe("localhost:4310 → dev-box:3000");
+    expect(tunnelRoute({ ...base, target: "db.internal:5432" })).toBe("localhost:4310 → dev-box → db.internal:5432");
+    expect(tunnelRoute({ ...base, kind: "Remote" })).toBe("dev-box:4310 → localhost:3000");
+    expect(tunnelRoute({ ...base, kind: "Dynamic" })).toBe("SOCKS localhost:4310 via dev-box");
+  });
+  it("keeps the tunnel's state and the service's apart", () => {
+    expect(tunnelStatus(base)).toEqual({ tone: "ok", label: "Running" });
+    expect(tunnelStatus({ ...base, service: "not responding" })).toMatchObject({ tone: "warn", label: "Running", hint: "No reply from the service" });
+    expect(tunnelStatus({ ...base, state: "stopped" })).toEqual({ tone: "off", label: "Stopped" });
+    expect(tunnelStatus({ ...base, state: "conflict", conflict: "4310 is in use by node.exe" })).toMatchObject({ tone: "err", label: "Port in use" });
+  });
+});

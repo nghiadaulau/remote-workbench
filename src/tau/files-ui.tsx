@@ -92,12 +92,13 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
       {inlineErr && inline.value && <span className="td-field-err">{inlineErr}</span>}
     </div>);
   return (<div className="td-tree-wrap">
-    <TreeHead listed={listed} />
-    <div className="td-tree-tools">
-      <label className="td-search"><Search /><input aria-label={`Filter files in ${p.name}`} placeholder="Filter files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} /></label>
+    <TreeHead listed={listed} tools={<>
       <button aria-label="Refresh" data-tip="Refresh listing" onClick={() => { setListed("Listing…"); setTimeout(() => setListed(`Listed just now, ${rows.length} visible`), 500); }}><RefreshCw /></button>
       <button aria-label="Collapse all folders" data-tip="Collapse all" onClick={() => setOpen(() => [])}><ChevronsDownUp /></button>
       <button aria-label={t.showHidden ? "Hide hidden files" : "Show hidden files"} aria-pressed={t.showHidden} data-tip={t.showHidden ? "Hide hidden files" : "Show hidden files"} onClick={() => t.setShowHidden(!t.showHidden)}>{t.showHidden ? <Eye /> : <EyeOff />}</button>
+    </>} />
+    <div className="td-tree-tools">
+      <label className="td-search"><Search /><input aria-label={`Filter files in ${p.name}`} placeholder="Filter files" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === "Escape" && q) { e.stopPropagation(); setQ(""); } }} /></label>
     </div>
     <div ref={list} className="td-tree" role="tree" aria-label={`Files in ${p.name}`}>
       {inline && !inline.dir && inline.kind !== "rename" && inlineRow(0)}
@@ -132,13 +133,15 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   </div>);
 }
 
-function TreeHead({ listed }: { listed: string }) {
+function TreeHead({ listed, tools }: { listed: string; tools?: React.ReactNode }) {
   const t = useTau(); const p = t.project;
   const h = t.hosts.find((x) => x.id === p.hostId); const segs = rootCrumbs(p.path);
   return (<div className="td-tree-head td-fh">
-    <div className="td-fh-top"><strong className="td-trunc" title={p.name}>{p.name}</strong>{p.branch ? <span className="td-tree-branch"><GitBranch />{p.branch}</span> : <span className="td-dim td-fh-norepo">Not a repository</span>}</div>
-    <nav className="td-tree-crumbs td-fh-path" aria-label="Current folder" title={p.path}><span>{h?.kind === "local" ? "This computer" : h?.name}</span>{segs.map((c, i) => <span key={i} className={cx(i === segs.length - 1 && "cur")}><ChevronRight aria-hidden />{c}</span>)}</nav>
-    {listed && <span className="td-dim td-fh-listed" role="status">{listed}</span>}
+    <div className="td-fh-row">
+      <nav className="td-tree-crumbs td-fh-path" aria-label="Current folder" title={`${h?.kind === "local" ? "This computer" : h?.name}: ${p.path}`}><span>{h?.kind === "local" ? "This computer" : h?.name}</span>{segs.map((c, i) => <span key={i} className={cx(i === segs.length - 1 && "cur")}><ChevronRight aria-hidden />{c}</span>)}</nav>
+      {tools && <span className="td-fh-acts">{tools}</span>}
+    </div>
+    <div className="td-fh-meta">{p.branch ? <span className="td-fh-branch" title={p.branch}><GitBranch aria-hidden />{p.branch}</span> : <span>Not a repository</span>}{listed && <span role="status">{listed}</span>}</div>
   </div>);
 }
 
@@ -213,11 +216,8 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
       })}
     </div>
     <div className="td-commit td-ch-commit">
-      <textarea aria-label="Commit message" placeholder={`Message for ${p.branch} (Ctrl+Enter to commit)`} rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !err) commit(); }} />
-      <div className="td-ch-commit-row">
-        <span className="td-dim">{staged.length ? `${plural(staged.length, "file")} staged` : "Nothing staged"}</span>
-        <button className="td-primary" disabled={!!err} data-reason={err ?? undefined} onClick={commit}><GitCommitHorizontal /> Commit</button>
-      </div>
+      <textarea aria-label={`Commit message for ${p.branch}`} placeholder="Message" rows={2} value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !err) commit(); }} />
+      <button className="td-primary td-ch-commit-btn" disabled={!!err} data-reason={err ?? undefined} aria-keyshortcuts="Control+Enter" data-tip="Ctrl+Enter" onClick={commit}><GitCommitHorizontal />Commit{staged.length > 0 && <span className="td-ch-commit-n" aria-label={`${plural(staged.length, "staged file")}`}>{staged.length}</span>}</button>
     </div>
   </div>);
   function commit() {

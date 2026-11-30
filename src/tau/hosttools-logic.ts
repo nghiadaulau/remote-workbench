@@ -163,3 +163,24 @@ export function shareLine(s: Share | undefined): string | null {
   if (!on.length) return "Shared. Nobody has joined yet.";
   return on.length === 1 ? `${on[0]!.name} is viewing` : `${on.map((p) => p.name).join(", ")} are viewing`;
 }
+
+/** The route a tunnel opens, short: `localhost:4310 → dev-box:3000`. */
+export function tunnelRoute(t: Tunnel, hostName = t.hostId): string {
+  const port = t.target.split(":").pop();
+  const far = /^(127\.0\.0\.1|localhost)$/.test(t.target.split(":")[0] ?? "") ? `${hostName}:${port}` : `${hostName} → ${t.target}`;
+  if (t.kind === "Dynamic") return `SOCKS localhost:${t.listen} via ${hostName}`;
+  if (t.kind === "Remote") return `${hostName}:${t.listen} → localhost:${port}`;
+  return `localhost:${t.listen} → ${far}`;
+}
+/**
+ * A tunnel's state in a word or two, kept apart from its service (spec 14.1): the tunnel can run while the service
+ * behind it does not answer. `tone` picks the colour; `label` is the pill; `hint` names the service problem.
+ */
+export function tunnelStatus(t: Tunnel): { tone: "ok" | "warn" | "err" | "off"; label: string; hint?: string } {
+  if (t.state === "conflict") return { tone: "err", label: "Port in use", hint: t.conflict ?? "" };
+  if (t.state === "stopped") return { tone: "off", label: "Stopped" };
+  if (t.kind === "Dynamic") return { tone: "ok", label: "Running" };
+  if (t.service === "not responding") return { tone: "warn", label: "Running", hint: "No reply from the service" };
+  if (t.service === "unknown") return { tone: "ok", label: "Running", hint: "Service not checked" };
+  return { tone: "ok", label: "Running" };
+}

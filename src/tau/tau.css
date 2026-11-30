@@ -2071,3 +2071,59 @@
 .tm .td-ch-dir{flex:1 1 0}
 .tm .td-ch-row .td-change-open{overflow:hidden}
 .tm .td-ch-gtoggle:hover{background:none!important}
+
+/* ---------- Tunnels: one calm row each, like a Ports panel ---------- */
+.tm .td-tn-head{display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3)}
+.tm .td-tn-head h3{display:flex;align-items:center;gap:8px}
+.tm .td-tn-count{padding:0 7px;border-radius:999px;background:var(--tm-hover);font-size:var(--fs-2xs);font-weight:var(--fw-medium);color:var(--tm-muted);line-height:18px}
+.tm .td-tn-head .td-primary{height:28px!important;min-height:28px!important;padding:0 12px!important;font-size:var(--fs-xs)!important}
+.tm .td-tn-list{list-style:none;margin:8px 0 0;padding:0;border:1px solid var(--tm-line);border-radius:var(--r-md);overflow:hidden}
+.tm .td-tn{display:flex;align-items:flex-start;gap:10px;padding:10px 10px 10px 14px;border-top:1px solid var(--tm-line)}
+.tm .td-tn:first-child{border-top:0}
+.tm .td-tn:hover{background:var(--tm-hover)}
+.tm .td-tn-dot{width:8px;height:8px;border-radius:50%;margin-top:6px;flex-shrink:0;background:var(--tm-dim)}
+.tm .td-tn.tn-ok .td-tn-dot{background:var(--git-a)}.tm .td-tn.tn-warn .td-tn-dot{background:var(--git-m)}.tm .td-tn.tn-err .td-tn-dot{background:var(--git-d)}
+.tm .td-tn-main{flex:1;min-width:0;display:grid;gap:2px}
+.tm .td-tn-top{display:flex;align-items:center;gap:8px;min-width:0}
+.tm .td-tn-top>strong{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--tm-text);min-width:0}
+.tm .td-tn-pill{flex-shrink:0;padding:0 7px;border-radius:999px;font-size:var(--fs-2xs);font-weight:var(--fw-medium);line-height:18px;background:var(--tm-hover);color:var(--tm-muted)}
+.tm .td-tn-pill.tn-ok{color:var(--git-a);background:color-mix(in oklch,var(--git-a) 14%,transparent)}
+.tm .td-tn-pill.tn-warn{color:var(--git-m);background:color-mix(in oklch,var(--git-m) 14%,transparent)}
+.tm .td-tn-pill.tn-err{color:var(--git-d);background:color-mix(in oklch,var(--git-d) 14%,transparent)}
+.tm .td-tn-uses{flex-shrink:0;font-size:var(--fs-2xs);color:var(--tm-dim)}
+.tm .td-tn-route{font-size:var(--fs-xs);color:var(--tm-muted)}
+.tm .td-tn-hint{font-size:var(--fs-xs)}
+.tm .td-tn-hint.tn-warn{color:var(--git-m)}.tm .td-tn-hint.tn-err{color:var(--git-d)}.tm .td-tn-hint.tn-ok{color:var(--tm-dim)}
+.tm .td-tn-fix{display:flex;align-items:center;gap:6px;margin-top:6px}
+.tm .td-tn-fix input{width:72px;height:28px;padding:0 8px;border:1px solid var(--tm-line);border-radius:var(--r-sm);background:var(--tm-pane);color:var(--tm-text);font-family:var(--font-mono);font-size:var(--fs-xs)}
+.tm .td-tn-fix button{height:28px!important;min-height:28px!important;padding:0 10px!important;font-size:var(--fs-xs)!important;border:1px solid var(--tm-line-strong);border-radius:var(--r-md)}
+.tm .td-tn-acts{display:flex;align-items:center;gap:2px;flex-shrink:0}
+.tm .td-tn-acts>button,.tm .td-tn-more>button{width:30px;height:30px;min-height:0;padding:0!important;display:grid;place-items:center;border:0!important;border-radius:var(--r-sm);background:none;color:var(--tm-muted)}
+.tm .td-tn-acts>button:hover:not(:disabled),.tm .td-tn-more>button:hover{background:var(--tm-select);color:var(--tm-text)}
+.tm .td-tn-acts>button:disabled{opacity:.35}
+.tm .td-tn-acts svg{width:15px;height:15px}
+.tm .td-tn-toggle:not(.on):not(:disabled){color:var(--git-a)!important}
+.tm .td-tn-toggle.on{color:var(--tm-text-2)}
+.tm .td-tn-more{position:relative}
+.tm .td-tn-more .td-menu{right:0;left:auto;min-width:150px}
+
+/* Files header: one path row with its actions, the branch as quiet text, the filter full width. */
+.tm .td-fh{gap:0;padding:8px 8px 6px 12px}
+.tm .td-fh-row{display:flex;align-items:center;gap:4px;min-width:0}
+.tm .td-fh-row .td-fh-path{flex:1;min-width:0;font-size:var(--fs-xs);color:var(--tm-muted)}
+.tm .td-fh-row .td-fh-path .cur{color:var(--tm-text);font-weight:var(--fw-medium)}
+.tm .td-fh-acts{display:inline-flex;gap:0;flex-shrink:0}
+.tm .td-fh-acts>button{width:24px;height:24px;min-height:0;padding:0!important;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--tm-dim)}
+.tm .td-fh-acts>button:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-fh-acts>button svg{width:13px;height:13px}
+.tm .td-fh-meta{display:flex;align-items:center;gap:10px;min-width:0;margin-top:1px;font-size:var(--fs-2xs);color:var(--tm-dim)}
+.tm .td-fh-branch{display:inline-flex;align-items:center;gap:4px;min-width:0;font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm .td-fh-branch svg{width:11px;height:11px;flex-shrink:0}
+.tm .td-tree-wrap .td-tree-tools{padding:2px 8px 8px}
+.tm .td-tree-wrap .td-tree-tools .td-search{margin:0}
+/* Commit: a message box and one full-width button with the staged count. */
+.tm .td-ch-commit{gap:6px;padding:8px 8px 10px}
+.tm .td-ch-commit textarea{min-height:48px}
+.tm .td-ch-commit-btn{width:100%;justify-content:center}
+.tm .td-ch-commit-n{min-width:18px;padding:0 5px;border-radius:999px;background:rgb(255 255 255 / .22);font-size:var(--fs-2xs);line-height:16px;text-align:center}
+.tm .td-ch-commit-btn:disabled .td-ch-commit-n{background:var(--tm-hover)}
