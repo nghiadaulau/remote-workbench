@@ -52,8 +52,10 @@ import { hostSections } from "@/tau/parts";
 describe("sidebar sections", () => {
   it("puts This computer first, then remote hosts by group in first-seen order", () => {
     const secs = hostSections(HOSTS);
-    expect(secs[0]).toMatchObject({ id: "local", label: "This computer" });
-    expect(secs.map((s) => s.label)).toEqual(["This computer", "Development", "Production", "Edge", "Home lab"]);
+    expect(secs[0]).toMatchObject({ id: "local" });
+    expect(secs[0]!.label).toBeUndefined();
+    expect(secs[0]!.hosts.map((h) => h.name)).toEqual(["This computer"]);
+    expect(secs.map((s) => s.label)).toEqual([undefined, "Development", "Production", "Edge", "Home lab"]);
     expect(secs.flatMap((s) => s.hosts).length).toBe(HOSTS.length);
   });
   it("marks a section production when any of its hosts is production", () => {
@@ -61,8 +63,8 @@ describe("sidebar sections", () => {
     expect(secs.find((s) => s.label === "Production")?.production).toBe(true);
     expect(secs.find((s) => s.label === "Development")?.production).toBe(false);
   });
-  it("puts ungrouped remote hosts under Hosts", () => {
+  it("gives ungrouped remote hosts no heading, so a user without groups sees a flat list", () => {
     const { group: _g, ...rest } = HOSTS[1]!; const h = { ...rest, id: "x" };
-    expect(hostSections([h]).map((s) => s.label)).toEqual(["Hosts"]);
+    expect(hostSections([HOSTS[0]!, h]).map((s) => s.label)).toEqual([undefined, undefined]);
   });
 });

@@ -1,0 +1,91 @@
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
+import type { ReactNode } from "react";
+import { TauProvider, useTau } from "@/tau/store";
+import { HOME_PROJECT, hosts as HOSTS, projects as PROJECTS } from "@/tau/data";
+import { checkProjectPath, projectNameFrom } from "@/tau/projects-logic";
+import { Overlays, Sidebar } from "@/tau/parts";
+
+const wrap = ({ children }: { children: ReactNode }) => <TauProvider>{children}</TauProvider>;
+beforeEach(() => localStorage.clear());
+const host = (id: string) => HOSTS.find((h) => h.id === id)!;
+
+describe("project paths", () => {
+  it("names a project after its folder on both kinds of host", () => {
+    expect(projectNameFrom("/srv/app/")).toBe("app");
+    expect(projectNameFrom("C:\\work\\api")).toBe("api");
+    expect(projectNameFrom("~")).toBe("~");
+  });
+  it("needs a full path, one project per folder, and a host that answers", () => {
+    expect(checkProjectPath(host("dev-box"), "", PROJECTS)).toMatchObject({ ok: false, reason: "Enter a folder path" });
+    expect(checkProjectPath(host("dev-box"), "srv/app", PROJECTS).ok).toBe(false);
+    expect(checkProjectPath(host("local"), "C:\\work\\new", PROJECTS).ok).toBe(true);
+    expect(checkProjectPath(host("dev-box"), "/srv/new-app", PROJECTS).ok).toBe(true);
+    const taken = PROJECTS.find((p) => p.hostId === "dev-box")!;
+    expect(checkProjectPath(host("dev-box"), `${taken.path}/`, PROJECTS)).toMatchObject({ ok: false, existing: taken.id });
+    expect(checkProjectPath(host("dev-box"), taken.path, PROJECTS, taken.id).ok).toBe(true);
+    expect(checkProjectPath(host("staging"), "/srv/api2", PROJECTS)).toMatchObject({ ok: false, reason: "Cannot check the folder: staging is offline" });
+  });
+});
+
+describe("project actions in the store", () => {
+  it("adds, renames, moves and removes a project without touching tabs elsewhere", () => {
+    const { result } = renderHook(() => useTau(), { wrapper: wrap });
+    let id = "";
+    act(() => { id = result.current.addProject("dev-box", "/srv/new-app", "new-app"); });
+    expect(result.current.projects.find((p) => p.id === id)).toMatchObject({ hostId: "dev-box", path: "/srv/new-app", source: "manual" });
+    expect(result.current.project.id).toBe(id);
+    act(() => result.current.updateProject(id, { name: "New app" }));
+    act(() => result.current.updateProject(id, { path: "/srv/new" }));
+    expect(result.current.projects.find((p) => p.id === id)).toMatchObject({ name: "New app", path: "/srv/new" });
+    act(() => result.current.removeProject(id));
+    expect(result.current.projects.some((p) => p.id === id)).toBe(false);
+    expect(result.current.project.id).toBe(HOME_PROJECT);
+  });
+  it("never removes Home", () => {
+    const { result } = renderHook(() => useTau(), { wrapper: wrap });
+    act(() => result.current.removeProject(HOME_PROJECT));
+    expect(result.current.projects.some((p) => p.id === HOME_PROJECT)).toBe(true);
+  });
+});
+
+describe("sidebar menus", () => {
+  const app = () => render(<TauProvider><div className="tm"><Sidebar /><Overlays /></div></TauProvider>);
+  it("shows This computer as a host row, and headings only for host groups", () => {
+    app();
+    expect(screen.getByRole("button", { name: /projects on This computer/ })).toBeTruthy();
+    expect(screen.queryByText("This computer", { selector: ".td-tree-section-label" })).toBeNull();
+    expect(screen.getByText("Production", { selector: ".td-tree-section-label" })).toBeTruthy();
+  });
+  it("right-click on a host opens its actions; This computer has no Delete", () => {
+    app();
+    fireEvent.contextMenu(screen.getByRole("button", { name: /projects on dev-box/ }));
+    const m = screen.getByRole("menu", { name: "dev-box actions" });
+    for (const l of ["Add project…", "New terminal", "Disconnect", "Rescan sessions", "Copy address", "Host settings", "Delete host…"]) expect(within(m).getByRole("menuitem", { name: new RegExp(`^${l.replace("…", "…")}`) })).toBeTruthy();
+    fireEvent.keyDown(m, { key: "Escape" });
+    fireEvent.contextMenu(screen.getByRole("button", { name: /projects on This computer/ }));
+    const lm = screen.getByRole("menu", { name: "This computer actions" });
+    expect(within(lm).queryByRole("menuitem", { name: /Delete host/ })).toBeNull();
+  });
+  it("right-click on a project offers rename, change path and remove; Home cannot be removed", () => {
+    app();
+    fireEvent.contextMenu(screen.getByRole("button", { name: "Home" }).closest(".td-project-row")!);
+    const m = screen.getByRole("menu", { name: "Home actions" });
+    expect(within(m).getByRole("menuitem", { name: /Rename/ })).toBeTruthy();
+    expect((within(m).getByRole("menuitem", { name: /Remove from workspace/ }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("Shift+F10 opens the same project menu from the keyboard", () => {
+    app();
+    fireEvent.keyDown(screen.getByRole("button", { name: "tauminus" }), { key: "F10", shiftKey: true });
+    expect(screen.getByRole("menu", { name: "tauminus actions" })).toBeTruthy();
+  });
+  it("adds a project from the Hosts header", () => {
+    app();
+    fireEvent.click(screen.getAllByRole("button", { name: "Add project" })[0]!);
+    const dlg = screen.getByRole("dialog");
+    fireEvent.change(within(dlg).getByLabelText("Folder"), { target: { value: "C:\\work\\scratch" } });
+    expect(within(dlg).getByText(/Folder found on This computer/)).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Add project" }));
+    expect(screen.getByRole("button", { name: "scratch" })).toBeTruthy();
+  });
+});

@@ -1,4 +1,4 @@
-import { LayoutTemplate, Bot, Columns2, Folder, FolderSync, Globe, Network, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon, agentIconFor } from "./icons";
+import { LayoutTemplate, Bot, Columns2, Folder, FolderSync, Globe, Network, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon, agentIconFor, FolderPlus } from "./icons";
 import { AGENTS, type Host, type Project } from "./data";
 import { canLaunchAgent, shortcutLabel, type Platform, type ThemePref, type ToolSection } from "./store";
 
@@ -19,7 +19,7 @@ export interface CommandCtx {
   rescan?: (hostId: string) => void; scanning?: Record<string, boolean>;
   sessions?: { id: string; name: string; agent: string; target: string; status: string; disabled?: string }[]; goSession?: (id: string) => void;
   newLocalTerminal: () => void; newShellTab: (s?: string) => void; newAgentTab: (a: string) => unknown; toggleSplit: () => void; setNavOpen: (v: boolean) => void; setInspectorOpen: (v: boolean) => void;
-  openRouteTab: (k: "preview" | "settings") => void; openProject: (id: string, tabId?: string) => void; reconnect: (id: string) => void; addHost: () => void; openTools: (s: ToolSection) => void; openAttention: () => void; setTheme: (t: ThemePref) => void;
+  openRouteTab: (k: "preview" | "settings") => void; openProject: (id: string, tabId?: string) => void; reconnect: (id: string) => void; addHost: () => void; addProject?: () => void; openTools: (s: ToolSection) => void; openAttention: () => void; setTheme: (t: ThemePref) => void;
 }
 
 export function buildCommands(c: CommandCtx): Command[] {
@@ -48,6 +48,7 @@ export function buildCommands(c: CommandCtx): Command[] {
     })),
     ...(c.rescan ? c.hosts.filter((h) => h.kind !== "local").map((h): Command => ({ id: `tools.rescan.${h.id}`, group: "Host tools", label: `Rescan sessions on ${h.name}`, target: "tmux / Herdr", keywords: "rescan discover tmux herdr preflight sessions", icon: RefreshCw, ...(c.scanning?.[h.id] ? { disabled: "Scan already running" } : h.status !== "connected" ? { disabled: `${h.name} is ${h.status}` } : {}), run: () => c.rescan?.(h.id) })) : []),
     { id: "tools.hosts", group: "Host tools", label: "Host tools", keywords: "tools hosts manage connections", icon: Wrench, run: () => c.openTools("Hosts") },
+    ...(c.addProject ? [{ id: "proj.add", group: "Project & sessions", label: "Add project", target: "A folder on any host", keywords: "add project open folder new project workspace path directory", icon: FolderPlus, run: c.addProject } as Command] : []),
     { id: "tools.addhost", group: "Host tools", label: "Add host", target: "Connect over SSH or import ~/.ssh/config", keywords: "add host new host connect ssh server machine remote import config", icon: Server, run: c.addHost },
     { id: "tools.sftp", group: "Host tools", label: "SFTP transfers", keywords: "sftp files upload download copy transfer scp", icon: FolderSync, run: () => c.openTools("SFTP") },
     { id: "tools.keys", group: "Host tools", label: "Keys & vaults", keywords: "keys key identity vault unlock fingerprint credentials", icon: KeyRound, run: () => c.openTools("Keys & vaults") },

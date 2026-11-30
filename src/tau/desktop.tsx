@@ -51,7 +51,7 @@ function WorkInner() {
   const t = useTau(); const tab = t.tab;
   if (t.doc) return <div className="td-workarea"><DocumentView /></div>;
   if (!tab) return (
-    <div className="td-workarea"><div className="td-center-empty"><strong>No open tabs in {t.project.name}</strong><span>{t.project.path} on {t.host.name}</span><button className="td-primary" onClick={() => t.newShellTab()}><TerminalIcon /> New {t.shells[t.host.id]} terminal</button></div></div>
+    <div className="td-workarea"><div className="td-center-empty"><strong>No open tabs in {t.project.name}</strong><span>{t.project.path} on {t.host.name}</span><span className="td-center-actions"><button className="td-primary" onClick={() => t.newShellTab()}><TerminalIcon /> Open terminal</button><button onClick={() => t.setLauncher(true)}>New tab…</button></span></div></div>
   );
   if (tab.type === "preview") return <div className="td-workarea"><PreviewView /></div>;
   if (tab.type === "settings") return <div className="td-workarea"><HostSettings /></div>;
@@ -62,7 +62,7 @@ function WorkInner() {
     <div className="td-workarea">
       {t.firstLaunch && !t.hintDismissed && t.project.hostId === "local" && (
         <div className="td-hint" style={{ marginBottom: 7 }}>Local shell ready. Optional:
-          <button onClick={() => t.setOverlay({ kind: "addhost" })}>Connect SSH host</button><button onClick={() => t.openProject("local-tauminus")}>Open a project</button>
+          <button onClick={() => t.setOverlay({ kind: "addhost" })}>Connect SSH host</button><button onClick={() => t.setOverlay({ kind: "project", mode: "add", hostId: "local" })}>Open a project</button>
           <button className="td-hint-close" aria-label="Dismiss hint" onClick={() => t.setHintDismissed(true)}><X /></button></div>
       )}
       <WindowSwitcher tab={tab} />

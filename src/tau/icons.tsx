@@ -5,6 +5,8 @@
  * `weight` is the Phosphor axis: attention/status icons pass weight="bold" or "fill".
  */
 import {
+  PencilSimple as Pencil,
+  FolderPlus,
   DotsThreeVertical as DotsVertical,
   ArrowClockwise as RotateCw,
   ArrowCounterClockwise as RotateCcw,
@@ -135,7 +137,7 @@ import {
 const TerminalIcon = Terminal;
 
 export {
-  AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowRightLeft, ArrowUp, ArrowUpRight,
+  Pencil, FolderPlus,  AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowRightLeft, ArrowUp, ArrowUpRight,
   Asterisk, Ban, BatteryMedium, Bot, Boxes, Check, ChevronDown, ChevronLeft, ChevronRight,
   ChevronsDownUp, ChevronsUpDown, CircleAlert, CircleHelp, CircleCheck, CircleDashed, CircleDot,
   CirclePause, CircleQuestionMark, CircleSlash, CircleStop, CircleX, Code, Columns2, Copy,

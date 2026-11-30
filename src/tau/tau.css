@@ -1701,3 +1701,33 @@
 .tm .td-nav-tree .td-tree-children{margin-top:0;padding-top:0}
 .tm .td-nav-tree .td-tree-children>.td-project-card:first-child{margin-top:0}
 .tm .td-nav-tree .td-host+.td-host{margin-top:2px}
+
+/* Row actions: "+" and "…" show on hover and keyboard focus; the row's right-click opens the same menu. */
+.tm .td-nav-tree .td-host-menu,.tm .td-nav-tree .td-card-menu{display:inline-flex;align-items:center;gap:0;margin-left:auto;flex-shrink:0}
+.tm .td-nav-tree .td-host-menu>button,.tm .td-nav-tree .td-card-menu>button{width:20px;height:20px;display:inline-grid;place-items:center;border-radius:var(--r-sm);color:var(--tm-dim);opacity:0}
+.tm .td-nav-tree .td-host-menu>button svg,.tm .td-nav-tree .td-card-menu>button svg{width:13px;height:13px}
+.tm .td-nav-tree .td-host-row:hover .td-host-menu>button,.tm .td-nav-tree .td-host-row:focus-within .td-host-menu>button,.tm .td-nav-tree .td-host-menu>button[aria-expanded="true"],
+.tm .td-nav-tree .td-project-row:hover .td-card-menu>button,.tm .td-nav-tree .td-project-row:focus-within .td-card-menu>button,.tm .td-nav-tree .td-card-menu>button[aria-expanded="true"]{opacity:1}
+.tm .td-nav-tree .td-host-menu>button:hover,.tm .td-nav-tree .td-card-menu>button:hover{color:var(--tm-text);background:var(--tm-hover)}
+@media (pointer:coarse){.tm .td-host-menu>button,.tm .td-card-menu>button{opacity:1}}
+.tm .td-nav-tree .td-host.local .td-host-toggle{color:var(--tm-text)}
+.tm .td-tree-add{display:flex;align-items:center;gap:6px;width:100%;min-height:var(--ctl-h-sm);padding:0 var(--sp-1);border-radius:var(--r-sm);color:var(--tm-dim);font-size:var(--fs-xs)}
+.tm .td-tree-add:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-tree-add svg{width:13px;height:13px}
+.tm .td-menu-danger,.tm .td-menu-danger svg{color:var(--tm-red)}
+.tm .td-center-actions{display:flex;gap:var(--sp-2);justify-content:center}
+.tm .td-project-form{display:grid;gap:var(--sp-3)}
+.tm .td-project-form .td-form-label{display:grid;gap:4px;font-size:var(--fs-xs);color:var(--tm-muted)}
+.tm .td-project-form input,.tm .td-project-form select{height:var(--ctl-h);padding:0 var(--sp-2);border:1px solid var(--tm-line);border-radius:var(--r-sm);background:var(--tm-pane);color:var(--tm-text);font-size:var(--fs-sm)}
+.tm .td-project-form input:focus,.tm .td-project-form select:focus{border-color:var(--tm-muted)}
+.tm .td-form-ok{color:var(--tm-green)}
+.tm .td-form-err{color:var(--tm-red)}
+/* The host name wins over its status: Needs attention shrinks to its icon (the label stays as tooltip and name). */
+.tm .td-nav-tree .td-host-toggle{flex:0 1 auto;min-width:0}
+.tm .td-nav-tree .td-host-row>.td-host-action.amber{font-size:0;gap:0;padding:2px!important}
+.tm .td-nav-tree .td-host-row>.td-host-action.amber svg{width:13px;height:13px}
+.tm .td-center-actions>button:not(.td-primary){border:1px solid var(--tm-line);border-radius:var(--r-sm);padding:0 var(--sp-3);min-height:var(--ctl-h);color:var(--tm-text-2)}
+.tm .td-center-actions>button:not(.td-primary):hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm img.td-avatar{background:none;width:16px;height:16px;border-radius:var(--r-xs)}
+.tm .td-nav-tree .td-host-toggle{flex:0 0 auto;max-width:62%}
+.tm .td-nav-tree .td-host-row>.td-host-action{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}

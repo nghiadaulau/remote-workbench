@@ -1,5 +1,5 @@
 /** Tab origins (Herdr / tmux / plain), project markers, diff tabs and the Herdr-space-gone restore case. Pure and tested. */
-import type { Project, Tab } from "./data";
+import type { Host, Project, Tab } from "./data";
 
 export type TabOrigin = "herdr" | "tmux" | "plain";
 type TabLike = Pick<Tab, "origin" | "runtime" | "type">;
@@ -65,4 +65,28 @@ export function dedupeAllTabs<T extends { name: string }>(m: Record<string, T[]>
   let changed = false; const out: Record<string, T[]> = {};
   for (const k of Object.keys(m)) { const v = dedupeTabNames(m[k]!); if (v !== m[k]) changed = true; out[k] = v; }
   return changed ? out : m;
+}
+
+/* ---------- Add, rename, move and remove projects (spec 5) ---------- */
+
+/** Folder name from a path on either kind of host: "/srv/app/" → "app", "C:\\work\\api" → "api", "~" → "~". */
+export function projectNameFrom(path: string): string {
+  const parts = path.trim().replace(/[\\/]+$/, "").split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] ?? path.trim();
+}
+
+const isAbsolute = (h: Host, path: string) => (h.kind === "local" && /^[A-Za-z]:[\\/]?/.test(path)) || path.startsWith("/") || path === "~" || path.startsWith("~/") || path.startsWith("~\\");
+const norm = (p: string) => p.trim().replace(/[\\/]+$/, "").toLowerCase();
+
+export type PathCheck = { ok: true; note: string } | { ok: false; reason: string; existing?: string };
+
+/** Checks a project path before it is saved: the host must answer, the path must be absolute, and one host holds one project per path. */
+export function checkProjectPath(h: Host, path: string, projects: Project[], exceptId?: string): PathCheck {
+  const p = path.trim();
+  if (!p) return { ok: false, reason: "Enter a folder path" };
+  if (!isAbsolute(h, p)) return { ok: false, reason: h.kind === "local" ? "Use a full path such as C:\\work\\app or ~/app" : "Use a full path such as /srv/app or ~/app" };
+  const dup = projects.find((x) => x.hostId === h.id && x.id !== exceptId && norm(x.path) === norm(p));
+  if (dup) return { ok: false, reason: `${dup.name} already uses this folder on ${h.name}`, existing: dup.id };
+  if (h.kind !== "local" && h.status !== "connected") return { ok: false, reason: `Cannot check the folder: ${h.name} is ${h.status}` };
+  return { ok: true, note: `Folder found on ${h.name} and readable` };
 }

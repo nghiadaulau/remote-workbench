@@ -20,6 +20,7 @@ export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share"; paneId: string }
   | { kind: "confirm"; paneId: string; cmd: string; byAgent?: string } | { kind: "close-tab"; tabId: string }
   | { kind: "delete-host"; hostId: string } | { kind: "session-info"; sessionId: string }
+  | { kind: "project"; mode: "add"; hostId?: string } | { kind: "project"; mode: "rename" | "path"; projectId: string } | { kind: "remove-project"; projectId: string }
   | { kind: "settings"; group?: GroupId; hostId?: string } | null;
 
 export type ThemePref = "system" | "dark" | "light";
@@ -589,6 +590,27 @@ function useTauState() {
     attachDiscovered(key, id, np);
   }, [discovered, attachDiscovered]);
 
+  /** Spec 5: add a project by path, rename it, change its path, remove it from the workspace (no folder is deleted). */
+  const addProject = useCallback((hostId: string, path: string, name: string) => {
+    const id = `p-${hostId}-${Date.now().toString(36)}`;
+    const np: Project = { id, hostId, name: name.trim() || path, path: path.trim(), source: "manual" };
+    setProjects((ps) => [...ps, np]); setTabs((m) => ({ ...m, [id]: [] }));
+    setClosed((c) => ({ ...c, [nodeKey("h", hostId)]: false }));
+    openProject(id);
+    toast(`Added ${np.name} on ${hosts.find((h) => h.id === hostId)?.name ?? hostId}`);
+    return id;
+  }, [hosts, openProject, toast]);
+  const updateProject = useCallback((pid: string, patch: Partial<Pick<Project, "name" | "path">>) => {
+    setProjects((ps) => ps.map((p) => (p.id === pid ? { ...p, ...(patch.name !== undefined ? { name: patch.name.trim() || p.name } : {}), ...(patch.path !== undefined ? { path: patch.path.trim() } : {}) } : p)));
+  }, []);
+  const removeProject = useCallback((pid: string) => {
+    const p = projects.find((x) => x.id === pid); if (!p || pid === HOME_PROJECT) return;
+    setProjects((ps) => ps.filter((x) => x.id !== pid));
+    setTabs((m) => { const { [pid]: _gone, ...rest } = m; return rest; });
+    if (projectId === pid) setProjectId(HOME_PROJECT);
+    toast(`Removed ${p.name} from the workspace. ${p.path} was not deleted`);
+  }, [projects, projectId, toast]);
+
   const placements = useMemo(() => discovered.map((d) => ({ session: d, key: sessionKey(d), place: placeSession(d, projects, hosts, confirmed), attached: Object.values(tabs).flat().some((t) => t.discoveredKey === sessionKey(d)) })), [discovered, projects, hosts, confirmed, tabs]);
 
   /** Go to a session: attached → focus its pane; detached → attach its runtime session. Never starts a new agent. */
@@ -753,7 +775,7 @@ function useTauState() {
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
-    openDiff, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, deleteHost, hostImpact, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
+    openDiff, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, deleteHost, hostImpact, addProject, updateProject, removeProject, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
     switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
