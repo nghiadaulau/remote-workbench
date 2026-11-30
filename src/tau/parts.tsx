@@ -74,8 +74,8 @@ export function Popover({ title, onClose, children, label }: { title: ReactNode;
 
 /* ---------- Sidebar: Host → Project → Tab ---------- */
 /** Project → tabs rows. Shared by the tree and the rail flyout so both look the same. */
-export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: string; onPick?: () => void; forceOpen?: boolean }) {
-  const t = useTau(); const p = t.projects.find((x) => x.id === projectId)!;
+export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { projectId: string; onPick?: () => void; forceOpen?: boolean; onOpenView?: (v: "Files" | "Changes") => void }) {
+  const t = useTau(); const p = t.projects.find((x) => x.id === projectId)!; const [menu, setMenu] = useState(false);
   const ts = t.tabs[p.id] ?? []; const sel = t.project.id === p.id;
   const k = nodeKey("p", p.id); const open = forceOpen || t.isOpen(k);
   // Card: the body selects the project and never changes open state; only the arrow at the right edge does.
@@ -87,6 +87,12 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
         </button>
         <ProjectMarks projectId={p.id} />
         {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
+        {onOpenView && <span className="td-region-menu td-card-menu">
+          <button aria-label={`More actions for ${p.name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}><MoreHorizontal /></button>
+          {menu && <div className="td-menu td-side-menu down anim-in" role="menu">
+            {(["Files", "Changes"] as const).map((v) => <button key={v} role="menuitem" className="td-launch-item" onClick={() => { setMenu(false); t.openProject(p.id); onOpenView(v); }}>{v === "Files" ? <Folder /> : <GitPullRequest />}<span>{v}</span></button>)}
+          </div>}
+        </span>}
       </div>
       {open && <div className="td-tree-tabs" role="group">
         {ts.map((x) => {
@@ -112,7 +118,7 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
   );
 }
 
-function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
+export function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
   const t = useTau();
   if (h.kind === "local") return null;
   if (h.status === "offline") return <button className="td-host-action" data-tip={offlineText(h)} onClick={(e) => { e.stopPropagation(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name}. ${offlineText(h)}`}><WifiOff />Reconnect</button>;
