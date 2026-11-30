@@ -85,3 +85,9 @@ export const requestCancel = (s: AgentSession): AgentSession => (isFinished(s.st
 /** The one sentence for a disconnected host's sessions. Never claims they kept running. */
 export const offlineText = (h: Host) =>
   `Disconnected${h.lastSeen ? ` · last seen ${h.lastSeen}` : ""}${h.lastSession ? ` with ${h.runtime} session \`${h.lastSession}\`` : h.runtime === "tmux" || h.runtime === "herdr" ? ` with a ${h.runtime} session` : ""}; state unknown until reconnect`;
+
+/** Needs input list: oldest question first (HH:MM asked); rows without a time go last, order otherwise stable. */
+export function sortAttention<T extends { since?: string }>(list: T[]): T[] {
+  const key = (s?: string) => (s && /^\d{1,2}:\d{2}$/.test(s) ? Number(s.split(":")[0]) * 60 + Number(s.split(":")[1]) : Infinity);
+  return list.map((x, i) => [x, i] as const).sort((a, b) => key(a[0].since) - key(b[0].since) || a[1] - b[1]).map(([x]) => x);
+}

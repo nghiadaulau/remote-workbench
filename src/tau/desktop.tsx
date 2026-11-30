@@ -1,12 +1,12 @@
 import { WindowSwitcher } from "./parts";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
 import { value as prefValue } from "./settings-logic";
-import { TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { NeedsPopover, TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { ShareMarks } from "./share";
 import { connectionOf } from "./agents";
 import { HostTools, RunningWork } from "./tools";
@@ -256,6 +256,10 @@ function AppWindow() {
   }, [t]);
   const prod = h.env === "production";
   const plusRef = useRef<HTMLButtonElement>(null);
+  const needsRef = useRef<HTMLButtonElement>(null); const [needsOpen, setNeedsOpen] = useState(false);
+  const closeNeeds = useCallback(() => setNeedsOpen(false), []);
+  // Palette "Needs input" opens the same anchored popover.
+  useEffect(() => { if (t.overlay?.kind === "attention") { t.setOverlay(null); setNeedsOpen(true); } }, [t.overlay]); // eslint-disable-line react-hooks/exhaustive-deps
   const [mode, setMode] = useState<Mode>("wide"); const [sheetNav, setSheetNav] = useState(false); const [sheetInsp, setSheetInsp] = useState(false);
   const inspShown = mode === "wide" ? t.inspectorOpen : sheetInsp;
   const [frame, setFrame] = useState<{ w: number; h: number } | null>(null);
@@ -291,12 +295,13 @@ function AppWindow() {
           <RunningWork />
           {t.connIssues.offline.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.offline.map((x) => x.name).join(", ")}><WifiOff />{t.connIssues.offline.length} host{t.connIssues.offline.length === 1 ? "" : "s"} offline</span>}
           {t.connIssues.reconnecting.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.reconnecting.map((x) => x.name).join(", ")}><RefreshCw />{t.connIssues.reconnecting.length} reconnecting</span>}
-          <button className="td-footer-needs" onClick={() => t.setOverlay({ kind: "attention" })}>{t.needsInput > 0 ? `${t.needsInput} need${t.needsInput === 1 ? "s" : ""} input` : "Nothing needs input"}</button>
+          <button ref={needsRef} className="td-footer-needs" aria-expanded={needsOpen} aria-haspopup="dialog" onClick={() => setNeedsOpen((o) => !o)}>{t.needsInput > 0 ? `${t.needsInput} need${t.needsInput === 1 ? "s" : ""} input` : "Nothing needs input"}</button>
         </span>
       </footer>
       {!t.frameMax && <button className="td-window-grip" aria-label="Resize window" data-kbd="Drag, or use arrow keys" onPointerDown={grip}
         onKeyDown={(e) => { const d = e.shiftKey ? 80 : 20; const m: Record<string, [number, number]> = { ArrowLeft: [-d, 0], ArrowRight: [d, 0], ArrowUp: [0, -d], ArrowDown: [0, d] }; const v = m[e.key]; if (v) { e.preventDefault(); sizeBy(v[0], v[1]); } }}><Grip /></button>}
       {t.tools && <HostTools />}
+      {needsOpen && needsRef.current && <NeedsPopover anchor={needsRef.current} onClose={closeNeeds} />}
       <Overlays />
       
       {t.palette && <Palette />}

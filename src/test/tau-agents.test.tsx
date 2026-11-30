@@ -98,3 +98,10 @@ describe("honesty rules", () => {
     vi.useRealTimers();
   });
 });
+
+import { sortAttention } from "@/tau/agents";
+describe("needs input order", () => {
+  it("oldest question first, rows without a time last", () => {
+    expect(sortAttention([{ id: "a", since: "14:04" }, { id: "b" }, { id: "c", since: "9:50" }, { id: "d", since: "13:48" }]).map((x) => x.id)).toEqual(["c", "d", "a", "b"]);
+  });
+});

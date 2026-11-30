@@ -1,4 +1,4 @@
-import { STATUS, canCancel, resolveCancel, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
+import { STATUS, sortAttention, canCancel, resolveCancel, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
 import { baseName, type Edit, type FNode } from "./files-logic";
@@ -96,7 +96,7 @@ export const isDestructive = (cmd: string) => DESTRUCTIVE.test(cmd);
 
 export const canLaunchAgent = (h: Pick<Host, "agents" | "status">, agent: string) => h.agents.includes(agent) && h.status === "connected";
 
-export interface Attention { id: string; kind: "input"; text: string; sub: string; hostId: string; projectId: string; tabId?: string; paneId?: string }
+export interface Attention { id: string; kind: "input"; text: string; sub: string; agent: string; since?: string; hostId: string; projectId: string; tabId?: string; paneId?: string }
 
 interface Saved { projectId: string; tabs: Record<string, Tab[]>; selected: Record<string, string>; inspector: InspectorTab; inspectorOpen: boolean; shells: Record<string, string>; extraHosts: Host[]; extraProjects: Project[]; hintDismissed: boolean }
 
@@ -233,9 +233,9 @@ function useTauState() {
     for (const [pid, ts] of Object.entries(tabs)) {
       const p = projects.find((x) => x.id === pid); if (!p) continue;
       const h = hosts.find((x) => x.id === p.hostId)!;
-      for (const t of ts) for (const pane of t.panes) if (pane.question) list.push({ id: pane.id, kind: "input", text: pane.question.text, sub: `${pane.title} · ${h.name}`, hostId: h.id, projectId: pid, tabId: t.id, paneId: pane.id });
+      for (const t of ts) for (const pane of t.panes) if (pane.question) list.push({ id: pane.id, kind: "input", text: pane.question.text, agent: pane.agent ?? pane.title, ...(pane.since ? { since: pane.since } : {}), sub: `${pane.agent ?? pane.title} · ${h.name} · ${p.name}`, hostId: h.id, projectId: pid, tabId: t.id, paneId: pane.id });
     }
-    return list;
+    return sortAttention(list);
   }, [tabs, hosts, projects]);
   /** Every agent session the user can reach, attached or not. Offline hosts keep their last-known rows. */
   const [detached, setDetached] = useState<AgentSession[]>(initialDetached);

@@ -568,14 +568,37 @@ export function HostSettings() {
 }
 
 /* ---------- Overlays ---------- */
+/** Needs input rows: agent icon | question + "Agent · host · project" | time asked. Up/Down move, Enter goes to the pane. */
 export function AttentionItems({ onGo }: { onGo?: () => void }) {
   const t = useTau();
-  if (!t.attention.length) return <p className="td-muted" style={{ fontSize: 12 }}>No session is waiting for a reply.</p>;
-  return <>{t.attention.map((a) => (
-    <button key={a.id} className="td-agent-result" onClick={() => { t.setOverlay(null); t.openProject(a.projectId, a.tabId, a.paneId); onGo?.(); }}>
-      <span className="td-needs" aria-hidden><MessageSquareDot /></span><span>{a.text}<small>{a.sub}</small></span>
-    </button>
-  ))}</>;
+  if (!t.attention.length) return <p className="td-needs-empty">Nothing needs input</p>;
+  const move = (e: React.KeyboardEvent<HTMLButtonElement>, d: number) => { const all = Array.from(e.currentTarget.closest(".td-needs-list")?.querySelectorAll<HTMLButtonElement>(".td-needs-row") ?? []); const i = all.indexOf(e.currentTarget); all[Math.max(0, Math.min(all.length - 1, i + d))]?.focus(); e.preventDefault(); };
+  return <ul className="td-needs-list">{t.attention.map((a) => (
+    <li key={a.id}><button className="td-needs-row" onClick={() => { t.setOverlay(null); t.openProject(a.projectId, a.tabId, a.paneId, false); onGo?.(); }}
+      onKeyDown={(e) => { if (e.key === "ArrowDown") move(e, 1); if (e.key === "ArrowUp") move(e, -1); }}>
+      <AgentIcon agent={a.agent} />
+      <span className="td-needs-text"><span className="td-needs-q td-trunc" data-full={a.text}>{a.text}</span><span className="td-needs-sub td-trunc">{a.sub}</span></span>
+      <time className="td-needs-time">{a.since ?? ""}</time>
+    </button></li>
+  ))}</ul>;
+}
+
+/** Status bar "N need input": popover anchored above the item, right edges aligned. */
+export function NeedsPopover({ anchor, onClose }: { anchor: HTMLElement; onClose: () => void }) {
+  const t = useTau(); const ref = useRef<HTMLDivElement>(null);
+  const r = anchor.getBoundingClientRect();
+  useLayoutEffect(() => { (ref.current?.querySelector<HTMLElement>(".td-needs-row") ?? ref.current)?.focus(); }, []);
+  useEffect(() => {
+    const down = (e: MouseEvent) => { if (!ref.current?.contains(e.target as Node) && !anchor.contains(e.target as Node)) { onClose(); anchor.focus(); } };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); onClose(); anchor.focus(); } };
+    window.addEventListener("mousedown", down); window.addEventListener("keydown", key, true);
+    return () => { window.removeEventListener("mousedown", down); window.removeEventListener("keydown", key, true); };
+  }, [anchor, onClose]);
+  return createPortal(<div className="tm td-menu-layer"><div ref={ref} tabIndex={-1} className="td-needs-pop" role="dialog" aria-label="Needs input"
+    style={{ right: Math.max(8, window.innerWidth - r.right), bottom: window.innerHeight - r.top + 6, maxHeight: Math.min(420, r.top - 16) }}>
+    <h4 className="td-needs-head">Needs input<span className="td-count">{t.attention.length}</span></h4>
+    <AttentionItems onGo={onClose} />
+  </div></div>, document.querySelector(".tm.td-app") ?? document.body);
 }
 
 export function Overlays() {
@@ -583,6 +606,7 @@ export function Overlays() {
   const [typed, setTyped] = useState("");
   if (!o) return null;
   const close = () => { t.setOverlay(null); setTyped(""); };
+  if (o.kind === "attention" && t.device === "desktop") return null;
   if (o.kind === "attention") return <Dialog size="md" title="Needs input" description={`${t.needsInput} waiting for a reply across all hosts`} onClose={close}><AttentionItems /></Dialog>;
   if (o.kind === "addhost") return <AddHostDialog onClose={close} />;
   if (o.kind === "settings") return <SettingsDialog group={o.group} hostId={o.hostId} onClose={close} />;
