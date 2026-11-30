@@ -628,14 +628,16 @@ function useTauState() {
     const h = hosts.find((x) => x.id === s.hostId); const p = projects.find((x) => x.id === s.projectId); if (!h || !p) return;
     if (h.status !== "connected") { openProject(p.id); toast(`Cannot attach ${s.name}: ${h.name} is ${connectionOf(h).toLowerCase()}. Last known ${STATUS[s.status].label}`); return; }
     if (attaching) return;
-    const pane: Pane = { ...agentPane(s.agent, p.path, [], undefined, s.status, { task: s.name, since: s.since, started: s.started, sessionId: s.id, ...(s.cause ? { cause: s.cause } : {}) }) };
+    // Attaching shows the screen the runtime kept, as tmux or Herdr redraws it; the mock draws a plausible one.
+    const kept: Line[] = [{ k: "title", t: s.agent === "Claude Code" ? "✳ Claude Code" : s.agent }, { k: "muted", t: `${p.path}${p.branch ? ` on ${p.branch}` : ""}` }, { k: "rule", t: "" }, { k: "user", t: `❯ ${s.name}` }, ...(s.status === "working" || s.status === "starting" ? [{ k: "ok" as const, t: "✓ Read the failing file and its callers" }, { k: "muted" as const, t: "Working…" }] : [])];
+    const pane: Pane = { ...agentPane(s.agent, p.path, kept, undefined, s.status, { task: s.name, since: s.since, started: s.started, sessionId: s.id, ...(s.cause ? { cause: s.cause } : {}) }) };
     const tid = uid("t");
     setAttaching(s.id);
     setTabs((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), { id: tid, projectId: p.id, type: "agent", name: s.name, layout: "rows", panes: [pane] }] }));
     setDetached((d) => d.filter((x) => x.id !== s.id));
     openProject(p.id, tid, pane.id, false);
     setTimeout(() => {
-      mapPane(pane.id, (x) => ({ ...x, lines: [{ k: "title", t: s.agent }, { k: "rule", t: "" }, ...(s.cause ? [{ k: "err" as const, t: s.cause }] : [])] }));
+      mapPane(pane.id, (x) => ({ ...x, lines: [...kept, ...(s.cause ? [{ k: "err" as const, t: s.cause }] : [])] }));
       setAttaching(null);
     }, 800);
   }, [sessions, hosts, projects, openProject, toast, attaching, mapPane, markSeen]);

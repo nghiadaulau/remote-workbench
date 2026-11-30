@@ -31,3 +31,31 @@ describe("mobile navigation", () => {
     expect((screen.getByLabelText("Command") as HTMLInputElement).value).toBe("git status");
   });
 });
+
+describe("mobile screens", () => {
+  it("gives each main tab its own title and no terminal header", () => {
+    const { container } = setup();
+    const nav = screen.getByRole("navigation", { name: "Workspace views" });
+    expect(container.querySelector(".td-m-head.term")).toBeTruthy();
+    for (const tab of ["Agents", "Hosts", "More"]) {
+      fireEvent.click(within(nav).getByText(tab));
+      expect(screen.getByRole("heading", { level: 2, name: tab })).toBeTruthy();
+      expect(container.querySelector(".td-m-head.term")).toBeNull();
+    }
+  });
+  it("opens a sub-screen from More with a back button that returns to More", () => {
+    setup();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace views" })).getByText("More"));
+    fireEvent.click(screen.getByRole("button", { name: /Changes/ }));
+    expect(screen.getByRole("heading", { level: 2, name: "Changes" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Back to More" }));
+    expect(screen.getByRole("heading", { level: 2, name: "More" })).toBeTruthy();
+  });
+  it("counts need-attention agents in the header the same way the list groups them", () => {
+    setup();
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Workspace views" })).getByText("Agents"));
+    const group = screen.getByRole("region", { name: /^Need attention, \d+$/ });
+    const n = group.getAttribute("aria-label")!.match(/\d+$/)![0];
+    expect(screen.getByText(`${n} need attention`)).toBeTruthy();
+  });
+});

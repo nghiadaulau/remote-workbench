@@ -94,7 +94,8 @@ function ProjectAvatar({ projectId }: { projectId: string }) {
   const [, bump] = useState(0);
   const forge = forgeMark(p?.remote);
   if (!on || !owner || avatarState.get(url) === "failed") return forge ? <BrandMark mark={forge} className="td-project-mark" /> : <Folder />;
-  return <img className="td-avatar" src={url} alt="" width={16} height={16} onLoad={() => avatarState.set(url, "ok")} onError={() => { avatarState.set(url, "failed"); bump((n) => n + 1); }} />;
+  const loaded = avatarState.get(url) === "ok";
+  return <span className={cx("td-avatar-wrap", loaded && "loaded")}><Folder aria-hidden /><img className="td-avatar" src={url} alt="" width={16} height={16} onLoad={() => { avatarState.set(url, "ok"); bump((n) => n + 1); }} onError={() => { avatarState.set(url, "failed"); bump((n) => n + 1); }} /></span>;
 }
 /** Project → tabs rows. Shared by the tree and the rail flyout so both look the same. */
 export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { projectId: string; onPick?: () => void; forceOpen?: boolean; onOpenView?: (v: "Files" | "Changes") => void }) {
