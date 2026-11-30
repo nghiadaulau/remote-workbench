@@ -1,0 +1,51 @@
+/** Tab origins (Herdr / tmux / plain), project markers, diff tabs and the Herdr-space-gone restore case. Pure and tested. */
+import type { Project, Tab } from "./data";
+
+export type TabOrigin = "herdr" | "tmux" | "plain";
+type TabLike = Pick<Tab, "origin" | "runtime" | "type">;
+
+/** Explicit origin wins; otherwise the runtime that owns the session decides. Diff/preview/settings tabs are plain. */
+export function tabOrigin(t: TabLike): TabOrigin {
+  if (t.origin) return t.origin;
+  if (t.type === "diff" || t.type === "preview" || t.type === "settings") return "plain";
+  return t.runtime?.kind === "herdr" ? "herdr" : t.runtime?.kind === "tmux" ? "tmux" : "plain";
+}
+
+/** Tooltip naming the session: "tmux · build", "Herdr · nlp-sweep · eval". Plain terminals have none. */
+export function originTip(t: TabLike & Pick<Tab, "name">, space?: string): string | null {
+  const o = tabOrigin(t); const s = t.runtime?.session;
+  if (o === "tmux") return `tmux · ${s ?? t.name}`;
+  if (o === "herdr") return `Herdr · ${[space, s].filter(Boolean).join(" · ") || t.name}`;
+  return null;
+}
+
+/** Card markers: Herdr when the project comes from a live Herdr space, tmux when any tab is a tmux tab. */
+export function projectMarkers(p: Pick<Project, "source" | "herdrSpace">, tabs: TabLike[], hostName: string, spaceGone = false): { herdr?: string; tmux?: string } {
+  const out: { herdr?: string; tmux?: string } = {};
+  if (p.source === "herdr" && !spaceGone) out.herdr = `From Herdr on ${hostName}`;
+  if (tabs.some((t) => tabOrigin(t) === "tmux")) out.tmux = "Has tmux tabs";
+  return out;
+}
+
+/** One diff tab per file per project. */
+export const findDiffTab = (tabs: Tab[], file: string) => tabs.find((t) => t.type === "diff" && t.diffFile === file);
+
+/** After closing a tab: the tab it was opened from if it still exists, else the last remaining tab. */
+export function focusAfterClose(tabs: Tab[], closedId: string, current: string | undefined): string {
+  const rest = tabs.filter((t) => t.id !== closedId);
+  if (current && current !== closedId && rest.some((t) => t.id === current)) return current;
+  const closed = tabs.find((t) => t.id === closedId);
+  if (closed?.prevTab && rest.some((t) => t.id === closed.prevTab)) return closed.prevTab;
+  return rest[rest.length - 1]?.id ?? "";
+}
+
+/** A project whose Herdr space no longer exists on its host. Herdr tabs are gone; tmux and plain tabs are what is left. */
+export interface GoneSpace { projectId: string; hostId: string; space: string; lostTabs: string[] }
+export interface RestoreOptions { message: string; fresh: true; tmux: Tab[]; tmuxNote: string }
+/** What Restore session can honestly offer. tmux tabs count only when their session still exists on the host. */
+export function restoreOptions(g: GoneSpace, hostName: string, tabs: Tab[], liveTmux: string[]): RestoreOptions {
+  const tmuxTabs = tabs.filter((t) => tabOrigin(t) === "tmux");
+  const alive = tmuxTabs.filter((t) => !!t.runtime?.session && liveTmux.includes(t.runtime.session));
+  const tmuxNote = !tmuxTabs.length ? "No tmux tabs in this project" : alive.length ? `tmux ${alive.map((t) => t.runtime!.session).join(", ")} still running` : "Its tmux sessions have ended too";
+  return { message: `Herdr space ${g.space} on ${hostName} no longer exists`, fresh: true, tmux: alive, tmuxNote };
+}

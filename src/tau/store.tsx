@@ -1,7 +1,8 @@
 import { STATUS, canCancel, resolveCancel, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
-import type { Edit, FNode } from "./files-logic";
+import { baseName, type Edit, type FNode } from "./files-logic";
+import { findDiffTab, focusAfterClose, type GoneSpace } from "./projects-logic";
 import { trees as fileTreesData } from "./files-data";
 import { EMPTY_PREFS, applyCheck, bindingOf, comboFromEvent, finishUpdate, readPrefs, resetGroup as resetPrefGroup, setValue, clearOverride, override as overridePref, value as prefValue, type AppUpdate, type Dep, type GroupId, type Prefs, type Val } from "./settings-logic";
 import { initialDeps, DEP_SCENARIOS, type DepScenario } from "./settings-data";
@@ -46,7 +47,8 @@ export function matchShortcut(e: { key: string; ctrlKey: boolean; metaKey: boole
   return (Object.keys(SHORTCUTS) as ShortcutId[]).find((id) => bindingOf(prefs, id, p) === c) ?? null;
 }
 
-const KEY = "tau.v2";
+/** v3: tabs carry origin and diff fields. */
+const KEY = "tau.v3.workspace";
 const THEME_KEY = "tau.v2.theme";
 const SETTINGS_KEY = "tau.v2.settings";
 export const PREFS_KEY = "tau.v2.prefs";
@@ -131,6 +133,9 @@ function useTauState() {
   const [maximized, setMaximized] = useState<string | null>(null);
   const [doc, setDoc] = useState<{ mode: "file" | "diff"; file: string } | null>(null);
   const [launcher, setLauncher] = useState(false);
+  /** Projects whose Herdr space was removed on the host, and projects the user removed from Recent. */
+  const [goneSpaces, setGoneSpaces] = useState<GoneSpace[]>([]);
+  const [hiddenRecent, setHiddenRecent] = useState<string[]>([]);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [onboarding, setOnboarding] = useState<{ address: string } | null>(null);
   const [life, setLife] = useState<WindowLife>("open");
@@ -247,6 +252,12 @@ function useTauState() {
   const setRegionPct = useCallback((v: number) => { const c = clampRegion(v); setRegionPctState(c); try { localStorage.setItem(REGIONS_KEY, String(c)); } catch { /* ignore */ } }, []);
   const [scenario, setScenario] = useState<import("./addhost-logic").Scenario>("success");
   const [startOpen, setStartOpen] = useState(false);
+  // Scrollbar thumbs show while an area scrolls, then hide after a short delay (CSS reads .is-scrolling).
+  useEffect(() => {
+    const timers = new WeakMap<Element, ReturnType<typeof setTimeout>>();
+    const on = (e: Event) => { const el = e.target instanceof Element ? e.target : document.scrollingElement; if (!el) return; el.classList.add("is-scrolling"); clearTimeout(timers.get(el)); timers.set(el, setTimeout(() => el.classList.remove("is-scrolling"), 900)); };
+    document.addEventListener("scroll", on, true); return () => document.removeEventListener("scroll", on, true);
+  }, []);
   const [scanning, setScanning] = useState<Record<string, boolean>>({});
   const scanAttempts = useRef<Record<string, number>>({});
   const sessions = useMemo(() => sortSessions(sessionsFrom(tabs, projects, detached)), [tabs, projects, detached]);
@@ -348,17 +359,38 @@ function useTauState() {
     const p = projects.find((x) => x.id === t.projectId);
     if (mode === "detach" && p) { const kept = t.panes.filter((x) => x.kind === "agent").map((x) => onTabClosed(paneSession(x, t, p))); if (kept.length) setDetached((d) => [...d.filter((y) => !kept.some((k) => k.id === y.id)), ...kept]); }
     setTabs((m) => ({ ...m, [t.projectId]: (m[t.projectId] ?? []).filter((x) => x.id !== tabId) }));
-    setSelected((s) => { const rest = (tabs[t.projectId] ?? []).filter((x) => x.id !== tabId); return { ...s, [t.projectId]: rest[rest.length - 1]?.id ?? "" }; });
+    setSelected((s) => ({ ...s, [t.projectId]: focusAfterClose(tabs[t.projectId] ?? [], tabId, s[t.projectId]) }));
     setOverlay(null);
     if (t.type === "preview") setTunnels((ts) => releaseTab(ts, tabId));
-    toast(t.type === "preview" ? "Preview closed · dev server and tunnel keep running" : mode === "detach" ? `${t.name} detached · session keeps running on the host` : `${t.name} ended`);
+    toast(t.type === "diff" ? `Diff of ${t.name} closed` : t.type === "preview" ? "Preview closed · dev server and tunnel keep running" : mode === "detach" ? `${t.name} detached · session keeps running on the host` : `${t.name} ended`);
   }, [tabs, toast, projects]);
+
+  /** Diff of a file opens as its own tab in the project; the same file focuses the existing diff tab. */
+  const openDiff = useCallback((file: string, pid: string = projectId) => {
+    if (pid !== projectId) { setProjectId(pid); setTools(null); }
+    const existing = findDiffTab(tabs[pid] ?? [], file);
+    if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setDoc(null); setLauncher(false); setMaximized(null); return existing.id; }
+    const cur = selected[pid] ?? (tabs[pid] ?? [])[0]?.id;
+    const prev = cur && (tabs[pid] ?? []).some((x) => x.id === cur) ? cur : undefined;
+    setMaximized(null);
+    return addTab(pid, { type: "diff", name: baseName(file), layout: "rows", panes: [], diffFile: file, ...(prev ? { prevTab: prev } : {}) });
+  }, [projectId, tabs, selected, addTab]);
+
+  /** Restore session for a project whose Herdr space is gone. Every path says what happened; none recreates the space. */
+  const resolveGone = useCallback((pid: string, action: "fresh" | "tmux" | "remove", tmuxTabId?: string) => {
+    setGoneSpaces((g) => g.filter((x) => x.projectId !== pid));
+    if (action === "remove") { setHiddenRecent((r) => [...new Set([...r, pid])]); toast("Removed from Recent · the folder on the host is unchanged"); return; }
+    setProjects((ps) => ps.map((p) => { if (p.id !== pid) return p; const { herdrSpace: _gone, ...rest } = p; return { ...rest, source: "manual" as const }; }));
+    setStartOpen(false);
+    if (action === "tmux" && tmuxTabId) { openProject(pid, tmuxTabId); toast("Reattached tmux tabs · Herdr tabs are not recoverable"); return; }
+    openProject(pid); newShellTab(undefined, pid); toast("Opened with a fresh terminal · Herdr tabs are not recoverable");
+  }, [openProject, newShellTab, toast]);
 
   const mapPane = useCallback((paneId: string, fn: (p: Pane) => Pane) => setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, ts.map((t) => ({ ...t, panes: t.panes.map((p) => (p.id === paneId ? fn(p) : p)) }))]))), []);
   const findPane = useCallback((paneId: string) => { for (const ts of Object.values(tabs)) for (const t of ts) { const p = t.panes.find((x) => x.id === paneId); if (p) return { tab: t, pane: p }; } return null; }, [tabs]);
 
   const toggleSplit = useCallback(() => {
-    if (!tab || tab.type === "preview" || tab.type === "settings") { toast("Split is available in terminal and agent tabs"); return; }
+    if (!tab || tab.type === "preview" || tab.type === "settings" || tab.type === "diff") { toast("Split is available in terminal and agent tabs"); return; }
     if (tab.panes.length === 1) {
       const np = shellPane(host.id, project.path, shells[host.id] ?? "bash", []);
       setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: "cols", panes: [...t.panes, np] } : t)) }));
@@ -587,7 +619,14 @@ function useTauState() {
     if (k === "collapsed") { setNavOpen(true); setClosed(Object.fromEntries([...hosts.map((h) => [nodeKey("h", h.id), true]), ...projects.map((p) => [nodeKey("p", p.id), true])])); return; }
     if (k === "tray") { setLife("tray"); return; }
     if (k === "start") { setStartOpen(true); return; }
-  }, [hosts, projects, toast]);
+    if (k === "herdr-gone") {
+      const p = projects.find((x) => x.source === "herdr" && x.herdrSpace); if (!p) { toast("Demo: no Herdr project left to remove"); return; }
+      const lost = (tabs[p.id] ?? []).filter((x) => x.origin === "herdr" || x.runtime?.kind === "herdr");
+      setTabs((m) => ({ ...m, [p.id]: (m[p.id] ?? []).filter((x) => !lost.includes(x)) }));
+      setGoneSpaces((g) => [...g.filter((x) => x.projectId !== p.id), { projectId: p.id, hostId: p.hostId, space: p.herdrSpace!, lostTabs: lost.map((x) => x.name) }]);
+      setHiddenRecent((r) => r.filter((x) => x !== p.id)); setProjectId(HOME_PROJECT); setStartOpen(true); return;
+    }
+  }, [hosts, projects, tabs, toast]); // eslint-disable-line react-hooks/exhaustive-deps
   const setShell = useCallback((hostId: string, sh: string) => { setShells((s) => ({ ...s, [hostId]: sh })); }, []);
 
   /** Add a host. Connected hosts come with their preflight; saved-only hosts have no shells until a preflight runs. */
@@ -671,6 +710,7 @@ function useTauState() {
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    openDiff, goneSpaces, hiddenRecent, resolveGone,
     switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,

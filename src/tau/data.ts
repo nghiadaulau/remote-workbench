@@ -12,7 +12,9 @@ export interface Host {
   /** Last time seen connected and the persistent session it had, for honest offline copy. */
   lastSeen?: string; lastSession?: string;
 }
-export interface Project { id: string; hostId: string; name: string; path: string; branch?: string; preview?: "healthy" | "building" | "failed"; source?: ProjectSource }
+export interface Project { id: string; hostId: string; name: string; path: string; branch?: string; preview?: "healthy" | "building" | "failed"; source?: ProjectSource;
+  /** Herdr space this project was loaded from (source "herdr"). */
+  herdrSpace?: string }
 
 export type LineKind = "out" | "ok" | "err" | "muted" | "prompt" | "user" | "title" | "rule";
 export interface Line { k: LineKind; t: string }
@@ -21,8 +23,12 @@ export type PaneStatus = "needs-input" | "working" | "done" | "passed" | "failed
 export interface Pane { id: string; title: string; kind: "shell" | "agent"; shell?: string; agent?: string; status: PaneStatus; lines: Line[]; question?: Question;
   /** Agent panes only: reported task status and session metadata. */
   cwd?: string; agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string }
-export type TabType = "terminal" | "agent" | "preview" | "settings";
+export type TabType = "terminal" | "agent" | "preview" | "settings" | "diff";
 export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string;
+  /** Where the tab came from: loaded from Herdr, a tmux session opened in the project, or a plain Tauminus terminal. */
+  origin?: "herdr" | "tmux" | "plain";
+  /** Diff tabs: the project-relative file, and the tab the user was in when it opened. */
+  diffFile?: string; prevTab?: string;
   /** tmux windows when there are more than fit as panes; the tab shows one at a time with a switcher. */
   windows?: { index: number; name: string; cwd?: string }[]; activeWindow?: number }
 
@@ -51,7 +57,7 @@ export const projects: Project[] = [
   { id: "local-synapse", hostId: LOCAL_ID, name: "Synapse", path: "C:\\work\\synapse", branch: "main" },
   { id: "dev-synapse", hostId: "dev-box", name: "Synapse", path: "~/synapse", branch: "fix/auth-refresh", preview: "healthy" },
   { id: "dev-cloudops", hostId: "dev-box", name: "cloudops-copilot", path: "~/cloudops-copilot", branch: "feat/runbooks", preview: "failed" },
-  { id: "gpu-nlp", hostId: "gpu-lab", name: "NLP", path: "~/NLP", branch: "exp/distill-v3", source: "herdr" },
+  { id: "gpu-nlp", hostId: "gpu-lab", name: "NLP", path: "~/NLP", branch: "exp/distill-v3", source: "herdr", herdrSpace: "nlp-sweep" },
   { id: "prod-storefront", hostId: "prod-web", name: "storefront", path: "/srv/storefront", branch: "release/2.14" },
   { id: "ci-pipelines", hostId: "ci-runner-02", name: "pipelines", path: "/home/ci/pipelines", branch: "main" },
   { id: "ci-billing", hostId: "ci-runner-02", name: "customer-portal-billing-migration", path: "/home/ci/customer-portal-billing-migration", branch: "chore/stripe-invoice-backfill" },
@@ -97,7 +103,7 @@ export const mins = (hm: string) => { const [h, m] = hm.split(":").map(Number); 
 /** Initial tabs per project. Every project keeps its own tab set (spec §5). */
 const RT: Record<string, (i: number, t: Tab) => SessionRuntime | undefined> = {
   "dev-synapse": (i) => (i === 0 ? { kind: "tmux", version: "3.4", session: "synapse-claude", window: "0", sessionId: "$1" } : i === 1 ? { kind: "tmux", version: "3.4", session: "synapse-codex", window: "0", sessionId: "$2" } : undefined),
-  "gpu-nlp": (i) => (i < 2 ? { kind: "herdr", version: "0.9.2", session: i === 0 ? "nlp-eval" : "nlp-train", sessionId: i === 0 ? "hd-71a2" : "hd-71a3" } : undefined),
+  "gpu-nlp": (i) => (i < 2 ? { kind: "herdr", version: "0.9.2", session: i === 0 ? "eval" : "train", sessionId: i === 0 ? "hd-71a2" : "hd-71a3" } : i === 2 ? { kind: "tmux", version: "3.2a", session: "build", window: "0", sessionId: "$3" } : undefined),
   "prod-storefront": () => ({ kind: "tmux", version: "3.3a", session: "ops", window: "1", sessionId: "$0" }),
   "staging-api": () => ({ kind: "tmux", version: "3.4", session: "api", window: "0", sessionId: "$4" }),
   "pi-home": () => ({ kind: "tmux", version: "3.3a", session: "ha", window: "0", sessionId: "$0" }),
@@ -106,7 +112,8 @@ export function initialTabs(): Record<string, Tab[]> {
   const m = baseTabs();
   for (const [pid, f] of Object.entries(RT)) m[pid] = (m[pid] ?? []).map((t, i) => { const r = t.type === "preview" ? undefined : f(i, t); const root = projects.find((x) => x.id === pid)?.path;
     // tmux/Herdr report each pane's working directory.
-    return r ? { ...t, runtime: r, panes: t.panes.map((pn) => ({ ...pn, cwd: pn.cwd ?? root ?? "" })) } : t; });
+    const origin = r?.kind === "herdr" ? "herdr" as const : r?.kind === "tmux" ? "tmux" as const : "plain" as const;
+    return r ? { ...t, runtime: r, origin, panes: t.panes.map((pn) => ({ ...pn, cwd: pn.cwd ?? root ?? "" })) } : { ...t, origin }; });
   return m;
 }
 function baseTabs(): Record<string, Tab[]> {
@@ -135,6 +142,8 @@ function baseTabs(): Record<string, Tab[]> {
     "gpu-nlp": [
       T("gpu-nlp", "agent", "Codex", [agentPane("Codex", "~/NLP", [L("title", "Codex"), L("muted", "NLP · exp/distill-v3"), L("rule", ""), L("user", "❯ Evaluate the distilled checkpoint against the baseline."), L("ok", "✓ Loaded checkpoint step-48000"), L("ok", "✓ Ran smoke eval on 200 samples")], { text: "Which evaluation dataset should I use for the full run?", options: ["mmlu-lite (fast, 14k rows)", "full eval suite (2h on 2×A100)"] }, "needs-input", { task: "Evaluate distilled checkpoint vs baseline", since: "13:57", started: mins("13:30") })]),
       T("gpu-nlp", "terminal", "train", [{ ...shellPane("gpu-lab", "~/NLP", "bash", [L("prompt", "vinh@gpu-lab:~/NLP$ python train.py --config distill.yaml"), L("out", "epoch 3/8  step 48000  loss 1.284  lr 2.0e-5"), L("out", "epoch 3/8  step 48200  loss 1.279  lr 2.0e-5"), L("muted", "GPU0 97% · GPU1 96% · 71.2 GiB / 80 GiB")], "train"), status: "running" }]),
+      T("gpu-nlp", "terminal", "build", [shellPane("gpu-lab", "~/NLP", "bash", [L("prompt", "vinh@gpu-lab:~/NLP$ make wheels"), L("out", "building tokenizers-0.20.1 (cp311, linux_x86_64)"), L("ok", "  built dist/nlp_distill-0.3.0-py3-none-any.whl")], "build")]),
+      T("gpu-nlp", "terminal", "bash", [shellPane("gpu-lab", "~/NLP", "bash", [L("prompt", "vinh@gpu-lab:~/NLP$ nvidia-smi --query-gpu=name,memory.used --format=csv"), L("out", "name, memory.used [MiB]"), L("out", "NVIDIA A100-SXM4-80GB, 72906 MiB"), L("out", "NVIDIA A100-SXM4-80GB, 71844 MiB")])]),
     ],
     "prod-storefront": [T("prod-storefront", "terminal", "bash", [shellPane("prod-web", "/srv/storefront", "bash", [L("prompt", "deploy@prod-web:/srv/storefront$ journalctl -u storefront -n 3"), L("out", "Nov 16 13:58 storefront[2211]: GET /checkout 200 41ms"), L("out", "Nov 16 13:58 storefront[2211]: GET /api/cart 200 12ms"), L("out", "Nov 16 13:59 storefront[2211]: worker pool healthy (8/8)")])])],
     "ci-pipelines": [T("ci-pipelines", "terminal", "bash", [shellPane("ci-runner-02", "/home/ci/pipelines", "bash", [L("prompt", "ci@ci-runner-02:~/pipelines$ ./run.sh nightly"), L("out", "job 4812 nightly-e2e  queued 13:02  started 13:04"), L("ok", "✓ 214 passed · 3 skipped · 11m 02s")])])],

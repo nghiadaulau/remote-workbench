@@ -4,6 +4,7 @@ import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, P
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { StartScreen } from "./start";
+import { DiffTab } from "./files-ui";
 import { value as prefValue } from "./settings-logic";
 import { TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
 import { ShareMarks } from "./share";
@@ -28,13 +29,13 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
               <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>{x.panes.map((p) => <ShareMarks key={p.id} paneId={p.id} />)}<TabStatus tab={x} />
             </button>
             <button className="td-tab-more" aria-label={`Actions for ${x.name}`} aria-haspopup="menu" aria-expanded={menu?.tabId === x.id} onClick={(e) => (menu?.tabId === x.id ? setMenu(null) : openAt(x.id, e.currentTarget))}><DotsVertical /></button>
-            <button className="td-tab-close" aria-label={`Close ${x.name}`} onClick={() => (x.type === "preview" || x.type === "settings" ? t.closeTab(x.id, "end") : t.setOverlay({ kind: "close-tab", tabId: x.id }))}><X /></button>
+            <button className="td-tab-close" aria-label={`Close ${x.name}`} onClick={() => (x.type === "preview" || x.type === "settings" || x.type === "diff" ? t.closeTab(x.id, "end") : t.setOverlay({ kind: "close-tab", tabId: x.id }))}><X /></button>
           </div>
         );
       })}
       <div className="td-tab-actions">
         <button ref={plusRef} aria-haspopup="menu" aria-label="New tab" data-kbd={shortcutLabel("newTerminal", t.platform) + " for a local terminal"} aria-expanded={t.launcher} onClick={() => t.setLauncher(!t.launcher)}><Plus /></button>
-        <button aria-label={t.tab && t.tab.panes.length > 1 ? "Change split layout" : "Split pane"} data-kbd={shortcutLabel("split", t.platform)} disabled={!t.tab || t.tab.type === "preview" || t.tab.type === "settings"} onClick={t.toggleSplit}>{t.tab && t.tab.panes.length > 1 && t.tab.layout === "cols" ? <Rows2 /> : <Columns2 />}</button>
+        <button aria-label={t.tab && t.tab.panes.length > 1 ? "Change split layout" : "Split pane"} data-kbd={shortcutLabel("split", t.platform)} disabled={!t.tab || t.tab.type === "preview" || t.tab.type === "settings" || t.tab.type === "diff"} onClick={t.toggleSplit}>{t.tab && t.tab.panes.length > 1 && t.tab.layout === "cols" ? <Rows2 /> : <Columns2 />}</button>
       </div>
     </div>
     {menu && menuTab && <TabMenu tab={menuTab} x={menu.x} y={menu.y} onClose={(refocus) => { const o = menu.opener; setMenu(null); if (refocus) o.focus(); }} />}
@@ -49,6 +50,7 @@ function Work() {
   );
   if (tab.type === "preview") return <div className="td-workarea"><PreviewView /></div>;
   if (tab.type === "settings") return <div className="td-workarea"><HostSettings /></div>;
+  if (tab.type === "diff" && tab.diffFile) return <div className="td-workarea"><DiffTab file={tab.diffFile} /></div>;
   const multi = tab.panes.length > 1;
   const max = t.maximized === tab.id;
   return (

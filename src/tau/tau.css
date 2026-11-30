@@ -1516,3 +1516,24 @@
 .tm .td-tab-menu .td-launch-item:hover:not(:disabled),.tm .td-tab-menu .td-launch-item:focus-visible{background:var(--tm-hover)}
 .tm .td-tab-menu .td-launch-item:disabled{color:var(--tm-dim);cursor:default}
 .tm .td-tab-menu .td-launch-item svg{width:var(--icon);height:var(--icon);color:var(--tm-muted);flex-shrink:0}
+
+/* ---------- Review V2: origin markers, scroll-visible thumbs, tree breadcrumb, diff tabs, restore ---------- */
+.tm .is-scrolling{scrollbar-color:var(--tm-scroll) transparent}
+.tm .is-scrolling::-webkit-scrollbar-thumb{background-color:var(--tm-scroll)}
+.tm .td-card-marks{display:inline-flex;align-items:center;gap:var(--sp-1);margin-left:auto;padding-right:2px;flex-shrink:0}
+.tm .td-card-marks .td-src,.tm .td-tab-origin{display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;color:var(--tm-muted)}
+.tm .td-card-marks svg,.tm .td-tab-origin svg{width:13px;height:13px}
+.tm .td-project-row .td-card-marks+.td-card-chev{margin-left:2px}
+.tm .td-tree-crumbs{display:flex;align-items:center;min-width:0;overflow:hidden;white-space:nowrap;font-family:var(--font-mono);font-size:var(--fs-xs)}
+.tm .td-tree-crumbs>span{display:inline-flex;align-items:center;flex-shrink:1;min-width:0;overflow:hidden;text-overflow:ellipsis;color:var(--tm-muted)}
+.tm .td-tree-crumbs>span.cur{color:var(--tm-text);flex-shrink:0}
+.tm .td-tree-crumbs svg{width:10px;height:10px;margin:0 2px;flex-shrink:0;opacity:.6}
+.tm .td-start-gone{display:flex;flex-direction:column;gap:var(--sp-2);grid-column:1/-1;margin-top:var(--sp-2);padding:var(--sp-2) 0;border-top:1px solid var(--tm-line)}
+.tm .td-start-gone-msg{display:flex;gap:var(--sp-2);align-items:flex-start;margin:0;font-size:var(--fs-sm);line-height:1.45}
+.tm .td-start-gone-msg svg{width:15px;height:15px;flex-shrink:0;margin-top:2px;color:var(--tm-attn,var(--tm-amber))}
+.tm .td-start-gone-acts{display:flex;flex-wrap:wrap;gap:var(--sp-2)}
+.tm .td-start-gone-acts button{white-space:nowrap}
+.tm .td-diff-tab{height:100%}
+.tm .td-tree-head .td-tree-crumbs{flex:1 1 100%}
+.tm .td-tree-tab>span.td-tab-origin,.tm .td-tab>span.td-tab-origin{flex:0 0 auto;width:13px;height:13px;overflow:visible}
+.tm .td-tree-tab>.td-tab-origin~.td-trunc{flex:1}

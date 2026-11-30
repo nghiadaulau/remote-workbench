@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, File, FileArchive, FileCode2, FileCog, FileJson, FileKey2, FileText, Folder, FolderOpen, GitBranch, GitCommitHorizontal, LocateFixed, MoreHorizontal, RefreshCw, Search, X } from "./icons";
 import { LOCAL_ID } from "./data";
 import { contents, fileChanges, gitMarks, saveDenied, type FileChange } from "./files-data";
-import { GIT_WORD, addNode, baseName, closeGuard, commitCheck, find, flatten, isDirty, listAt, nameError, removeNode, renameNode, revealPath, sideBySide, toggleOpen, tokenize, trySave, type DLine, type FNode, type GitMark, type Row } from "./files-logic";
+import { GIT_WORD, addNode, baseName, closeGuard, commitCheck, find, flatten, isDirty, listAt, nameError, renameNode, revealPath, rootCrumbs, treeKey, sideBySide, toggleOpen, tokenize, trySave, type DLine, type FNode, type GitMark, type Row } from "./files-logic";
 import { matchShortcut, shortcutLabel, useTau } from "./store";
 import { Dialog } from "./dialog";
 
@@ -39,7 +39,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   const t = useTau(); const p = t.project; const h = t.hosts.find((x) => x.id === p.hostId)!;
   const root = t.projTrees[p.id]; const open = t.treeOpen[p.id] ?? []; const marks = useMarks(p.id);
   const [q, setQ] = useState(""); const [sel, setSel] = useState<string | null>(null); const [menu, setMenu] = useState<Menu>(null);
-  const [inline, setInline] = useState<Inline>(null); const [del, setDel] = useState<string | null>(null); const [listed, setListed] = useState("");
+  const [inline, setInline] = useState<Inline>(null); const [listed, setListed] = useState("");
   const list = useRef<HTMLDivElement>(null);
   const win = h.os.toLowerCase().includes("windows");
   const rows = useMemo(() => (root ? flatten(root, open, { showHidden: t.showHidden, filter: q, marks }) : []), [root, open, t.showHidden, q, marks]);
@@ -58,14 +58,10 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
   }, [p.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const focusRow = (i: number) => { const el = list.current?.querySelectorAll<HTMLElement>(".td-tree-row")[i]; el?.focus(); if (rows[i]) setSel(rows[i]!.path); };
   const key = (e: React.KeyboardEvent, i: number) => {
-    const r = rows[i]!;
-    if (e.key === "ArrowDown") { e.preventDefault(); focusRow(Math.min(rows.length - 1, i + 1)); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); focusRow(Math.max(0, i - 1)); }
-    else if (e.key === "ArrowRight" && r.node.dir) { e.preventDefault(); if (!r.open) toggle(r); else focusRow(i + 1); }
-    else if (e.key === "ArrowLeft") { e.preventDefault(); if (r.node.dir && r.open) toggle(r); else { const par = r.path.split("/").slice(0, -1).join("/"); const j = rows.findIndex((x) => x.path === par); if (j >= 0) focusRow(j); } }
-    else if (e.key === "Enter") { e.preventDefault(); if (r.node.dir) toggle(r); else onOpen(r.path); }
+    const r = rows[i]!; const a = treeKey(rows, i, e.key);
+    if (a) { e.preventDefault(); if (a.kind === "focus") focusRow(a.i); else if (a.kind === "toggle") toggle(rows[a.i]!); else onOpen(rows[a.i]!.path); }
+    else if ([ "ArrowRight", "ArrowLeft"].includes(e.key)) e.preventDefault();
     else if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); const b = (e.currentTarget as HTMLElement).getBoundingClientRect(); setMenu({ path: r.path, x: b.left + 24, y: b.bottom }); }
-    else if (e.key === "Delete") { e.preventDefault(); setDel(r.path); }
     else if (e.key === "F2") { e.preventDefault(); setInline({ kind: "rename", dir: r.path.split("/").slice(0, -1).join("/"), path: r.path, value: r.name }); }
   };
   if (h.status !== "connected") return (<><TreeHead listed={listed} /><div className="td-empty"><strong>{h.name} is {h.status === "offline" ? "offline" : "reconnecting"}</strong>File listing needs a connection; nothing was cached for {p.path}.<button className="td-empty-btn" onClick={() => t.reconnect(h.id)}>Reconnect</button></div></>);
@@ -126,20 +122,17 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
     </div>
     {menu && <TreeMenu menu={menu} root={root} win={win} onClose={() => setMenu(null)} onOpen={onOpen}
       onNew={(kind) => { const n = find(root, menu.path); const dir = n?.dir ? menu.path : menu.path.split("/").slice(0, -1).join("/"); if (dir) setOpen((o) => revealPath([...o, dir], `${dir}/x`)); setInline({ kind, dir, value: "" }); }}
-      onRename={() => setInline({ kind: "rename", dir: menu.path.split("/").slice(0, -1).join("/"), path: menu.path, value: baseName(menu.path) })} onDelete={() => setDel(menu.path)} />}
-    {del && createPortal(<Dialog size="sm" title={`Delete ${baseName(del)}?`} description={`${h.kind === "local" ? "This computer" : h.name} · ${hostPath(p.path, del, win)}`} onClose={() => setDel(null)}
-      footer={<><button data-autofocus onClick={() => setDel(null)}>Cancel</button><button className="td-danger" onClick={() => { t.setProjTrees((m) => ({ ...m, [p.id]: removeNode(m[p.id]!, del) })); if (openPath === del) t.setDoc(null); t.toast(`${baseName(del)} deleted on ${h.kind === "local" ? "This computer" : h.name}`); setDel(null); }}>Delete</button></>}>
-      <p>{find(root, del)?.dir ? "The folder and everything in it is removed from the host." : "The file is removed from the host."} {h.kind === "local" ? "It goes to the Recycle Bin." : "There is no trash on remote hosts."}</p>
-    </Dialog>, document.querySelector(".tm.td-app, .tm.td-mobile-page") ?? document.body)}
+      onRename={() => setInline({ kind: "rename", dir: menu.path.split("/").slice(0, -1).join("/"), path: menu.path, value: baseName(menu.path) })} {...(marks[menu.path] ? { onDiff: () => { t.openDiff(menu.path); } } : {})} />}
   </div>);
 }
 
 function TreeHead({ listed }: { listed: string }) {
   const t = useTau(); const p = t.project;
-  return <div className="td-tree-head"><strong>{p.name}</strong><span className="td-mono" title={p.path}>{p.path}</span>{p.branch ? <span className="td-tree-branch"><GitBranch />{p.branch}</span> : <span className="td-dim">not a repository</span>}{listed && <span className="td-dim" role="status">{listed}</span>}</div>;
+  const h = t.hosts.find((x) => x.id === p.hostId); const segs = rootCrumbs(p.path);
+  return <div className="td-tree-head"><nav className="td-tree-crumbs" aria-label="Current folder" title={p.path}><span className="td-dim">{h?.kind === "local" ? "This computer" : h?.name}</span>{segs.map((c, i) => <span key={i} className={cx(i === segs.length - 1 && "cur")}><ChevronRight aria-hidden />{c}</span>)}</nav>{p.branch ? <span className="td-tree-branch"><GitBranch />{p.branch}</span> : <span className="td-dim">not a repository</span>}{listed && <span className="td-dim" role="status">{listed}</span>}</div>;
 }
 
-function TreeMenu({ menu, root, win, onClose, onOpen, onNew, onRename, onDelete }: { menu: NonNullable<Menu>; root: FNode[]; win: boolean; onClose: () => void; onOpen: (p: string) => void; onNew: (k: "new-file" | "new-folder") => void; onRename: () => void; onDelete: () => void }) {
+function TreeMenu({ menu, root, win, onClose, onOpen, onNew, onRename, onDiff }: { menu: NonNullable<Menu>; root: FNode[]; win: boolean; onClose: () => void; onOpen: (p: string) => void; onNew: (k: "new-file" | "new-folder") => void; onRename: () => void; onDiff?: () => void }) {
   const t = useTau(); const p = t.project; const n = find(root, menu.path); const ref = useRef<HTMLDivElement>(null);
   const local = p.hostId === LOCAL_ID;
   useLayoutEffect(() => { ref.current?.querySelector<HTMLElement>("button:not([disabled])")?.focus(); }, []);
@@ -147,10 +140,11 @@ function TreeMenu({ menu, root, win, onClose, onOpen, onNew, onRename, onDelete 
   const full = hostPath(p.path, menu.path, win);
   const items: [string, (() => void) | null, string?][] = [
     ...(n?.dir ? [] : [["Open", () => onOpen(menu.path)] as [string, () => void]]),
+    ...(n?.dir || !onDiff ? [] : [["Open diff", onDiff] as [string, () => void]]),
     ["Copy path", () => { navigator.clipboard?.writeText(full).then(() => t.toast(`Copied ${full}`), () => t.toast("Copy blocked by the browser")); }],
     ["Reveal in File Explorer", null, local ? "Needs the desktop app; the browser prototype cannot open File Explorer" : "Remote file · use Copy path"],
     ["New file", () => onNew("new-file")], ["New folder", () => onNew("new-folder")],
-    ["Rename", onRename], ["Delete…", onDelete],
+    ["Rename", onRename],
   ];
   const keys = (e: React.KeyboardEvent) => {
     const els = Array.from(ref.current?.querySelectorAll<HTMLElement>("button:not([disabled])") ?? []); const i = els.indexOf(document.activeElement as HTMLElement);
@@ -159,7 +153,7 @@ function TreeMenu({ menu, root, win, onClose, onOpen, onNew, onRename, onDelete 
     if (e.key === "Escape" || e.key === "Tab") { e.preventDefault(); e.stopPropagation(); onClose(); (document.querySelector(`[data-path="${CSS.escape(menu.path)}"]`) as HTMLElement | null)?.focus(); }
   };
   return createPortal(<div className="tm td-menu-layer"><div ref={ref} className="td-ctx-menu" role="menu" aria-label={`Actions for ${baseName(menu.path)}`} style={{ left: Math.min(menu.x, window.innerWidth - 230), top: Math.min(menu.y, window.innerHeight - 260) }} onKeyDown={keys}>
-    {items.map(([l, fn, why]) => <button key={l} role="menuitem" disabled={!fn} data-reason={why} className={cx(l === "Delete…" && "td-red")} onClick={() => { fn?.(); onClose(); }}>{l}{why && <small>{why}</small>}</button>)}
+    {items.map(([l, fn, why]) => <button key={l} role="menuitem" disabled={!fn} data-reason={why} onClick={() => { fn?.(); onClose(); }}>{l}{why && <small>{why}</small>}</button>)}
   </div></div>, document.querySelector(".tm.td-app, .tm.td-mobile-page") ?? document.body);
 }
 
@@ -173,7 +167,7 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
   if (!ch.length) return <div className="td-empty"><strong>Working tree clean</strong>No changes on {p.branch}{(t.committed[p.id] ?? []).length ? " since your last commit" : ""}.</div>;
   const setSt = (fn: (s: string[]) => string[]) => t.setStaged((m) => ({ ...m, [p.id]: fn(m[p.id] ?? []) }));
   const err = commitCheck(staged, msg); const add = ch.reduce((a, c) => a + c.add, 0), del = ch.reduce((a, c) => a + c.del, 0);
-  const active = t.doc?.mode === "diff" ? t.doc.file : null;
+  const active = t.tab?.type === "diff" ? t.tab.diffFile ?? null : null;
   return (<div className="td-changes">
     <div className="td-tree-head"><strong>Changes</strong><span className="td-tree-branch"><GitBranch />{p.branch}</span><span className="td-dim">{ch.length} files · <span className="td-green">+{add}</span> <span className="td-red">−{del}</span></span></div>
     <div className="td-changes-list">
@@ -197,9 +191,22 @@ export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
   function commit() {
     if (err) return;
     t.setCommitted((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), ...staged] })); setSt(() => []); setMsg("");
-    if (active && staged.includes(active)) t.setDoc(null);
     t.toast(`Committed ${staged.length} file${staged.length === 1 ? "" : "s"} to ${p.branch} · “${msg.trim().split("\n")[0]}”`);
   }
+}
+
+/* ---------- Diff tab: one per file, opened from Changes or the tree ---------- */
+export function DiffTab({ file }: { file: string }) {
+  const t = useTau(); const p = t.project; const h = t.hosts.find((x) => x.id === p.hostId)!;
+  const ch = useChanges(p.id).find((c) => c.path === file); const node = t.projTrees[p.id] ? find(t.projTrees[p.id]!, file) : null; const crumbs = file.split("/");
+  return (<section className="td-document td-diff-tab" aria-label={`Diff: ${file}`}>
+    <div className="td-doc-head">
+      <nav className="td-doc-crumbs" aria-label="File location"><span>{h.kind === "local" ? "This computer" : h.name}</span><ChevronRight /><span>{p.name}</span>{crumbs.map((c, i) => <span key={i} className={cx(i === crumbs.length - 1 && "cur")}><ChevronRight />{c}</span>)}</nav>
+      <span className="td-doc-state"><span className="td-dim">Working tree ↔ HEAD</span>{ch && <> <span className="td-green">+{ch.add}</span> <span className="td-red">−{ch.del}</span></>}</span>
+      <span className="td-doc-acts">{node && !node.dir && <button onClick={() => t.setDoc({ mode: "file", file })}>Open file</button>}</span>
+    </div>
+    <div className="td-doc-body"><DiffView file={file} /></div>
+  </section>);
 }
 
 /* ---------- Diff ---------- */
@@ -266,7 +273,7 @@ export function DocumentView() {
         <span className="td-doc-state">{doc.mode === "diff" ? <span className="td-dim">Working tree ↔ HEAD</span> : ro ? <span className="td-dim">Read-only</span> : saveErr ? <span className="td-red">Not saved</span> : dirty ? <span className="td-doc-dirty"><span className="td-unsaved" aria-hidden />Unsaved</span> : <span className="td-dim">Saved</span>}</span>
         <span className="td-doc-acts">
           <button aria-label="Reveal in tree" data-tip="Reveal in tree" onClick={() => { t.setInspector("Files"); t.setInspectorOpen(true); setTimeout(() => window.dispatchEvent(new CustomEvent("tau:reveal-file", { detail: file })), 30); }}><LocateFixed /></button>
-          {doc.mode === "file" ? (changed && <button onClick={() => t.setDoc({ mode: "diff", file })}>View diff</button>) : node && <button onClick={() => t.setDoc({ mode: "file", file })}>Open file</button>}
+          {doc.mode === "file" ? (changed && <button onClick={() => t.openDiff(file)}>View diff</button>) : node && <button onClick={() => t.setDoc({ mode: "file", file })}>Open file</button>}
           {doc.mode === "file" && !ro && <button className="td-primary" disabled={!dirty} data-reason="No unsaved changes" onClick={save}>Save <kbd>{shortcutLabel("save", t.platform)}</kbd></button>}
           <button aria-label="Close" data-tip="Close and return to the terminal" onClick={close}><X /></button>
         </span>

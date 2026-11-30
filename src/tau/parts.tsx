@@ -1,6 +1,7 @@
 import { CancelAgent } from "./agents-ui";
 import { canCancel } from "./agents";
-import { Ellipsis as Ellipsis, CircleStop } from "./icons";
+import { Ellipsis as Ellipsis, CircleStop, FileDiff } from "./icons";
+import { originTip, projectMarkers, tabOrigin } from "./projects-logic";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "./icons";
@@ -81,8 +82,9 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
     <div className={cx("td-project-card", sel && "selected", open && "open")} role="treeitem" aria-expanded={open} aria-selected={sel}>
       <div className="td-project-row">
         <button className="td-project" onClick={() => { t.openProject(p.id); onPick?.(); }} aria-current={sel ? "true" : undefined}>
-          <Folder /><span className="td-project-title td-trunc" data-full={`${p.name} · ${p.path} · ${SOURCE_LABEL[p.source ?? "manual"]}`}>{p.name}</span>{p.source === "herdr" && <span className="td-src" role="img" aria-label={SOURCE_LABEL.herdr} data-tip={SOURCE_LABEL.herdr}><Radar /></span>}
+          <Folder /><span className="td-project-title td-trunc" data-full={`${p.name} · ${p.path}`}>{p.name}</span>
         </button>
+        <ProjectMarks projectId={p.id} />
         {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
       </div>
       {open && <div className="td-tree-tabs" role="group">
@@ -91,7 +93,7 @@ export function ProjectRows({ projectId, onPick, forceOpen }: { projectId: strin
           return (
             <div key={x.id} className="td-tree-tab-row">
               <button data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
-                <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><RuntimeMark tab={x} />
+                <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>
               </button>
             </div>
           );
@@ -136,10 +138,12 @@ function RegionDivider() {
 }
 
 export function RuntimeIcon({ kind }: { kind: "tmux" | "herdr" }) { return kind === "herdr" ? <Boxes className="td-rt-ico" aria-hidden /> : <Layers className="td-rt-ico" aria-hidden />; }
-/** Runtime marker on a tab row. Plain terminals show nothing; the info popover states it. */
-function RuntimeMark({ tab }: { tab: Tab }) {
-  const r = tab.runtime; if (!r || r.kind === "plain") return null;
-  const l = runtimeLabel(r); return <span className="td-src" role="img" aria-label={l} data-tip={l}><RuntimeIcon kind={r.kind} /></span>;
+/** Project card markers: Herdr origin and tmux tabs. Monochrome icons with tooltips, aligned before the arrow. */
+function ProjectMarks({ projectId }: { projectId: string }) {
+  const t = useTau(); const p = t.projects.find((x) => x.id === projectId)!; const hn = t.hosts.find((h) => h.id === p.hostId)?.name ?? "";
+  const m = projectMarkers(p, t.tabs[p.id] ?? [], hn, t.goneSpaces.some((g) => g.projectId === p.id));
+  if (!m.herdr && !m.tmux) return null;
+  return <span className="td-card-marks">{m.herdr && <span className="td-src" role="img" aria-label={m.herdr} data-tip={m.herdr}><RuntimeIcon kind="herdr" /></span>}{m.tmux && <span className="td-src" role="img" aria-label={m.tmux} data-tip={m.tmux}><RuntimeIcon kind="tmux" /></span>}</span>;
 }
 
 /** Discovery state under a host: scan progress and read errors with Retry. */
@@ -345,6 +349,10 @@ export function TabStatus({ tab }: { tab: Tab }) {
 }
 
 export function TabIcon({ tab }: { tab: Tab }) {
+  const t = useTau();
+  if (tab.type === "diff") return <FileDiff />;
+  const o = tabOrigin(tab);
+  if (o !== "plain") { const tip = originTip(tab, t.projects.find((x) => x.id === tab.projectId)?.herdrSpace) ?? o; return <span className="td-tab-origin" role="img" aria-label={tip} data-tip={tip}><RuntimeIcon kind={o} /></span>; }
   if (tab.type === "preview") return <Globe />;
   if (tab.type === "settings") return <Settings2 />;
   if (tab.type === "agent") { const a = tab.panes.find((p) => p.kind === "agent"); return a?.agent ? <AgentIcon agent={a.agent} /> : <Bot />; }
@@ -482,7 +490,7 @@ export function TabMenu({ tab, x, y, onClose }: { tab: Tab; x: number; y: number
         {s && <button role="menuitem" className="td-launch-item" disabled={!canCancel(s.status)} data-reason={why} onClick={() => run(() => t.cancelSession(s.id))}><CircleStop /><span>Cancel agent task</span>{!canCancel(s.status) && <small>{why}</small>}</button>}
         <div className="td-menu-sep" role="separator" />
       </>}
-      <button role="menuitem" className="td-launch-item" onClick={() => { onClose(false); if (tab.type === "preview" || tab.type === "settings") t.closeTab(tab.id, "end"); else t.setOverlay({ kind: "close-tab", tabId: tab.id }); }}><X /><span>Close tab…</span></button>
+      <button role="menuitem" className="td-launch-item" onClick={() => { onClose(false); if (tab.type === "preview" || tab.type === "settings" || tab.type === "diff") t.closeTab(tab.id, "end"); else t.setOverlay({ kind: "close-tab", tabId: tab.id }); }}><X /><span>Close tab…</span></button>
     </div></div>, document.body);
 }
 
@@ -520,7 +528,7 @@ export function InspectorBody({ kind, mobile }: { kind: InspectorTab; mobile?: b
   const t = useTau();
   const preview = () => { t.openRouteTab("preview"); if (mobile) t.setMobileView("Preview"); };
   if (kind === "Files") return <FileTree onOpen={(f) => { t.setDoc({ mode: "file", file: f }); if (mobile) t.setMobileView("Changes"); }} />;
-  if (kind === "Changes") return <ChangesPanel onOpen={(f) => { t.setDoc({ mode: "diff", file: f }); if (mobile) t.setMobileView("Changes"); }} />;
+  if (kind === "Changes") return <ChangesPanel onOpen={(f) => { t.openDiff(f); if (mobile) t.setMobileView("Terminal"); }} />;
   return <PortsList onPreview={preview} />;
 }
 export { DiffView, DocumentView };

@@ -96,7 +96,7 @@ export function tokenize(line: string, ext: string): Tok[] {
   return out;
 }
 
-/* ---------- Tree edits (new / rename / delete) ---------- */
+/* ---------- Tree edits (new / rename; the tree never deletes) ---------- */
 function mapAt(root: FNode[], dirPath: string, fn: (list: FNode[]) => FNode[]): FNode[] {
   if (!dirPath) return fn(root);
   const [head, ...rest] = dirPath.split("/");
@@ -111,5 +111,24 @@ export function nameError(list: FNode[], name: string): string | null {
 }
 export const listAt = (root: FNode[], dirPath: string) => (dirPath ? find(root, dirPath)?.children ?? [] : root);
 export const addNode = (root: FNode[], dirPath: string, node: FNode) => mapAt(root, dirPath, (l) => [...l, node]);
-export const removeNode = (root: FNode[], path: string) => mapAt(root, dirOf(path), (l) => l.filter((n) => n.name !== baseName(path)));
 export const renameNode = (root: FNode[], path: string, name: string) => mapAt(root, dirOf(path), (l) => l.map((n) => (n.name === baseName(path) ? { ...n, name } : n)));
+
+/* ---------- Tree keyboard (explorer style) ---------- */
+export type TreeAction = { kind: "focus" | "toggle" | "open"; i: number } | null;
+/** Up/Down move; Right expands a closed folder or enters an open one; Left collapses an open folder or goes to the parent; Enter opens a file or toggles a folder. */
+export function treeKey(rows: Row[], i: number, key: string): TreeAction {
+  const r = rows[i]; if (!r) return null;
+  if (key === "ArrowDown") return { kind: "focus", i: Math.min(rows.length - 1, i + 1) };
+  if (key === "ArrowUp") return { kind: "focus", i: Math.max(0, i - 1) };
+  if (key === "Home") return { kind: "focus", i: 0 };
+  if (key === "End") return { kind: "focus", i: rows.length - 1 };
+  if (key === "ArrowRight") { if (!r.node.dir) return null; if (!r.open) return { kind: "toggle", i }; const next = rows[i + 1]; return next && next.depth > r.depth ? { kind: "focus", i: i + 1 } : null; }
+  if (key === "ArrowLeft") {
+    if (r.node.dir && r.open) return { kind: "toggle", i };
+    const par = r.path.split("/").slice(0, -1).join("/"); const j = rows.findIndex((x) => x.path === par); return j >= 0 ? { kind: "focus", i: j } : null;
+  }
+  if (key === "Enter") return { kind: r.node.dir ? "toggle" : "open", i };
+  return null;
+}
+/** Breadcrumb segments for a project root as the host writes it: C:\work\x → C:, work, x; ~/NLP → ~, NLP. */
+export const rootCrumbs = (root: string) => root.split(/[\\/]/).filter(Boolean);

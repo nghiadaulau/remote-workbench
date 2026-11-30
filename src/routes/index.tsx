@@ -68,7 +68,7 @@ function ScenarioMenu() {
   </span>);
 }
 
-const DEMOS: [string, string][] = [["start", "Start screen"], ["first", "First launch (clears saved state)"], ["restore", "Restore on next launch (reload)"], ["local-only", "This computer only, no hosts"], ["empty", "No project session"], ["many", "Many panes (4 in one tab)"], ["rail", "Sidebar as rail"], ["collapsed", "Tree collapsed"], ["tray", "Closed to tray"]];
+const DEMOS: [string, string][] = [["start", "Start screen"], ["herdr-gone", "Herdr space gone (Restore session)"], ["first", "First launch (clears saved state)"], ["restore", "Restore on next launch (reload)"], ["local-only", "This computer only, no hosts"], ["empty", "No project session"], ["many", "Many panes (4 in one tab)"], ["rail", "Sidebar as rail"], ["collapsed", "Tree collapsed"], ["tray", "Closed to tray"]];
 /** Prototype-only: jump to a review scenario; Reset demo is the only action that restores the mock data. */
 function DemoScenarios() {
   const t = useTau(); const [k, setK] = useState("start");

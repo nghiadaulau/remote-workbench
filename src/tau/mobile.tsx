@@ -4,6 +4,7 @@ import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRo
 import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
 import { StartScreen } from "./start";
+import { DiffTab } from "./files-ui";
 import { AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
 import { HostTools, TransferQueue } from "./tools";
 import { DocumentView } from "./files-ui";
@@ -31,6 +32,7 @@ export function Mobile() {
     body = !tab ? <div className="td-center-empty"><strong>No open tabs</strong><span>{h.name} · {t.project.path}</span><button className="td-primary" onClick={() => go("New tab")}>New tab</button></div>
       : tab.type === "preview" ? <div className="td-mobile-content"><PreviewView /></div>
       : tab.type === "settings" ? <div className="td-mobile-content"><HostSettings /></div>
+      : tab.type === "diff" && tab.diffFile ? <div className="td-mobile-doc"><DiffTab file={tab.diffFile} /></div>
       : pane ? <><WindowSwitcher tab={tab} /><PaneBody pane={pane} mobile /></> : null;
   } else if (v === "Files" || v === "Ports") body = <div className="td-mobile-content"><h3>{v}</h3><InspectorBody kind={v} mobile /></div>;
   else if (v === "Changes") body = t.doc ? <div className="td-mobile-doc"><DocumentView /></div> : <div className="td-mobile-content"><h3>Changes</h3><InspectorBody kind="Changes" mobile /></div>;
@@ -69,15 +71,14 @@ export function Mobile() {
   if (t.startOpen) body = <StartScreen />;
   return (
     <div className="tm td-mobile-page">
-      <div className={cx("td-phone", h.env === "production" && "td-prod")}>
+      <div className="td-phone">
         <div className="td-phone-status"><span>9:41</span><span aria-hidden="true"><Signal /><BatteryMedium /></span></div>
         <header className="td-phone-head">
           <button onClick={() => go("Hosts")} aria-label="Choose host"><PanelLeft /></button>
-          <div className="td-phone-context"><button onClick={() => go("Hosts")}><strong>{h.name}{h.env === "production" && <span className="td-prod-label"> · prod</span>}</strong><small>{t.project.path}{t.project.branch ? ` · ${t.project.branch}` : ""}{tab && pane ? ` · ${pane.kind === "shell" ? shellLabel(pane.shell ?? "") : pane.title}` : ""}</small></button></div>
+          <div className="td-phone-context"><button onClick={() => go("Hosts")}><strong>{h.name}</strong><small>{t.project.path}{t.project.branch ? ` · ${t.project.branch}` : ""}{tab && pane ? ` · ${pane.kind === "shell" ? shellLabel(pane.shell ?? "") : pane.title}` : ""}</small></button></div>
           <button onClick={() => go("Panes")} aria-label="View panes"><PanelsTopLeft /></button>
           <button onClick={() => go("New tab")} aria-label="New tab"><Plus /></button>
         </header>
-        {h.env === "production" && <div className="td-prod-banner" role="note"><ShieldAlert /> Production · {h.name} · commands run on live systems</div>}
         <main className="td-phone-main">{body}</main>
         {v === "Terminal" && !t.startOpen && pane && !pane.question && tab?.type !== "preview" && tab?.type !== "settings" && <>
           <div className="td-phone-input"><input aria-label="Command" placeholder={pane.kind === "agent" ? "Message agent…" : "Type a command…"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(); }} /></div>
