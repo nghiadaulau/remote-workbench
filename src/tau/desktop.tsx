@@ -7,7 +7,7 @@ import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, use
 import { GoneBanner, StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
 import { value as prefValue } from "./settings-logic";
-import { NeedsPopover, TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { NeedsPopover, TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, TabOrigin, Tooltips, cx } from "./parts";
 import { ShareMarks } from "./share";
 import { connectionOf } from "./agents";
 import { HostTools, RunningWork } from "./tools";
@@ -27,7 +27,7 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
             <button className={cx("td-tab", on && "active")} role="tab" aria-selected={on} aria-haspopup="menu" onClick={() => t.selectTab(x.id)} onAuxClick={(e) => { if (e.button === 1) t.setOverlay({ kind: "close-tab", tabId: x.id }); }}
               onContextMenu={(e) => { e.preventDefault(); openAt(x.id, e.currentTarget, e.clientX, e.clientY); }}
               onKeyDown={(e) => { if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); openAt(x.id, e.currentTarget); } }}>
-              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>{x.panes.map((p) => <ShareMarks key={p.id} paneId={p.id} />)}<TabStatus tab={x} />
+              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabOrigin tab={x} />{x.panes.map((p) => <ShareMarks key={p.id} paneId={p.id} />)}<TabStatus tab={x} />
             </button>
             <button className="td-tab-more" aria-label={`Actions for ${x.name}`} aria-haspopup="menu" aria-expanded={menu?.tabId === x.id} onClick={(e) => (menu?.tabId === x.id ? setMenu(null) : openAt(x.id, e.currentTarget))}><DotsVertical /></button>
             <button className="td-tab-close" aria-label={`Close ${x.name}`} onClick={() => (x.type === "preview" || x.type === "settings" || x.type === "diff" ? t.closeTab(x.id, "end") : t.setOverlay({ kind: "close-tab", tabId: x.id }))}><X /></button>

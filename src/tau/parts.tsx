@@ -1,12 +1,13 @@
 import { plural } from "./copy";
 import { CancelAgent } from "./agents-ui";
 import { canCancel } from "./agents";
-import { Ellipsis as Ellipsis, CircleStop, FileDiff } from "./icons";
+import { Ellipsis as Ellipsis, CircleStop, FileDiff, BrandMark } from "./icons";
+import { forgeMark, osMark } from "./brand";
 import { originTip, projectMarkers, tabOrigin } from "./projects-logic";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "./icons";
-import { AGENTS, AGENT_CMD, LOCAL_ID, promptFor, shellLabel, type Pane, type Tab } from "./data";
+import { AGENTS, AGENT_CMD, LOCAL_ID, promptFor, shellLabel, type Host, type Pane, type Tab } from "./data";
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
 import { ShareDialog, ShareMarks } from "./share";
@@ -77,12 +78,20 @@ export function Popover({ title, onClose, children, label }: { title: ReactNode;
 const avatarState = new Map<string, "ok" | "failed">();
 /** GitHub owner of a remote such as github.com/KKloudTarus/tauminus; other forges return undefined. */
 export const githubOwner = (remote?: string) => remote?.match(/^(?:https?:\/\/)?(?:git@)?github\.com[/:]([A-Za-z0-9-]+)\//)?.[1];
+/** A host's operating system mark; This computer follows the prototype platform. Unknown systems keep the generic icon. */
+export function HostIcon({ h }: { h: Host }) {
+  const t = useTau();
+  const mark = h.kind === "local" ? osMark(t.platform === "mac" ? "macOS" : h.os) : osMark(h.os);
+  if (!mark) return h.kind === "local" ? <Laptop /> : <Server />;
+  return <span className="td-host-mark" role="img" aria-label={mark.label} data-tip={h.os}><BrandMark mark={mark} /></span>;
+}
 function ProjectAvatar({ projectId }: { projectId: string }) {
   const t = useTau(); const p = t.projects.find((x) => x.id === projectId);
   const owner = githubOwner(p?.remote); const on = prefValue<boolean>(t.prefs, "appearance.avatars");
   const url = owner ? `https://github.com/${owner}.png?size=64` : "";
   const [, bump] = useState(0);
-  if (!on || !owner || avatarState.get(url) === "failed") return <Folder />;
+  const forge = forgeMark(p?.remote);
+  if (!on || !owner || avatarState.get(url) === "failed") return forge ? <BrandMark mark={forge} className="td-project-mark" /> : <Folder />;
   return <img className="td-avatar" src={url} alt="" width={16} height={16} onLoad={() => avatarState.set(url, "ok")} onError={() => { avatarState.set(url, "failed"); bump((n) => n + 1); }} />;
 }
 /** Project → tabs rows. Shared by the tree and the rail flyout so both look the same. */
@@ -112,7 +121,7 @@ export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { proj
           return (
             <div key={x.id} className="td-tree-tab-row">
               <button data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}>
-                <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>
+                <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabOrigin tab={x} />
               </button>
             </div>
           );
@@ -243,7 +252,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
             <div key={h.id} className={cx("td-host", t.host.id === h.id && "current")} role="treeitem" aria-expanded={open}>
               <div className="td-host-row">
                 <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} data-full={h.kind === "local" ? h.name : `${h.name} at ${h.user}@${h.addr}`} onClick={() => t.toggleNode(k)}>
-                  {h.kind === "local" ? <Laptop /> : <Server />}<span className="td-host-name td-trunc">{h.name}</span>
+                  <HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>
                 </button>
                 <HostStatus h={h} />
                 {h.kind !== "local" && <HostRowMenu hostId={h.id} />}
@@ -296,7 +305,7 @@ export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLa
           const label = `${h.name}, ${h.kind === "local" ? "local" : `${h.user}@${h.addr}`}, ${h.status}`;
           return (
             <button key={h.id} className={cx("td-rail-host", on && "active", fly?.hostId === h.id && "open")} aria-label={label} aria-current={on ? "true" : undefined} aria-haspopup="dialog" aria-expanded={fly?.hostId === h.id} onClick={(e) => openFly(e, h.id)}>
-              <span className="td-rail-ico">{h.kind === "local" ? <Laptop /> : <Server />}{h.kind !== "local" && <span className={cx("td-rail-dot", h.status)} aria-hidden />}</span>
+              <span className="td-rail-ico"><HostIcon h={h} />{h.kind !== "local" && <span className={cx("td-rail-dot", h.status)} aria-hidden />}</span>
               <span className="td-rail-name" aria-hidden>{h.name}</span>
             </button>
           );
@@ -333,7 +342,7 @@ function RailFlyout({ hostId, top, onClose, opener }: { hostId: string; top: num
   return (
     <div ref={ref} className="td-flyout anim-in" role="dialog" aria-label={`${h.name} projects and tabs`} style={{ top: y }} onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); onClose(true); } }}>
       <div className="td-flyout-head">
-        {h.kind === "local" ? <Laptop /> : <Server />}<strong className="td-trunc" data-full={h.name}>{h.name}</strong>
+        <HostIcon h={h} /><strong className="td-trunc" data-full={h.name}>{h.name}</strong>
 <HostStatus h={h} />
         <button aria-label="Pin sidebar open" onClick={() => { onClose(false); t.setNavOpen(true); }}><Pin /></button>
       </div>
@@ -372,14 +381,22 @@ export function TabStatus({ tab }: { tab: Tab }) {
 }
 
 export function TabIcon({ tab }: { tab: Tab }) {
-  const t = useTau();
   if (tab.type === "diff") return <FileDiff />;
-  const o = tabOrigin(tab);
-  if (o !== "plain") { const tip = originTip(tab, t.projects.find((x) => x.id === tab.projectId)?.herdrSpace) ?? o; return <span className="td-tab-origin" role="img" aria-label={tip} data-tip={tip}><RuntimeIcon kind={o} /></span>; }
   if (tab.type === "preview") return <Globe />;
   if (tab.type === "settings") return <Settings2 />;
-  if (tab.type === "agent") { const a = tab.panes.find((p) => p.kind === "agent"); return a?.agent ? <AgentIcon agent={a.agent} /> : <Bot />; }
+  const a = tab.panes.find((p) => p.kind === "agent");
+  if (a?.agent) return <AgentIcon agent={a.agent} />;
+  if (tab.type === "agent") return <Bot />;
   return <SquareTerminal />;
+}
+
+/** Where a tab's session lives (tmux or Herdr), shown after the name so the tab keeps its own icon. */
+export function TabOrigin({ tab }: { tab: Tab }) {
+  const t = useTau();
+  const o = tabOrigin(tab);
+  if (o === "plain") return null;
+  const tip = originTip(tab, t.projects.find((x) => x.id === tab.projectId)?.herdrSpace) ?? o;
+  return <span className="td-tab-origin" role="img" aria-label={tip} data-tip={tip}><RuntimeIcon kind={o} /></span>;
 }
 
 /* ---------- New tab launcher: an anchored menu, not a palette ---------- */

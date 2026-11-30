@@ -1640,3 +1640,15 @@
 
 .tm .td-avatar{width:16px;height:16px;border-radius:var(--r-xs);flex-shrink:0;object-fit:cover}
 .tm svg.td-agent-ico{flex-shrink:0}
+
+/* Vendor marks: agent CLIs, host systems, forges (see brand.ts) */
+.tm .td-mark{display:inline-block;width:var(--icon);height:var(--icon);flex-shrink:0;object-fit:contain;vertical-align:middle;user-select:none}
+.tm .td-mark-mono{background:var(--mark-c);-webkit-mask:var(--mark) center/contain no-repeat;mask:var(--mark) center/contain no-repeat}
+:root[data-theme="dark"] .tm .td-mark-mono,:root:not([data-theme]) .tm .td-mark-mono{background:var(--mark-dark)}
+.tm .td-agent-ico.td-mark,.tm .td-tree-tab>.td-mark,.tm .td-tab>.td-mark{width:14px;height:14px}
+.tm .td-mark-mono.td-agent-ico{color:var(--tm-text-2)}
+.tm .td-host-mark{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;flex-shrink:0;color:var(--tm-muted)}
+.tm .td-host-mark .td-mark{width:14px;height:14px}
+.tm .td-project-mark{width:16px;height:16px;color:var(--tm-text-2)}
+.tm .td-tree-tab>.td-tab-origin,.tm .td-tab>.td-tab-origin{margin-left:auto;color:var(--tm-dim)}
+.tm .td-tree-tab>.td-tab-origin~.td-trunc{flex:initial}

@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { githubOwner } from "@/tau/parts";
 import { projects as PROJECTS } from "@/tau/data";
-import { AGENT_LOGOS } from "@/tau/agent-logos";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
+import { render } from "@testing-library/react";
+import { AGENTS, hosts as HOSTS } from "@/tau/data";
+import { AGENT_MARKS, forgeMark, osMark } from "@/tau/brand";
+import { AgentIcon } from "@/tau/icons";
 
 describe("repository avatars", () => {
   it("reads the GitHub owner only from github.com remotes", () => {
@@ -14,8 +19,31 @@ describe("repository avatars", () => {
     expect(PROJECTS.find((p) => p.id === "local-tauminus")?.remote).toBe("github.com/KKloudTarus/tauminus");
     expect(PROJECTS.find((p) => p.name === "dotfiles")?.remote).toBe("github.com/nghiadaulau/dotfiles");
   });
-  it("agents without an official mark fall back to the terminal icon", () => {
-    expect(AGENT_LOGOS["Codex"]).toBeUndefined();
-    expect(AGENT_LOGOS["Claude Code"]).toBeTruthy();
+  it("every agent in the mock carries its vendor mark, and every mark file exists", () => {
+    for (const a of AGENTS) expect(AGENT_MARKS[a], a).toBeTruthy();
+    for (const m of Object.values(AGENT_MARKS)) expect(existsSync(join("public", m.src)), m.src).toBe(true);
+  });
+  it("maps each mock host's OS to a mark", () => {
+    for (const h of HOSTS) expect(osMark(h.os), h.os).toBeTruthy();
+    expect(osMark("Ubuntu 24.04")?.label).toBe("Ubuntu");
+    expect(osMark("Raspberry Pi OS 12")?.label).toBe("Raspberry Pi OS");
+    expect(osMark("macOS 15.1")?.label).toBe("macOS");
+    expect(osMark("Plan 9")).toBeUndefined();
+  });
+  it("maps Git remotes to their forge", () => {
+    expect(forgeMark("github.com/KKloudTarus/tauminus")?.label).toBe("GitHub");
+    expect(forgeMark("git@gitlab.com:team/app.git")?.label).toBe("GitLab");
+    expect(forgeMark("gitlab.internal/team/app")?.label).toBe("GitLab");
+    expect(forgeMark("bitbucket.org/team/app")?.label).toBe("Bitbucket");
+    expect(forgeMark("git.example.com/team/app")).toBeUndefined();
+    expect(forgeMark(undefined)).toBeUndefined();
+  });
+  it("draws colour marks as images and single-colour marks through a mask", () => {
+    const { container: c1 } = render(<AgentIcon agent="Claude Code" />);
+    expect(c1.querySelector("img")?.getAttribute("src")).toBe("/logos/claude.svg");
+    const { container: c2 } = render(<AgentIcon agent="Cursor" />);
+    expect(c2.querySelector(".td-mark-mono")).toBeTruthy();
+    const { container: c3 } = render(<AgentIcon agent="Unlisted CLI" />);
+    expect(c3.querySelector("img, .td-mark-mono")).toBeNull();
   });
 });

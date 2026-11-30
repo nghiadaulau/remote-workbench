@@ -152,13 +152,21 @@ export {
 };
 export type { LucideIcon };
 
-/* ---------- Agent CLI marks (vendors' trademarks, see agent-logos.ts) ---------- */
-import { AGENT_LOGOS } from "./agent-logos";
+/* ---------- Vendor marks (trademarks of their owners, see brand.ts) ---------- */
+import type { CSSProperties } from "react";
+import { AGENT_MARKS, type Mark } from "./brand";
+/** A vendor mark. Colour marks load as an image; single-colour marks paint through a mask so they follow the theme. */
+export function BrandMark({ mark, className }: { mark: Mark; className?: string }) {
+  const cls = ["td-mark", className].filter(Boolean).join(" ");
+  if (!mark.mono) return <img src={mark.src} alt="" aria-hidden draggable={false} className={cls} data-mark={mark.label} />;
+  const style = { "--mark": `url(${mark.src})`, "--mark-c": mark.color ?? "currentColor", "--mark-dark": mark.dark ?? mark.color ?? "currentColor" } as CSSProperties;
+  return <span aria-hidden className={`${cls} td-mark-mono`} style={style} data-mark={mark.label} />;
+}
 /** One source for every agent icon: the vendor's mark when there is one, else the plain terminal icon. */
 export function AgentIcon({ agent, className = "td-agent-ico" }: { agent: string; className?: string }) {
-  const d = AGENT_LOGOS[agent];
-  if (!d) return <Terminal aria-hidden className={className} />;
-  return <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden className={className}><path d={d} /></svg>;
+  const mark = AGENT_MARKS[agent];
+  if (!mark) return <Terminal aria-hidden className={className} />;
+  return <BrandMark mark={mark} className={className} />;
 }
 const cache = new Map<string, LucideIcon>();
 /** Same mark as a component, for lists that take an icon component (palette commands). */

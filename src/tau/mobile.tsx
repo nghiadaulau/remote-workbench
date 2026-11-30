@@ -6,7 +6,7 @@ import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
 import { GoneBanner, StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
-import { HostStatus, ProjectRows, TabIcon, AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
+import { HostIcon, HostStatus, ProjectRows, TabIcon, AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
 import { HostTools, TransferQueue } from "./tools";
 import { DocumentView } from "./files-ui";
 import { AgentsList } from "./agents-ui";
@@ -28,7 +28,7 @@ function MobileHosts({ onPick, onView }: { onPick: () => void; onView: (v: "File
           <div key={h.id} className="td-host" role="treeitem" aria-expanded={open}>
             <div className="td-host-row">
               <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} onClick={() => t.toggleNode(k)}>
-                {h.kind === "local" ? <Laptop /> : <Server />}<span className="td-host-name td-trunc">{h.name}</span>
+                <HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>
               </button>
               <HostStatus h={h} />
             </div>
