@@ -48,23 +48,18 @@ describe("repository avatars", () => {
   });
 });
 
-import { hostSections } from "@/tau/parts";
-describe("sidebar sections", () => {
-  it("puts This computer first, then remote hosts by group in first-seen order", () => {
-    const secs = hostSections(HOSTS);
-    expect(secs[0]).toMatchObject({ id: "local" });
-    expect(secs[0]!.label).toBeUndefined();
-    expect(secs[0]!.hosts.map((h) => h.name)).toEqual(["This computer"]);
-    expect(secs.map((s) => s.label)).toEqual([undefined, "Development", "Production", "Edge", "Home lab"]);
-    expect(secs.flatMap((s) => s.hosts).length).toBe(HOSTS.length);
+import { applyOrder, reorder } from "@/tau/projects-logic";
+describe("reordering", () => {
+  const L = [{ id: "a" }, { id: "b" }, { id: "c" }, { id: "d" }];
+  const ids = (x: { id: string }[]) => x.map((v) => v.id).join("");
+  it("moves an item before or after a target", () => {
+    expect(ids(reorder(L, "d", "b"))).toBe("adbc");
+    expect(ids(reorder(L, "a", "c", true))).toBe("bcad");
+    expect(ids(reorder(L, "b", "b"))).toBe("abcd");
+    expect(ids(reorder(L, "x", "b"))).toBe("abcd");
   });
-  it("marks a section production when any of its hosts is production", () => {
-    const secs = hostSections(HOSTS);
-    expect(secs.find((s) => s.label === "Production")?.production).toBe(true);
-    expect(secs.find((s) => s.label === "Development")?.production).toBe(false);
-  });
-  it("gives ungrouped remote hosts no heading, so a user without groups sees a flat list", () => {
-    const { group: _g, ...rest } = HOSTS[1]!; const h = { ...rest, id: "x" };
-    expect(hostSections([HOSTS[0]!, h]).map((s) => s.label)).toEqual([undefined, undefined]);
+  it("applies a saved order and keeps unknown items after the known ones", () => {
+    expect(ids(applyOrder(L, ["c", "a"]))).toBe("cabd");
+    expect(ids(applyOrder(L, undefined))).toBe("abcd");
   });
 });

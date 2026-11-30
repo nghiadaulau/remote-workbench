@@ -2,7 +2,7 @@ import { STATUS, allowedModes, canBeUnseen, sortAttention, canCancel, resolveCan
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
 import { baseName, type Edit, type FNode } from "./files-logic";
-import { dedupeAllTabs, findDiffTab, focusAfterClose, type GoneSpace } from "./projects-logic";
+import { dedupeAllTabs, findDiffTab, focusAfterClose, type GoneSpace, applyOrder, reorder } from "./projects-logic";
 import { trees as fileTreesData } from "./files-data";
 import { EMPTY_PREFS, applyCheck, bindingOf, comboFromEvent, finishUpdate, readPrefs, resetGroup as resetPrefGroup, setValue, clearOverride, override as overridePref, value as prefValue, type AppUpdate, type Dep, type GroupId, type Prefs, type Val } from "./settings-logic";
 import { initialDeps, DEP_SCENARIOS, type DepScenario } from "./settings-data";
@@ -114,7 +114,7 @@ export const canLaunchAgent = (h: Pick<Host, "agents" | "status">, agent: string
 
 export interface Attention { id: string; kind: "input"; text: string; sub: string; agent: string; since?: string; hostId: string; projectId: string; tabId?: string; paneId?: string }
 
-interface Saved { projectId: string; tabs: Record<string, Tab[]>; selected: Record<string, string>; inspector: InspectorTab; inspectorOpen: boolean; shells: Record<string, string>; extraHosts: Host[]; extraProjects: Project[]; hintDismissed: boolean }
+interface Saved { projectId: string; tabs: Record<string, Tab[]>; selected: Record<string, string>; inspector: InspectorTab; inspectorOpen: boolean; shells: Record<string, string>; extraHosts: Host[]; extraProjects: Project[]; hintDismissed: boolean; hostOrder?: string[]; projectOrder?: string[] }
 
 function simulate(cmd: string, host: Host, project: Project, shell: string): Line[] | "clear" {
   const c = cmd.trim();
@@ -590,6 +590,13 @@ function useTauState() {
     attachDiscovered(key, id, np);
   }, [discovered, attachDiscovered]);
 
+  /** Drag-and-drop order. This computer stays first; a project moves only among the projects of its own host. */
+  const moveHost = useCallback((id: string, target: string, after = false) => {
+    setHosts((hs) => { const a = hs.find((h) => h.id === id), b = hs.find((h) => h.id === target); if (!a || !b || a.kind === "local" || (b.kind === "local" && !after)) return hs; return reorder(hs, id, target, after); });
+  }, []);
+  const moveProject = useCallback((id: string, target: string, after = false) => {
+    setProjects((ps) => { const a = ps.find((p) => p.id === id), b = ps.find((p) => p.id === target); if (!a || !b || a.hostId !== b.hostId) return ps; return reorder(ps, id, target, after); });
+  }, []);
   /** Spec 5: add a project by path, rename it, change its path, remove it from the workspace (no folder is deleted). */
   const addProject = useCallback((hostId: string, path: string, name: string) => {
     const id = `p-${hostId}-${Date.now().toString(36)}`;
@@ -698,9 +705,9 @@ function useTauState() {
   const addHost = useCallback((o: { name: string; user: string; addr: string; runtime: Host["runtime"]; shell: string; shells?: string[]; agents?: string[]; os?: string; connected?: boolean; inventory?: { name: string; version: string }[] }) => {
     const id = `h-${o.name}-${Date.now().toString(36)}`;
     const connected = o.connected !== false;
-    const h: Host = { id, name: o.name, kind: "ssh", os: o.os ?? "Unknown until preflight", user: o.user, addr: o.addr, shells: o.shells ?? (connected ? [o.shell] : []), defaultShell: o.shell, agents: o.agents ?? [], runtime: o.runtime, status: connected ? "connected" : "offline", home: `/home/${o.user}`, group: "Added" };
+    const h: Host = { id, name: o.name, kind: "ssh", os: o.os ?? "Unknown until preflight", user: o.user, addr: o.addr, shells: o.shells ?? (connected ? [o.shell] : []), defaultShell: o.shell, agents: o.agents ?? [], runtime: o.runtime, status: connected ? "connected" : "offline", home: `/home/${o.user}` };
     const p: Project = { id: `${id}-home`, hostId: id, name: "~", path: "~" };
-    setHosts((hs) => [...hs, h]); setProjects((ps) => [...ps, p]); setShells((s) => ({ ...s, [id]: o.shell }));
+    setHosts((hs) => { const i = hs.findIndex((x) => x.kind !== "local"); return i < 0 ? [...hs, h] : [...hs.slice(0, i), h, ...hs.slice(i)]; }); setProjects((ps) => [...ps, p]); setShells((s) => ({ ...s, [id]: o.shell }));
     if (o.inventory) setInventory((m) => ({ ...m, [id]: { hostId: id, runtimes: o.inventory!, scannedAt: hhmm() } }));
     if (!connected || !o.shell) { setTabs((m) => ({ ...m, [p.id]: [] })); setOverlay(null); return { hostId: id, projectId: p.id }; }
     const t: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: o.shell, layout: "rows", panes: [shellPane(id, "~", o.shell, [])] };
@@ -748,7 +755,9 @@ function useTauState() {
     setStartOpen(showStartAtLaunch(s, !!saved?.tabs));
     if (action === "restore" && saved) {
       if (saved.extraHosts?.length) setHosts((hs) => [...hs, ...saved!.extraHosts.filter((x) => !hs.some((y) => y.id === x.id))]);
+      if (saved.hostOrder?.length) setHosts((hs) => applyOrder(hs, saved!.hostOrder));
       if (saved.extraProjects?.length) setProjects((ps) => [...ps, ...saved!.extraProjects.filter((x) => !ps.some((y) => y.id === x.id))]);
+      if (saved.projectOrder?.length) setProjects((ps) => applyOrder(ps, saved!.projectOrder));
       setTabs(saved.tabs); setSelected(saved.selected ?? {}); setProjectId(saved.projectId ?? HOME_PROJECT);
       setInspector(saved.inspector ?? "Files"); setInspectorOpen(saved.inspectorOpen ?? true); if (saved.shells) setShells((x) => ({ ...x, ...saved!.shells })); setHintDismissed(!!saved.hintDismissed);
       return "restore" as const;
@@ -764,7 +773,7 @@ function useTauState() {
     if (!booted || device !== "desktop") return;
     const extraHosts = hosts.filter((h) => !baseHosts.some((b) => b.id === h.id));
     const extraProjects = projects.filter((p) => !baseProjects.some((b) => b.id === p.id));
-    const s: Saved = { projectId, tabs, selected, inspector, inspectorOpen, shells, extraHosts, extraProjects, hintDismissed };
+    const s: Saved = { projectId, tabs, selected, inspector, inspectorOpen, shells, extraHosts, extraProjects, hintDismissed, hostOrder: hosts.map((h) => h.id), projectOrder: projects.map((p) => p.id) };
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { /* ignore */ }
   }, [booted, device, projectId, tabs, selected, inspector, inspectorOpen, shells, hosts, projects, hintDismissed]);
 
@@ -775,7 +784,7 @@ function useTauState() {
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
-    openDiff, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, deleteHost, hostImpact, addProject, updateProject, removeProject, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
+    openDiff, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, deleteHost, hostImpact, addProject, updateProject, removeProject, moveHost, moveProject, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
     switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,

@@ -42,6 +42,22 @@ describe("project actions in the store", () => {
     expect(result.current.projects.some((p) => p.id === id)).toBe(false);
     expect(result.current.project.id).toBe(HOME_PROJECT);
   });
+  it("keeps This computer first, moves projects only within their host, and puts a new host right after This computer", () => {
+    const { result } = renderHook(() => useTau(), { wrapper: wrap });
+    act(() => result.current.moveHost("staging", "local"));
+    expect(result.current.hosts[0]!.kind).toBe("local");
+    act(() => result.current.moveHost("staging", "local", true));
+    expect(result.current.hosts[1]!.id).toBe("staging");
+    const dev = result.current.projects.filter((p) => p.hostId === "dev-box").map((p) => p.id);
+    const other = result.current.projects.find((p) => p.hostId === "gpu-lab")!.id;
+    act(() => result.current.moveProject(dev[1]!, other));
+    expect(result.current.projects.filter((p) => p.hostId === "dev-box").map((p) => p.id)).toEqual(dev);
+    act(() => result.current.moveProject(dev[1]!, dev[0]!));
+    expect(result.current.projects.filter((p) => p.hostId === "dev-box").map((p) => p.id)).toEqual([dev[1], dev[0], ...dev.slice(2)]);
+    act(() => { result.current.addHost({ name: "new-box", user: "u", addr: "10.0.0.9", runtime: "ssh", shell: "bash" }); });
+    expect(result.current.hosts[1]!.name).toBe("new-box");
+    expect(result.current.hosts[1]!.group).toBeUndefined();
+  });
   it("never removes Home", () => {
     const { result } = renderHook(() => useTau(), { wrapper: wrap });
     act(() => result.current.removeProject(HOME_PROJECT));
@@ -51,11 +67,21 @@ describe("project actions in the store", () => {
 
 describe("sidebar menus", () => {
   const app = () => render(<TauProvider><div className="tm"><Sidebar /><Overlays /></div></TauProvider>);
-  it("shows This computer as a host row, and headings only for host groups", () => {
-    app();
-    expect(screen.getByRole("button", { name: /projects on This computer/ })).toBeTruthy();
-    expect(screen.queryByText("This computer", { selector: ".td-tree-section-label" })).toBeNull();
-    expect(screen.getByText("Production", { selector: ".td-tree-section-label" })).toBeTruthy();
+  it("lists hosts flat with This computer first and no group headings", () => {
+    const { container } = app();
+    const rows = [...container.querySelectorAll(".td-host-name")].map((e) => e.textContent);
+    expect(rows[0]).toBe("This computer");
+    expect(rows.length).toBe(HOSTS.length);
+    expect(container.querySelector(".td-tree-section-label")).toBeNull();
+  });
+  it("Alt+Down moves a host down; This computer cannot move", () => {
+    const { container } = app();
+    const names = () => [...container.querySelectorAll(".td-host-name")].map((e) => e.textContent);
+    const before = names();
+    fireEvent.keyDown(screen.getByRole("button", { name: /projects on dev-box/ }), { key: "ArrowDown", altKey: true });
+    expect(names().slice(1, 3)).toEqual([before[2], "dev-box"]);
+    fireEvent.keyDown(screen.getByRole("button", { name: /projects on This computer/ }), { key: "ArrowDown", altKey: true });
+    expect(names()[0]).toBe("This computer");
   });
   it("right-click on a host opens its actions; This computer has no Delete", () => {
     app();

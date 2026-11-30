@@ -1731,3 +1731,20 @@
 .tm img.td-avatar{background:none;width:16px;height:16px;border-radius:var(--r-xs)}
 .tm .td-nav-tree .td-host-toggle{flex:0 0 auto;max-width:62%}
 .tm .td-nav-tree .td-host-row>.td-host-action{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+
+/* Tab strip: tabs scroll inside the strip; New tab and Split stay put. The work area never scrolls sideways. */
+.tm .td-main{overflow:hidden}
+.tm .td-tabs{min-width:0;overflow:hidden}
+.tm .td-tab-scroll{flex:1 1 auto;min-width:0;display:flex;align-items:stretch;gap:2px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;overscroll-behavior-x:contain}
+.tm .td-tab-scroll::-webkit-scrollbar{display:none}
+.tm .td-tab-scroll>.td-tab-wrap{flex:0 0 auto;max-width:220px}
+.tm .td-tabs>.td-tab-actions{flex:0 0 auto;margin-left:0;padding-left:var(--sp-1);border-left:1px solid var(--tm-line)}
+
+/* Production tag beside the host name, and the drop line while dragging a row. */
+.tm .td-env-tag{flex-shrink:0;padding:0 4px;border-radius:var(--r-xs);font-size:var(--fs-2xs);font-weight:var(--fw-medium);line-height:16px;color:var(--tm-red);background:color-mix(in oklch,var(--tm-red) 14%,transparent)}
+.tm .td-nav-tree [draggable="true"]{cursor:default}
+.tm .td-nav-tree .drop-before{box-shadow:inset 0 2px 0 var(--tm-muted)}
+.tm .td-nav-tree .drop-after{box-shadow:inset 0 -2px 0 var(--tm-muted)}
+.tm .td-nav-tree .td-host+.td-host{margin-top:4px}
+.tm .td-nav-tree .td-host-toggle{flex:0 0 auto;max-width:calc(100% - 44px)}
+.tm .td-nav-tree .td-host-row>.td-dot{flex-shrink:0}

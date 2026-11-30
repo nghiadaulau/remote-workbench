@@ -90,3 +90,19 @@ export function checkProjectPath(h: Host, path: string, projects: Project[], exc
   if (h.kind !== "local" && h.status !== "connected") return { ok: false, reason: `Cannot check the folder: ${h.name} is ${h.status}` };
   return { ok: true, note: `Folder found on ${h.name} and readable` };
 }
+
+/** Moves `id` next to `target` (before it, or after it when `after`). Unknown ids or a move onto itself leave the order as is. O(n). */
+export function reorder<T extends { id: string }>(list: T[], id: string, target: string, after = false): T[] {
+  if (id === target) return list;
+  const item = list.find((x) => x.id === id); if (!item || !list.some((x) => x.id === target)) return list;
+  const rest = list.filter((x) => x.id !== id);
+  const i = rest.findIndex((x) => x.id === target);
+  return [...rest.slice(0, i + (after ? 1 : 0)), item, ...rest.slice(i + (after ? 1 : 0))];
+}
+
+/** Puts items in a saved id order; ids not in the saved order keep their place after the known ones. O(n). */
+export function applyOrder<T extends { id: string }>(list: T[], order: string[] | undefined): T[] {
+  if (!order?.length) return list;
+  const rank = new Map(order.map((id, i) => [id, i]));
+  return list.map((x, i) => ({ x, i })).sort((a, b) => (rank.get(a.x.id) ?? order.length + a.i) - (rank.get(b.x.id) ?? order.length + b.i)).map((v) => v.x);
+}

@@ -101,12 +101,13 @@ export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { proj
   const ts = t.tabs[p.id] ?? []; const sel = t.project.id === p.id;
   const k = nodeKey("p", p.id); const open = forceOpen || t.isOpen(k);
   const pm = useRowMenu(); const tm = useRowMenu(); const [tabMenu, setTabMenu] = useState<string | null>(null);
+  const r = useReorder("project", p.id, p.hostId, t.projects.filter((x) => x.hostId === p.hostId).map((x) => x.id), t.moveProject, !!forceOpen);
   // The body selects the project and never changes open state; only the arrow does.
   return (
     <div className={cx("td-project-card", sel && "selected", open && "open")} role="treeitem" aria-expanded={open} aria-selected={sel}>
-      <div className="td-project-row" onContextMenu={pm.rowProps.onContextMenu}>
+      <div className={cx("td-project-row", r.dropClass)} onContextMenu={pm.rowProps.onContextMenu} {...r.props} {...r.target}>
         {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
-        <button className="td-project" onKeyDown={pm.rowProps.onKeyDown} onClick={() => { t.openProject(p.id); onPick?.(); }} aria-current={sel ? "true" : undefined}>
+        <button className="td-project" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={(e) => { pm.rowProps.onKeyDown(e); r.keys(e); }} onClick={() => { t.openProject(p.id); onPick?.(); }} aria-current={sel ? "true" : undefined}>
           <ProjectAvatar projectId={p.id} /><span className="td-project-title td-trunc" data-full={`${p.name} in ${p.path}`}>{p.name}</span>
         </button>
         {!open && <ProjectMarks projectId={p.id} />}
@@ -203,10 +204,12 @@ function HostRowMenu({ hostId }: { hostId: string }) {
 /** Host row: right-click or the keyboard menu key opens the same menu as its "…" button. */
 function HostRow({ h, open, onToggle }: { h: Host; open: boolean; onToggle: () => void }) {
   const t = useTau(); const m = useRowMenu(); const local = h.kind === "local";
+  const ids = t.hosts.filter((x) => x.kind !== "local").map((x) => x.id);
+  const r = useReorder("host", h.id, h.id, ids, t.moveHost, local);
   return (
-    <div className="td-host-row" onContextMenu={m.rowProps.onContextMenu}>
-      <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} data-full={local ? h.name : `${h.name} at ${h.user}@${h.addr}`} onClick={onToggle} onKeyDown={m.rowProps.onKeyDown}>
-        <ChevronRight className={cx("td-tree-chev", open && "open")} aria-hidden /><HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>
+    <div className={cx("td-host-row", r.dropClass)} onContextMenu={m.rowProps.onContextMenu} {...r.props} {...r.target}>
+      <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} aria-keyshortcuts={local ? undefined : "Alt+ArrowUp Alt+ArrowDown"} data-full={local ? h.name : `${h.name} at ${h.user}@${h.addr}`} onClick={onToggle} onKeyDown={(e) => { m.rowProps.onKeyDown(e); r.keys(e); }}>
+        <ChevronRight className={cx("td-tree-chev", open && "open")} aria-hidden /><HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>{h.env === "production" && <span className="td-env-tag" data-tip="Production host: the prod guard checks commands and agent tool calls">prod</span>}
       </button>
       <HostStatus h={h} />
       <HostRowMenu hostId={h.id} />
@@ -234,21 +237,31 @@ function HostsMenu() {
   );
 }
 
-/** Sidebar sections. This computer comes first with no heading; remote hosts follow, and a heading shows only for a
- * group the user made. Hosts outside any group sit in one unlabelled section, so a user with no groups sees a flat list. */
-export function hostSections(hosts: Host[]): { id: string; label?: string; production: boolean; hosts: Host[] }[] {
-  const out: { id: string; label?: string; production: boolean; hosts: Host[] }[] = [];
-  const local = hosts.filter((h) => h.kind === "local");
-  if (local.length) out.push({ id: "local", production: false, hosts: local });
-  for (const h of hosts) {
-    if (h.kind === "local") continue;
-    const id = h.group ? `g:${h.group}` : "ungrouped";
-    let sec = out.find((x) => x.id === id);
-    if (!sec) { sec = { id, ...(h.group ? { label: h.group } : {}), production: false, hosts: [] }; out.push(sec); }
-    sec.hosts.push(h);
-    if (h.env === "production") sec.production = true;
-  }
-  return out;
+/* ---------- Drag to reorder: hosts among hosts (This computer stays first), projects within their host ---------- */
+type Drag = { kind: "host" | "project"; id: string; hostId: string } | null;
+let dragging: Drag = null;
+type DropAt = { id: string; after: boolean } | null;
+/** Drag and keyboard handlers for one row. Alt+Up and Alt+Down move the row without a mouse. */
+export function useReorder(kind: "host" | "project", id: string, hostId: string, siblings: string[], move: (id: string, target: string, after: boolean) => void, locked = false) {
+  const [drop, setDrop] = useState<DropAt>(null);
+  const accepts = () => !!dragging && dragging.kind === kind && dragging.id !== id && (kind === "host" || dragging.hostId === hostId);
+  const props = locked ? {} : {
+    draggable: true,
+    onDragStart: (e: React.DragEvent) => { dragging = { kind, id, hostId }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", id); e.stopPropagation(); },
+    onDragEnd: () => { dragging = null; setDrop(null); },
+  };
+  const target = {
+    onDragOver: (e: React.DragEvent) => { if (!accepts()) return; e.preventDefault(); e.stopPropagation(); const r = (e.currentTarget as HTMLElement).getBoundingClientRect(); const after = locked || e.clientY > r.top + r.height / 2; if (drop?.after !== after) setDrop({ id, after }); },
+    onDragLeave: () => setDrop(null),
+    onDrop: (e: React.DragEvent) => { if (!accepts()) return; e.preventDefault(); e.stopPropagation(); move(dragging!.id, id, drop?.after ?? false); dragging = null; setDrop(null); },
+  };
+  const keys = (e: React.KeyboardEvent) => {
+    if (locked || !e.altKey || (e.key !== "ArrowUp" && e.key !== "ArrowDown")) return;
+    const i = siblings.indexOf(id); const j = e.key === "ArrowUp" ? i - 1 : i + 1; const other = siblings[j];
+    if (other === undefined) return; e.preventDefault(); move(id, other, e.key === "ArrowDown");
+    requestAnimationFrame(() => (e.target as HTMLElement).focus());
+  };
+  return { props, target, keys, dropClass: drop ? (drop.after ? "drop-after" : "drop-before") : undefined };
 }
 
 export function Sidebar({ onPick }: { onPick?: () => void }) {
@@ -273,25 +286,20 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
         <HostsMenu />
       </div>
       {regionOpen && <div className="td-nav-tree" role="tree" aria-label="Hosts and projects" ref={tree}>
-        {hostSections(groups).map((sec) => (
-          <div key={sec.id} className="td-tree-section" role="group" aria-label={sec.label ?? "Hosts"}>
-            {sec.label && <div className={cx("td-tree-section-label", sec.production && "prod")} aria-hidden>{sec.label}</div>}
-            {sec.hosts.map((h) => {
-              const ps = t.projects.filter((p) => p.hostId === h.id);
-              const k = nodeKey("h", h.id); const open = t.isOpen(k);
-              return (
-                <div key={h.id} className={cx("td-host", h.kind === "local" && "local", t.host.id === h.id && "current")} role="treeitem" aria-expanded={open}>
-                  <HostRow h={h} open={open} onToggle={() => t.toggleNode(k)} />
-                  {open && <div className="td-tree-children" role="group">
-                    {ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} />)}
-                    {!ps.length && <button className="td-tree-add" onClick={() => t.setOverlay({ kind: "project", mode: "add", hostId: h.id })}><FolderPlus /><span>Add project</span></button>}
-                    <HostDiscovery hostId={h.id} />
-                  </div>}
-                </div>
-              );
-            })}
-          </div>
-        ))}
+        {groups.map((h) => {
+          const ps = t.projects.filter((p) => p.hostId === h.id);
+          const k = nodeKey("h", h.id); const open = t.isOpen(k);
+          return (
+            <div key={h.id} className={cx("td-host", h.kind === "local" && "local", t.host.id === h.id && "current")} role="treeitem" aria-expanded={open}>
+              <HostRow h={h} open={open} onToggle={() => t.toggleNode(k)} />
+              {open && <div className="td-tree-children" role="group">
+                {ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} />)}
+                {!ps.length && <button className="td-tree-add" onClick={() => t.setOverlay({ kind: "project", mode: "add", hostId: h.id })}><FolderPlus /><span>Add project</span></button>}
+                <HostDiscovery hostId={h.id} />
+              </div>}
+            </div>
+          );
+        })}
       </div>}
     </section>
     {showAgents && regionOpen && t.isOpen("r:agents") && <RegionDivider />}

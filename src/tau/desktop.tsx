@@ -18,8 +18,12 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
   const [menu, setMenu] = useState<{ tabId: string; x: number; y: number; opener: HTMLElement } | null>(null);
   const openAt = (tabId: string, el: HTMLElement, x?: number, y?: number) => { const r = el.getBoundingClientRect(); setMenu({ tabId, x: x ?? r.left, y: y ?? r.bottom + 4, opener: el }); };
   const menuTab = menu && t.projectTabs.find((x) => x.id === menu.tabId);
+  // The strip scrolls by itself; the selected tab is kept in view.
+  const scroller = useRef<HTMLDivElement>(null);
+  useEffect(() => { scroller.current?.querySelector<HTMLElement>(".td-tab-wrap.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [t.tab?.id]);
   return (<>
-    <div className="td-tabs" role="tablist" aria-label="Host sessions">
+    <div className="td-tabs">
+      <div className="td-tab-scroll" role="tablist" aria-label="Host sessions" ref={scroller} onWheel={(e) => { const el = e.currentTarget; if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY; }}>
       {t.projectTabs.map((x) => {
         const on = t.tab?.id === x.id;
         return (
@@ -34,6 +38,7 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
           </div>
         );
       })}
+      </div>
       <div className="td-tab-actions">
         <button ref={plusRef} aria-haspopup="menu" aria-label="New tab" data-kbd={shortcutLabel("newTerminal", t.platform) + " for a local terminal"} aria-expanded={t.launcher} onClick={() => t.setLauncher(!t.launcher)}><Plus /></button>
         <button aria-label={t.tab && t.tab.panes.length > 1 ? "Change split layout" : "Split pane"} data-kbd={shortcutLabel("split", t.platform)} disabled={!t.tab || t.tab.type === "preview" || t.tab.type === "settings" || t.tab.type === "diff"} onClick={t.toggleSplit}>{t.tab && t.tab.panes.length > 1 && t.tab.layout === "cols" ? <Rows2 /> : <Columns2 />}</button>
