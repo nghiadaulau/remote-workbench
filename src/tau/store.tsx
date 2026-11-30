@@ -611,7 +611,7 @@ function useTauState() {
     if (k === "many") {
       const p = projects.find((x) => x.id === projectId); if (!p) return;
       const cmds = ["cargo watch -x check", "tail -f logs/app.log", "git log --oneline -3", "htop"];
-      const panes = cmds.map((c, i) => shellPane(p.hostId, p.path, "bash", [{ k: "prompt" as const, t: `$ ${c}` }], `${i + 1}: ${c.split(" ")[0]}`));
+      const panes = cmds.map((c, i) => shellPane(p.hostId, p.path, "bash", [{ k: "prompt" as const, t: `${promptFor(p.hostId, p.path, "bash")} ${c}` }], `${i + 1}: ${c.split(" ")[0]}`));
       const tab: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: "4 panes", panes, layout: "cols" };
       setTabs((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), tab] })); openProject(p.id, tab.id); toast(`Demo: 4 panes in ${p.name} on ${p.hostId === LOCAL_ID ? "This computer" : p.hostId}`); return;
     }

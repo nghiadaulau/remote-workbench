@@ -120,7 +120,7 @@ function baseTabs(): Record<string, Tab[]> {
   const h = (id: string) => hosts.find((x) => x.id === id)!;
   const T = (projectId: string, type: TabType, name: string, panes: Pane[], layout: "rows" | "cols" = "rows"): Tab => ({ id: uid("t"), projectId, type, name, panes, layout });
   return {
-    [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\Users\\vinh", "pwsh", [L("muted", "PowerShell 7.4.6"), L("prompt", "PS C:\\Users\\vinh> ")])])],
+    [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\Users\\vinh", "pwsh", [L("muted", "PowerShell 7.4.6")])])],
     "local-tauminus": [
       T("local-tauminus", "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\work\\tauminus", "pwsh", [L("prompt", "PS C:\\work\\tauminus> git status"), L("out", "On branch main · up to date with origin/main"), L("out", "  modified:   src-tauri/src/pty.rs"), L("prompt", "PS C:\\work\\tauminus> pnpm tauri dev"), L("muted", "  VITE ready in 412 ms · Compiling tauminus v0.4.0"), L("ok", "  Finished dev profile in 18.4s · window opened")]), shellPane(LOCAL_ID, "C:\\work\\tauminus", "bash", [L("muted", "vinh@vinh-pc MINGW64 /c/work/tauminus (main)"), L("prompt", "$ cargo nextest run"), L("ok", "  PASS [0.21s] pty::resize_preserves_scrollback"), L("err", "  FAIL [1.02s] session::restore_attaches_existing"), L("err", "error: test run failed · 1 failed, 41 passed")], "Tests")], "cols"),
       T("local-tauminus", "agent", "OpenCode", [agentPane("OpenCode", "C:\\work\\tauminus", [L("prompt", "PS C:\\work\\tauminus> opencode"), L("muted", "Starting OpenCode in C:\\work\\tauminus…")], undefined, "starting", { task: "Review pty.rs resize handling", since: "14:09", started: mins("14:09") })]),

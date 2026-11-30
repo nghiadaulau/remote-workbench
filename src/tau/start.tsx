@@ -37,7 +37,7 @@ export function StartScreen() {
         <section className="td-start-path">
           <History aria-hidden />
           <div><h3>Resume session</h3><p>Last agent sessions with host and time. Persistent sessions reattach.</p></div>
-          <button className="td-start-act" onClick={close}>Restore workspace</button>
+          <button className="td-start-act" onClick={close}>Restore session</button>
           {t.goneSpaces.map((g) => { const p = t.projects.find((x) => x.id === g.projectId); const h = t.hosts.find((x) => x.id === g.hostId); if (!p || !h) return null;
             const ts = t.tabs[p.id] ?? []; const live = h.status === "connected" ? ts.map((x) => x.runtime?.session ?? "").filter(Boolean) : [];
             const o = restoreOptions(g, h.name, ts, live);

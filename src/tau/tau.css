@@ -1537,3 +1537,18 @@
 .tm .td-tree-head .td-tree-crumbs{flex:1 1 100%}
 .tm .td-tree-tab>span.td-tab-origin,.tm .td-tab>span.td-tab-origin{flex:0 0 auto;width:13px;height:13px;overflow:visible}
 .tm .td-tree-tab>.td-tab-origin~.td-trunc{flex:1}
+
+/* ---------- Terminal surface: no focus rectangle; inactive split panes dim their text ---------- */
+.tm .td-terminal-input input:focus,.tm .td-terminal-input input:focus-visible,.tm .td-terminal:focus,.tm .td-terminal:focus-visible,.tm .td-pane:focus,.tm .td-pane:focus-visible{outline:none;box-shadow:none}
+.tm .td-pane,.tm .td-pane.focused,.tm .td-split:not(.single) .td-pane.focused{border-color:var(--tm-line);box-shadow:none}
+.tm .td-split.single>.td-pane,.tm .td-split.single .td-pane{border-color:transparent}
+.tm .td-split:not(.single) .td-pane .td-terminal{transition:opacity var(--dur) var(--ease)}
+.tm .td-split:not(.single) .td-pane:not(.focused) .td-terminal{opacity:.62}
+@media (prefers-reduced-motion:reduce){.tm .td-split:not(.single) .td-pane .td-terminal{transition:none}}
+.tm .td-terminal-input{gap:0;margin-top:0}
+.tm .td-terminal-input .td-prompt{white-space:pre;flex-shrink:0}
+.tm .td-terminal-input input{padding:0;font:inherit;line-height:inherit;caret-color:var(--tm-text)}
+.tm .td-split-group .td-pane,.tm .td-split-grid .td-pane,.tm .td-split-group .td-pane.focused,.tm .td-split-grid .td-pane.focused{border-color:var(--tm-line);box-shadow:none}
+.tm :is(.td-split-group,.td-split-grid) .td-pane .td-terminal{transition:opacity var(--dur) var(--ease)}
+.tm :is(.td-split-group,.td-split-grid) .td-pane:not(.focused) .td-terminal{opacity:.62}
+@media (prefers-reduced-motion:reduce){.tm :is(.td-split-group,.td-split-grid) .td-pane .td-terminal{transition:none}}

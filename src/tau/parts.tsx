@@ -418,7 +418,7 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
         if (l.k === "rule") return <div key={i} className="td-rule" />;
         if (l.k === "title") return <div key={i} className="td-cli-title">{l.t}</div>;
         if (l.k === "user") return <p key={i} className="td-prompt" style={{ fontFamily: "var(--font-sans)" }}>{l.t}</p>;
-        if (l.k === "prompt") return <span key={i} className="td-line"><span className="td-green">{l.t.split(" ")[0]}</span>{" " + l.t.split(" ").slice(1).join(" ")}</span>;
+        if (l.k === "prompt") { const ls = l.t.split("\n"); const [pr, rest] = splitPrompt(ls.pop() ?? ""); return <span key={i} className="td-line">{ls.map((x, j) => <span key={j} className="td-terminal-muted" style={{ display: "block" }}>{x}</span>)}<span className="td-green">{pr}</span>{rest}</span>; }
         if (l.k === "out" && l.t.includes("\n")) return <p key={i} style={{ fontFamily: "var(--font-sans)", whiteSpace: "pre-line" }}>{l.t}</p>;
         if (l.k === "ok") return <span key={i} className="td-line"><span className="td-green">{l.t.slice(0, 1)}</span>{l.t.slice(1)}</span>;
         return <span key={i} className={cx("td-line", l.k)}>{l.t}</span>;
@@ -432,7 +432,7 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       ) : !pane.question && (<>
         {pane.kind === "shell" && promptFor(h.id, p.path, pane.shell ?? "bash", h).includes("\n") && <div className="td-terminal-muted">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n")[0]}</div>}
         <div className="td-terminal-input">
-          <span className="td-prompt">{pane.kind === "agent" ? "❯" : (promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").pop() ?? "").split(" ").slice(-1)[0]}</span>
+          <span className="td-prompt">{pane.kind === "agent" ? "❯ " : <span className="td-green">{(promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").pop() ?? "") + " "}</span>}</span>
           <input aria-label={`Input for ${pane.title} on ${h.name}`} value={val} onChange={(e) => setVal(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); setVal(hist[hist.length - 1]!); } if (e.key === "c" && e.ctrlKey) { setVal(""); } }} />
         </div>
@@ -440,6 +440,12 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       <div ref={end} />
     </div>
   );
+}
+
+/** Split a history line into the prompt exactly as the shell printed it and the typed command. */
+export function splitPrompt(line: string): [string, string] {
+  const m = /^(PS [^>]*>|[A-Za-z]:\\[^>]*>|\S+@\S+:[^$#]*[$#]|[$#])(.*)$/.exec(line);
+  return m ? [m[1]!, m[2]!] : ["", line];
 }
 
 const TONE_CLS = { accent: "td-accent", amber: "td-amber", green: "td-green", red: "td-red", muted: "td-muted" } as const;
