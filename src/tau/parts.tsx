@@ -73,6 +73,18 @@ export function Popover({ title, onClose, children, label }: { title: ReactNode;
 }
 
 /* ---------- Sidebar: Host → Project → Tab ---------- */
+/** Avatars fetched once per session; a failed URL stays failed so it never shows a broken image. */
+const avatarState = new Map<string, "ok" | "failed">();
+/** GitHub owner of a remote such as github.com/KKloudTarus/tauminus; other forges return undefined. */
+export const githubOwner = (remote?: string) => remote?.match(/^(?:https?:\/\/)?(?:git@)?github\.com[/:]([A-Za-z0-9-]+)\//)?.[1];
+function ProjectAvatar({ projectId }: { projectId: string }) {
+  const t = useTau(); const p = t.projects.find((x) => x.id === projectId);
+  const owner = githubOwner(p?.remote); const on = prefValue<boolean>(t.prefs, "appearance.avatars");
+  const url = owner ? `https://github.com/${owner}.png?size=64` : "";
+  const [, bump] = useState(0);
+  if (!on || !owner || avatarState.get(url) === "failed") return <Folder />;
+  return <img className="td-avatar" src={url} alt="" width={16} height={16} onLoad={() => avatarState.set(url, "ok")} onError={() => { avatarState.set(url, "failed"); bump((n) => n + 1); }} />;
+}
 /** Project → tabs rows. Shared by the tree and the rail flyout so both look the same. */
 export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { projectId: string; onPick?: () => void; forceOpen?: boolean; onOpenView?: (v: "Files" | "Changes") => void }) {
   const t = useTau(); const p = t.projects.find((x) => x.id === projectId)!; const [menu, setMenu] = useState(false);
@@ -83,7 +95,7 @@ export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { proj
     <div className={cx("td-project-card", sel && "selected", open && "open")} role="treeitem" aria-expanded={open} aria-selected={sel}>
       <div className="td-project-row">
         <button className="td-project" onClick={() => { t.openProject(p.id); onPick?.(); }} aria-current={sel ? "true" : undefined}>
-          <Folder /><span className="td-project-title td-trunc" data-full={`${p.name} in ${p.path}`}>{p.name}</span>
+          <ProjectAvatar projectId={p.id} /><span className="td-project-title td-trunc" data-full={`${p.name} in ${p.path}`}>{p.name}</span>
         </button>
         <ProjectMarks projectId={p.id} />
         {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
@@ -394,10 +406,10 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
       ))}
       <div className="td-launch-label" role="presentation">Coding agents</div>
       {AGENTS.filter((a) => h.agents.includes(a)).map((a) => (
-        <button key={a} role="menuitem" className="td-launch-item" disabled={down} data-reason={`${h.name} is ${h.status}`} onClick={() => { if (t.newAgentTab(a)) done(); }}><Bot /><span>{a}</span><small className="td-mono">{AGENT_CMD[a]}</small></button>
+        <button key={a} role="menuitem" className="td-launch-item" disabled={down} data-reason={`${h.name} is ${h.status}`} onClick={() => { if (t.newAgentTab(a)) done(); }}><AgentIcon agent={a} /><span>{a}</span><small className="td-mono">{AGENT_CMD[a]}</small></button>
       ))}
       {missing.length > 0 && <button role="menuitem" className="td-launch-item td-launch-more" aria-expanded={showMissing} onClick={() => setShowMissing((v) => !v)}><ChevronRight className={showMissing ? "rot" : undefined} /><span>{plural(missing.length, "more agent")} not installed on {h.name}</span></button>}
-      {showMissing && missing.map((a) => <div key={a} className="td-launch-item is-missing"><Bot /><span>{a}</span><small>Not installed</small><button role="menuitem" className="td-link" onClick={() => { t.openRouteTab("settings"); done(); }} aria-label={`Setup instructions for ${a} on ${h.name}`}>Setup</button></div>)}
+      {showMissing && missing.map((a) => <div key={a} className="td-launch-item is-missing"><AgentIcon agent={a} /><span>{a}</span><small>Not installed</small><button role="menuitem" className="td-link" onClick={() => { t.openRouteTab("settings"); done(); }} aria-label={`Setup instructions for ${a} on ${h.name}`}>Setup</button></div>)}
       <div className="td-launch-label" role="presentation">Preview &amp; settings</div>
       <button role="menuitem" className="td-launch-item" onClick={() => { t.openRouteTab("preview"); done(); }}><Globe /><span>Web preview</span><small>{t.project.name}</small></button>
       <button role="menuitem" className="td-launch-item" onClick={() => { done(); t.openSettings("terminal", h.id); }}><Settings2 /><span>Host settings</span><small>{h.name}</small></button>
@@ -423,7 +435,8 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
     const r = t.runCommand(pane.id, val);
     if (r === "ok") { if (val.trim()) setHist((x) => [...x, val]); setVal(""); }
   };
-  return (
+  return (<>
+    {down && <div className="td-pane-cached" role="status"><LockKeyhole aria-hidden /><span>Cached{h.lastSeen ? ` at ${h.lastSeen}` : ""}. Input is locked until {h.name} reconnects and sends a fresh screen.</span></div>}
     <div className="td-terminal" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus(); }}>
       {pane.lines.map((l, i) => {
         if (l.k === "rule") return <div key={i} className="td-rule" />;
@@ -448,10 +461,9 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
             onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); setVal(hist[hist.length - 1]!); } if (e.key === "c" && e.ctrlKey) { setVal(""); } }} />
         </div>
       </>)}
-      {down && <div className="td-pane-cached" role="status"><LockKeyhole aria-hidden /><span>Cached{h.lastSeen ? ` at ${h.lastSeen}` : ""}. Input is locked until {h.name} reconnects and sends a fresh screen.</span></div>}
       <div ref={end} />
     </div>
-  );
+  </>);
 }
 
 /** Split a history line into the prompt exactly as the shell printed it and the typed command. */

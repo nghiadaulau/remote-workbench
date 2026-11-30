@@ -77,7 +77,6 @@ export const isStale = (s: AgentSession, hosts: Host[]) => hosts.find((h) => h.i
 
 /** Hosts whose runtime cannot report agent state (plain SSH, no tmux/Herdr). */
 export const agentStatusUnavailable = (h: Host) => h.kind === "ssh" && h.runtime === "ssh" && h.agents.length === 0;
-export const unavailableText = (h: Host) => `Agent status not available on ${h.name} (plain SSH, no tmux/Herdr)`;
 
 /** Attached sessions come from agent panes; detached ones are discovered on the host. */
 export function sessionsFrom(tabs: Record<string, Tab[]>, projects: Project[], detached: AgentSession[]): AgentSession[] {

@@ -151,3 +151,19 @@ export {
   UserMinus, Users, WifiOff, Wrench, X, DotsVertical,
 };
 export type { LucideIcon };
+
+/* ---------- Agent CLI marks (vendors' trademarks, see agent-logos.ts) ---------- */
+import { AGENT_LOGOS } from "./agent-logos";
+/** One source for every agent icon: the vendor's mark when there is one, else the plain terminal icon. */
+export function AgentIcon({ agent, className = "td-agent-ico" }: { agent: string; className?: string }) {
+  const d = AGENT_LOGOS[agent];
+  if (!d) return <Terminal aria-hidden className={className} />;
+  return <svg viewBox="0 0 24 24" width="1em" height="1em" fill="currentColor" aria-hidden className={className}><path d={d} /></svg>;
+}
+const cache = new Map<string, LucideIcon>();
+/** Same mark as a component, for lists that take an icon component (palette commands). */
+export function agentIconFor(agent: string): LucideIcon {
+  let c = cache.get(agent);
+  if (!c) { const C = () => <AgentIcon agent={agent} className="" />; c = C as unknown as LucideIcon; cache.set(agent, c); }
+  return c;
+}

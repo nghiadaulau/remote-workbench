@@ -14,7 +14,7 @@ export interface Host {
   /** Reconnecting: attempt count and next try. Needs attention / Unreachable: why. */
   attempt?: number; nextTry?: string; reason?: string;
 }
-export interface Project { id: string; hostId: string; name: string; path: string; branch?: string; preview?: "healthy" | "building" | "failed"; source?: ProjectSource;
+export interface Project { id: string; hostId: string; name: string; path: string; /** Git remote, e.g. github.com/owner/repo. */ remote?: string; branch?: string; preview?: "healthy" | "building" | "failed"; source?: ProjectSource;
   /** Herdr space this project was loaded from (source "herdr"). */
   herdrSpace?: string }
 
@@ -56,7 +56,8 @@ export const hosts: Host[] = [
 
 export const projects: Project[] = [
   { id: HOME_PROJECT, hostId: LOCAL_ID, name: "Home", path: "C:\\Users\\vinh" },
-  { id: "local-tauminus", hostId: LOCAL_ID, name: "tauminus", path: "C:\\work\\tauminus", branch: "main", preview: "building" },
+  { id: "local-tauminus", hostId: LOCAL_ID, name: "tauminus", path: "C:\\work\\tauminus", remote: "github.com/KKloudTarus/tauminus", branch: "main", preview: "building" },
+  { id: "local-dotfiles", hostId: LOCAL_ID, name: "dotfiles", path: "C:\\Users\\vinh\\dotfiles", remote: "github.com/nghiadaulau/dotfiles", branch: "main" },
   { id: "local-synapse", hostId: LOCAL_ID, name: "Synapse", path: "C:\\work\\synapse", branch: "main" },
   { id: "dev-synapse", hostId: "dev-box", name: "Synapse", path: "~/synapse", branch: "fix/auth-refresh", preview: "healthy" },
   { id: "dev-cloudops", hostId: "dev-box", name: "cloudops-copilot", path: "~/cloudops-copilot", branch: "feat/runbooks", preview: "failed" },

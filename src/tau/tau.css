@@ -1618,3 +1618,25 @@
 .tm .td-impact-list{margin:0 0 var(--sp-3);padding:0;list-style:none;font-size:var(--fs-sm)}
 .tm .td-impact-list li{padding:var(--sp-1) 0;border-bottom:1px solid var(--tm-line);display:flex;justify-content:space-between;gap:var(--sp-3)}
 .tm .td-danger-text{color:var(--tm-red)}
+
+/* Owner review: continuous sidebar column */
+.tm .td-sidebar{padding-top:0}
+.tm .td-region-head{min-height:var(--ctl-h);padding:0;box-sizing:border-box}
+.tm .td-side-col>.td-region:first-child>.td-region-head{border-top:0}
+.tm .td-region-sep{margin:0}
+.tm .td-region-sep:hover,.tm .td-region-sep:focus-visible,.tm .td-region-sep:active{box-shadow:none}
+
+/* Owner review: a split is one container; only its outer corners are round */
+.tm .td-split-group,.tm .td-split-grid{border:1px solid var(--tm-line);border-radius:var(--r-md);overflow:hidden;background:var(--tm-pane)}
+.tm .td-split-group .td-pane,.tm .td-split-grid .td-pane{border:0;border-radius:0;box-shadow:none}
+.tm .td-split-group .td-sep{flex-basis:1px!important;background:var(--tm-line)!important}
+.tm .td-split-group .td-sep::before{left:-3px!important;right:-3px!important;top:-3px!important;bottom:-3px!important;width:auto!important;height:auto!important}
+.tm .td-split-group.max .td-sep{flex-basis:0!important}
+.tm .td-split-grid{gap:1px!important;background:var(--tm-line)}
+.tm .td-split-grid.max{gap:0!important}
+
+/* Cached note: a bar above the terminal surface, never inside it */
+.tm .td-pane>.td-pane-cached{flex-shrink:0;margin:0;border:0;border-bottom:1px solid var(--tm-line);border-radius:0;padding:4px var(--sp-2);font-size:var(--fs-xs)}
+
+.tm .td-avatar{width:16px;height:16px;border-radius:var(--r-xs);flex-shrink:0;object-fit:cover}
+.tm svg.td-agent-ico{flex-shrink:0}

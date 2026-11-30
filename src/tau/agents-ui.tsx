@@ -1,5 +1,6 @@
-import { CircleAlert, CircleHelp, Asterisk, Ban, Bot, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, Code, Feather, Hexagon, MessageSquareDot, MousePointer2, Pi, WifiOff, type LucideIcon , CircleStop } from "./icons";
-import { STATUS, agentStatusUnavailable, groupSessions, isStale, unavailableText, offlineText, markStatus, statusLabel, type AgentStatus , canCancel } from "./agents";
+import { CircleAlert, CircleHelp, Ban, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, MessageSquareDot, WifiOff, type LucideIcon , CircleStop, AgentIcon } from "./icons";
+export { AgentIcon };
+import { STATUS, groupSessions, isStale, offlineText, markStatus, statusLabel, type AgentStatus , canCancel } from "./agents";
 import { useTau } from "./store";
 
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -7,8 +8,6 @@ export const STATUS_ICON: Record<AgentStatus, LucideIcon> = {
   starting: CircleDashed, working: CircleDot, "needs-input": MessageSquareDot, idle: CirclePause, completed: CircleCheck,
   cancelling: CircleSlash, cancelled: Ban, failed: CircleX, interrupted: CircleAlert, unconfirmed: CircleHelp, unknown: CircleQuestionMark,
 };
-const AGENT_ICON: Record<string, LucideIcon> = { "Claude Code": Asterisk, Codex: Hexagon, OpenCode: Code, Hermes: Feather, "oh-my-pi": Pi, Pi, Cursor: MousePointer2 };
-export function AgentIcon({ agent }: { agent: string }) { const I = AGENT_ICON[agent] ?? Bot; return <I aria-hidden className="td-agent-ico" />; }
 
 /** Status icon + word from the shared vocabulary. `iconOnly` keeps the label as tooltip and accessible name. */
 export function StatusMark({ status, iconOnly, stale, short, text }: { status: AgentStatus; iconOnly?: boolean; stale?: boolean; short?: boolean; text?: string }) {
@@ -32,7 +31,6 @@ export function CancelAgent({ paneId }: { paneId: string }) {
 export function AgentsList({ onPick, touch }: { onPick?: () => void; touch?: boolean }) {
   const t = useTau();
   const groups = groupSessions(t.sessions);
-  const unavailable = t.hosts.filter(agentStatusUnavailable);
   return (
     <div className="td-agents">
       {groups.map((g) => (
@@ -65,7 +63,6 @@ export function AgentsList({ onPick, touch }: { onPick?: () => void; touch?: boo
         </section>
       ))}
       {!groups.length && <p className="td-agents-empty">No agent sessions. Start one from New tab.</p>}
-      {unavailable.map((h) => <p key={h.id} className="td-agents-note">{unavailableText(h)}</p>)}
     </div>
   );
 }

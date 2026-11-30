@@ -1,4 +1,4 @@
-import { LayoutTemplate, Bot, Columns2, Folder, FolderSync, Globe, Network, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon } from "./icons";
+import { LayoutTemplate, Bot, Columns2, Folder, FolderSync, Globe, Network, KeyRound, Laptop, MessageSquareDot, Moon, PanelLeft, PanelRight, RefreshCw, Server, Settings2, Sun, Terminal as TerminalIcon, Wrench, type LucideIcon, agentIconFor } from "./icons";
 import { AGENTS, type Host, type Project } from "./data";
 import { canLaunchAgent, shortcutLabel, type Platform, type ThemePref, type ToolSection } from "./store";
 
@@ -32,13 +32,13 @@ export function buildCommands(c: CommandCtx): Command[] {
     { id: "nav.reset-layout", group: "Navigate", label: "Reset layout", target: "Sidebar, inspector and split sizes", keywords: "reset layout resize width default sizes restore", icon: LayoutTemplate, run: () => c.resetLayout?.() },
     ...(c.openTabs ?? []).map((x): Command => ({ id: `nav.tab.${x.id}`, group: "Project & sessions", label: x.name, target: x.target, keywords: "tab session", icon: TerminalIcon, run: () => c.openProject(x.projectId, x.id) })),
     ...c.projects.map((p): Command => ({ id: `nav.project.${p.id}`, group: "Project & sessions", label: p.name, target: `${p.path} on ${hn(p.hostId)}`, keywords: "project open switch", icon: Folder, run: () => c.openProject(p.id) })),
-    ...(c.sessions ?? []).map((x): Command => ({ id: `agent.session.${x.id}`, group: "Terminal & agents", label: x.name, target: `${x.agent}, ${x.target}, ${x.status}`, keywords: "agent session go", icon: Bot, ...(x.disabled ? { disabled: x.disabled } : {}), run: () => c.goSession?.(x.id) })),
+    ...(c.sessions ?? []).map((x): Command => ({ id: `agent.session.${x.id}`, group: "Terminal & agents", label: x.name, target: `${x.agent}, ${x.target}, ${x.status}`, keywords: "agent session go", icon: agentIconFor(x.agent), ...(x.disabled ? { disabled: x.disabled } : {}), run: () => c.goSession?.(x.id) })),
     { id: "term.local", group: "Terminal & agents", label: "New local terminal", target: "This computer", shortcut: shortcutLabel("newTerminal", c.platform), icon: TerminalIcon, run: c.newLocalTerminal },
     ...(c.host.kind !== "local" ? [{ id: "term.host", group: "Terminal & agents" as const, label: "New terminal", target: `${c.project.path} on ${c.host.name}`, icon: TerminalIcon, ...(c.host.status !== "connected" ? { disabled: `${c.host.name} is ${c.host.status}` } : {}), run: () => c.newShellTab() }] : []),
     ...AGENTS.map((a): Command => {
       const ok = canLaunchAgent(c.host, a);
       const reason = !c.host.agents.includes(a) ? `Not installed on ${c.host.name}` : `${c.host.name} is ${c.host.status}`;
-      return { id: `agent.${a}`, group: "Terminal & agents", label: `Start ${a}`, target: `${c.project.name} on ${c.host.name}`, keywords: "agent", icon: Bot, ...(ok ? {} : { disabled: reason }), run: () => { c.newAgentTab(a); } };
+      return { id: `agent.${a}`, group: "Terminal & agents", label: `Start ${a}`, target: `${c.project.name} on ${c.host.name}`, keywords: "agent", icon: agentIconFor(a), ...(ok ? {} : { disabled: reason }), run: () => { c.newAgentTab(a); } };
     }),
     { id: "proj.split", group: "Project & sessions", label: "Split or change layout", target: c.project.name, keywords: "split pane panes columns rows side by side layout", shortcut: shortcutLabel("split", c.platform), icon: Columns2, ...(c.canSplit ? {} : { disabled: "Open a terminal or agent tab first" }), run: c.toggleSplit },
     { id: "proj.preview", group: "Project & sessions", label: "Open web preview", target: c.project.name, icon: Globe, run: () => c.openRouteTab("preview") },
