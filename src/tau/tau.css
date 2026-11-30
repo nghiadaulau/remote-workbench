@@ -1922,3 +1922,15 @@
 .tm .td-doc-head button{height:28px!important;min-height:28px!important}
 .tm .td-doc-head button:not(.td-primary){width:28px;padding:0!important;display:inline-grid!important;place-items:center}
 .tm .td-doc-head .td-primary{padding:0 12px!important;font-size:var(--fs-xs)!important}
+/* Only icon buttons are square; buttons with a label size to their text. */
+.tm .td-doc-head button:not(.td-primary){width:auto;padding:0 10px!important;display:inline-flex!important;align-items:center;border:1px solid var(--tm-line-strong);border-radius:var(--r-md);color:var(--tm-text-2);font-size:var(--fs-xs)}
+.tm .td-doc-head button[aria-label]:not(.td-primary){width:28px;padding:0!important;display:inline-grid!important;place-items:center;border:0;color:var(--tm-muted)}
+.tm .td-doc-head button:not(.td-primary):hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-doc-acts{display:flex;align-items:center;gap:6px;flex-shrink:0}
+
+/* Shortcut chips: flat, no keycap border, so they never read as a block inside a control. */
+.tm kbd{border:0!important;border-radius:4px;background:var(--tm-hover);padding:0 5px;line-height:18px;font-family:var(--font-sans);font-size:var(--fs-2xs);color:var(--tm-muted)}
+.tm .td-top .td-palette-btn{height:28px;padding:0 6px 0 10px!important;border-radius:var(--r-md)!important;border-color:var(--tm-line)!important;background:var(--tm-pane)}
+.tm .td-top .td-palette-btn:hover{border-color:var(--tm-line-strong)!important;color:var(--tm-text)!important}
+.tm .td-top .td-palette-btn kbd{background:none;padding:0 2px;color:var(--tm-dim)}
+.tm .td-primary kbd,.tm .td-danger kbd,.tm .td-dialog-foot button kbd{background:rgb(255 255 255 / .18);color:inherit;opacity:1}

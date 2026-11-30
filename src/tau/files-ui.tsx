@@ -3,7 +3,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, File, FileArchive, FileCode2, FileCog, FileJson, FileKey2, FileText, Folder, FolderOpen, GitBranch, GitCommitHorizontal, LocateFixed, MoreHorizontal, RefreshCw, Search, X } from "./icons";
 import { LOCAL_ID } from "./data";
-import { contents, fileChanges, gitMarks, saveDenied, type FileChange } from "./files-data";
+import { fileChanges, gitMarks, saveDenied, textOf, type FileChange } from "./files-data";
 import { GIT_WORD, addNode, baseName, closeGuard, commitCheck, find, flatten, isDirty, listAt, nameError, renameNode, revealPath, rootCrumbs, treeKey, sideBySide, toggleOpen, tokenize, trySave, type DLine, type FNode, type GitMark, type Row } from "./files-logic";
 import { matchShortcut, shortcutLabel, useTau } from "./store";
 import { Dialog } from "./dialog";
@@ -98,7 +98,7 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
       {inline && !inline.dir && inline.kind !== "rename" && inlineRow(0)}
       {!rows.length && <div className="td-tree-note">{q ? `No file matches “${q}”.` : "Empty folder. Create a file from the menu."}</div>}
       {rows.map((r, i) => {
-        const st = t.folderState[fsKey(r.path)]; const mark = marks[r.path]; const dirty = isDirty(t.edits[docKey(p.id, r.path)], t.savedText[docKey(p.id, r.path)] ?? contents[r.path] ?? "");
+        const st = t.folderState[fsKey(r.path)]; const mark = marks[r.path]; const dirty = isDirty(t.edits[docKey(p.id, r.path)], t.savedText[docKey(p.id, r.path)] ?? textOf(r.path) ?? "");
         const guides = Array.from({ length: r.depth }, (_, k) => <span key={k} className="td-tg" style={{ left: 14 + k * 14 }} aria-hidden />);
         const isRename = inline?.kind === "rename" && inline.path === r.path;
         return (<div key={r.path} className="td-tree-item">
@@ -235,9 +235,9 @@ export function DocumentView() {
   const t = useTau(); const p = t.project; const h = t.host;
   const doc = t.doc; const file = doc?.file ?? ""; const key = docKey(p.id, file);
   const root = t.projTrees[p.id] ?? []; const node = find(root, file);
-  const saved = t.savedText[key] ?? contents[file] ?? "";
+  const saved = t.savedText[key] ?? textOf(file) ?? "";
   const edit = t.edits[key]; const text = edit?.text ?? saved; const dirty = isDirty(edit, saved);
-  const ro = node?.readonly; const unknown = !(file in contents) && !(key in t.savedText);
+  const ro = node?.readonly; const unknown = textOf(file) === null && !(key in t.savedText);
   const [ask, setAsk] = useState(false); const [saveAs, setSaveAs] = useState<string | null>(null);
   const pre = useRef<HTMLPreElement>(null); const gut = useRef<HTMLDivElement>(null);
   const marks = useMarks(p.id); const changed = !!marks[file];

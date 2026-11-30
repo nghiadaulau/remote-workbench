@@ -197,3 +197,16 @@ describe("app dropdown", () => {
     expect(picked).toEqual([]);
   });
 });
+
+import { isBinaryPath, textOf } from "@/tau/files-data";
+describe("file text in the editor", () => {
+  it("opens every text file and only refuses binary formats", () => {
+    expect(textOf("src/index.ts")).toContain("export");
+    expect(textOf("tests/fixtures/token-response-001.json")).toContain("{");
+    expect(textOf("Makefile")).toContain("test:");
+    expect(textOf("src/auth/session.ts")).toContain("refreshPromise");
+    expect(textOf("release.tar.gz")).toBeNull();
+    expect(isBinaryPath("db-dump-2026-11-15.sql.gz")).toBe(true);
+    expect(isBinaryPath("nginx.conf")).toBe(false);
+  });
+});

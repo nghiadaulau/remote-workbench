@@ -96,3 +96,32 @@ export const fileChanges: Record<string, FileChange[]> = {
   "gpu-nlp": [{ path: "configs/distill.yaml", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -3,1 +3,1 @@"), S("del", "lr: 3.0e-5", 3), S("add", "lr: 2.0e-5", undefined, 3)] }],
   "prod-storefront": [{ path: "current/.env.production", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -7,1 +7,1 @@"), S("del", "WORKERS=6", 7), S("add", "WORKERS=8", undefined, 7)] }],
 };
+
+/* ---------- Text for every text file, so any source file opens in the editor ---------- */
+const BINARY = /\.(gz|tgz|zip|tar|7z|exe|dll|so|dylib|bin|pdf|png|jpe?g|gif|webp|ico|woff2?|ttf|sqlite|db|wasm|class|jar|pyc|o|a)$/i;
+/** True for formats the editor cannot show as text. */
+export const isBinaryPath = (path: string) => BINARY.test(path);
+const base = (p: string) => p.split("/").pop() ?? p;
+const stem = (p: string) => base(p).replace(/\.[^.]+$/, "").replace(/\.test$/, "");
+const camel = (s: string) => s.replace(/[-_.]+(\w)/g, (_, c: string) => c.toUpperCase());
+
+/** Plausible text for a file the mock has no fixed content for, by its extension. Null for binary formats. */
+export function textOf(path: string): string | null {
+  if (path in contents) return contents[path]!;
+  if (isBinaryPath(path)) return null;
+  const n = base(path), s = stem(path), fn = camel(s);
+  if (/\.test\.(ts|tsx|js)$/.test(n)) return `import { describe, expect, it } from "vitest";\nimport { ${fn} } from "../src/${s}";\n\ndescribe("${s}", () => {\n  it("returns a value", () => {\n    expect(${fn}()).toBeDefined();\n  });\n});\n`;
+  if (n === "index.ts" || n === "index.js") return `export * from "./auth/session";\nexport * from "./auth/refresh";\n\nexport const version = "0.4.2";\n`;
+  if (/\.(ts|tsx|js|jsx|mjs|cjs)$/.test(n)) return `/** ${s} */\nexport function ${fn}(): string {\n  return "${s}";\n}\n`;
+  if (n === "package.json") return `{\n  "name": "synapse",\n  "version": "0.4.2",\n  "private": true,\n  "type": "module",\n  "scripts": {\n    "dev": "vite",\n    "build": "tsc && vite build",\n    "test": "vitest run"\n  },\n  "dependencies": {\n    "zod": "^3.23.8"\n  },\n  "devDependencies": {\n    "typescript": "^5.6.3",\n    "vitest": "^2.1.4"\n  }\n}\n`;
+  if (/\.json$/.test(n)) return `{\n  "name": "${s}",\n  "enabled": true\n}\n`;
+  if (/^readme\.md$/i.test(n)) return `# ${s === "README" ? "Project" : s}\n\nHow to run it locally:\n\n\`\`\`sh\npnpm install\npnpm dev\n\`\`\`\n\nTests run with \`pnpm test\`.\n`;
+  if (/\.md$/.test(n)) return `# ${s}\n\nNotes.\n`;
+  if (/\.(ya?ml)$/.test(n)) return `name: ${s}\non:\n  push:\n    branches: [main]\njobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - run: make test\n`;
+  if (/\.py$/.test(n)) return `def ${s.replace(/\W/g, "_")}():\n    return None\n\n\nif __name__ == "__main__":\n    ${s.replace(/\W/g, "_")}()\n`;
+  if (/\.rs$/.test(n)) return `pub fn ${s.replace(/\W/g, "_")}() -> &'static str {\n    "${s}"\n}\n`;
+  if (/\.toml$/.test(n)) return `[package]\nname = "${s}"\nversion = "0.1.0"\nedition = "2024"\n`;
+  if (n === "Makefile") return `test:\n\tpnpm test\n\nbuild:\n\tpnpm build\n`;
+  if (/\.(sh|bash|zsh)$/.test(n)) return `#!/usr/bin/env bash\nset -euo pipefail\n\necho "${s}"\n`;
+  return `# ${n}\n`;
+}
