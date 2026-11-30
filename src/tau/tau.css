@@ -1829,3 +1829,17 @@
 .tm .td-fb-off{display:flex;align-items:center;gap:8px;padding:var(--sp-3);font-size:var(--fs-sm);color:var(--tm-muted)}
 .tm .td-fb-off svg{width:15px;height:15px}
 .tm .td-fb-off button{margin-left:auto;border:1px solid var(--tm-line);border-radius:var(--r-sm);padding:0 var(--sp-2)!important;min-height:26px}
+
+/* Host row: name on the left; status, then "+" and "..." on the right. The buttons keep their space so nothing shifts on hover. */
+.tm .td-nav-tree .td-host-toggle{flex:1 1 auto;max-width:none;min-width:0}
+.tm .td-nav-tree .td-host-row>:last-child{margin-left:0}
+.tm .td-nav-tree .td-host-row>.td-dot{margin:0 6px 0 4px}
+.tm .td-nav-tree .td-host-row>.td-host-action{flex:0 1 auto;max-width:50%;margin-left:4px}
+.tm .td-nav-tree .td-host-row>.td-host-menu{margin-left:0}
+/* At rest the status sits at the right edge; on hover or focus the "+" and "..." appear after it. */
+.tm .td-nav-tree .td-host-menu>button{display:none}
+.tm .td-nav-tree .td-host-row:hover .td-host-menu>button,.tm .td-nav-tree .td-host-row:focus-within .td-host-menu>button,.tm .td-nav-tree .td-host-menu>button[aria-expanded="true"]{display:inline-grid}
+@media (pointer:coarse){.tm .td-nav-tree .td-host-menu>button{display:inline-grid}}
+.tm .td-nav-tree .td-host-row>.td-host-action{font-size:0;gap:0;padding:2px!important;max-width:none}
+.tm .td-nav-tree .td-host-row>.td-host-action svg{width:14px;height:14px}
+.tm .td-nav-tree .td-host-row>.td-dot{margin:0 8px 0 6px}

@@ -105,9 +105,9 @@ describe("sidebar menus", () => {
     fireEvent.keyDown(screen.getByRole("button", { name: "tauminus" }), { key: "F10", shiftKey: true });
     expect(screen.getByRole("menu", { name: "tauminus actions" })).toBeTruthy();
   });
-  it("adds a project from the Hosts header", () => {
+  it("adds a project from the + on This computer", () => {
     app();
-    fireEvent.click(screen.getAllByRole("button", { name: "Add project" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Add project on This computer" }));
     const dlg = screen.getByRole("dialog");
     fireEvent.change(within(dlg).getByLabelText("Folder"), { target: { value: "C:\\work\\scratch" } });
     expect(within(dlg).getByText(/Folder found on This computer/)).toBeTruthy();
@@ -146,7 +146,7 @@ describe("folder browser logic", () => {
 describe("add project with the browser", () => {
   it("picks a host from the app's listbox and a folder by clicking, then adds it", () => {
     render(<TauProvider><div className="tm"><Sidebar /><Overlays /></div></TauProvider>);
-    fireEvent.click(screen.getAllByRole("button", { name: "Add project" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Add project on This computer" }));
     const dlg = screen.getByRole("dialog");
     expect(within(dlg).queryByRole("combobox")).toBeNull();
     fireEvent.click(within(dlg).getByRole("button", { name: /^Host:/ }));
@@ -158,7 +158,7 @@ describe("add project with the browser", () => {
   });
   it("says why it cannot browse a host that is not connected", () => {
     render(<TauProvider><div className="tm"><Sidebar /><Overlays /></div></TauProvider>);
-    fireEvent.click(screen.getAllByRole("button", { name: "Add project" })[0]!);
+    fireEvent.click(screen.getByRole("button", { name: "Add project on This computer" }));
     const dlg = screen.getByRole("dialog");
     fireEvent.click(within(dlg).getByRole("button", { name: /^Host:/ }));
     fireEvent.click(within(dlg).getByRole("option", { name: /staging/ }));

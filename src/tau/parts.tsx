@@ -281,7 +281,6 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
     <section className={cx("td-region", regionOpen && "open")} aria-label="Hosts">
       <div className="td-region-head">
         <button className="td-region-toggle" aria-expanded={regionOpen} onClick={() => t.toggleNode("r:hosts")}><ChevronRight className={cx("td-region-chev", regionOpen && "open")} />Hosts<span className="td-count">{groups.length}</span></button>
-        <button aria-label="Add project" data-tip="Add project" onClick={() => t.setOverlay({ kind: "project", mode: "add" })}><FolderPlus /></button>
         <button aria-label="Collapse all hosts and projects" onClick={t.collapseAll}><ChevronsDownUp /></button>
         <HostsMenu />
       </div>
