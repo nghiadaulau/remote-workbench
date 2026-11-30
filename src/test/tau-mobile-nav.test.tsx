@@ -15,7 +15,7 @@ describe("mobile navigation", () => {
   });
   it("Agents badge equals the Needs input count", () => {
     setup();
-    expect(screen.getByTestId("agents-badge").textContent).toBe("3");
+    expect(screen.getByTestId("agents-badge").textContent).toBe("4");
   });
   it("More lists Files, Changes, Ports, Host tools, Settings, Start screen in order", () => {
     expect([...MORE_ITEMS]).toEqual(["Files", "Changes", "Ports", "Host tools", "Settings", "Start screen"]);

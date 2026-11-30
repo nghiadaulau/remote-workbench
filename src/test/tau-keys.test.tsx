@@ -14,12 +14,19 @@ function Probe() { tau = useTau(); return null; }
 
 describe("real KeyboardEvent", () => {
   it("matchShortcut reads prototype getters", () => {
-    expect(matchShortcut(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }), "windows")).toBe("palette");
+    expect(matchShortcut(new KeyboardEvent("keydown", { key: "P", ctrlKey: true, shiftKey: true }), "windows")).toBe("palette");
+    expect(matchShortcut(new KeyboardEvent("keydown", { key: "p", metaKey: true, shiftKey: true }), "mac")).toBe("palette");
+    expect(matchShortcut(new KeyboardEvent("keydown", { key: "H", ctrlKey: true, shiftKey: true }), "windows")).toBe("nav");
+    expect(matchShortcut(new KeyboardEvent("keydown", { key: "T", ctrlKey: true, shiftKey: true }), "windows")).toBe("newTerminal");
+    expect(matchShortcut(new KeyboardEvent("keydown", { key: "t", metaKey: true }), "mac")).toBe("newTerminal");
+    // Plain Ctrl+letter stays with the terminal.
+    expect(matchShortcut(new KeyboardEvent("keydown", { key: "k", ctrlKey: true }), "windows")).toBeNull();
+    expect(matchShortcut(new KeyboardEvent("keydown", { key: "b", ctrlKey: true }), "windows")).toBeNull();
     expect(comboFromEvent({ key: undefined as unknown as string, ctrlKey: true, metaKey: false, shiftKey: false }, "windows")).toBe("");
   });
-  it("Ctrl+K through the desktop handler opens the palette", () => {
+  it("Ctrl+Shift+P through the desktop handler opens the palette", () => {
     render(<TauProvider><Probe /><Desktop /></TauProvider>);
-    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "k", ctrlKey: true })); });
+    act(() => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "P", ctrlKey: true, shiftKey: true })); });
     expect(tau!.palette).toBe(true);
   });
 });

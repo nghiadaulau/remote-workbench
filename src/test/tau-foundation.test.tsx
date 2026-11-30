@@ -26,8 +26,8 @@ describe("shortcuts", () => {
   it("defaults to Windows and shows Ctrl", () => {
     const { result } = setup();
     expect(result.current.platform).toBe("windows");
-    expect(shortcutLabel("palette", "windows")).toBe("Ctrl+K");
-    expect(shortcutLabel("palette", "mac")).toBe("⌘K");
+    expect(shortcutLabel("palette", "windows")).toBe("Ctrl+Shift+P");
+    expect(shortcutLabel("palette", "mac")).toBe("⌘⇧P");
   });
   it("labels and real keys agree per platform", () => {
     const k = (key: string, o: Partial<{ ctrlKey: boolean; metaKey: boolean; shiftKey: boolean }>) => ({ key, ctrlKey: false, metaKey: false, shiftKey: false, ...o });

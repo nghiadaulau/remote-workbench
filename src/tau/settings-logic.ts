@@ -34,8 +34,7 @@ export const DEFS: SettingDef[] = [
   s({ id: "appearance.motion", group: "appearance", label: "Reduce motion", desc: "System follows the OS accessibility setting.", type: "select", options: [["system", "System"], ["on", "Reduce"], ["off", "Full motion"]], def: "system", apply: "instant", keywords: "animation accessibility" }),
   s({ id: "appearance.language", group: "appearance", label: "Language", desc: "Interface language. Terminal output is not translated.", type: "select", options: [["en", "English"], ["vi", "Tiếng Việt"]], def: "en", apply: "restart", keywords: "locale" }),
 
-  s({ id: "workspace.startup", group: "workspace", label: "On launch", desc: "What opens when Tauminus starts on this computer.", type: "select", options: [["restore", "Restore last workspace"], ["new", "New local terminal"], ["tools", "Host tools"]], def: "restore", apply: "instant", device: true, keywords: "restore startup" }),
-  s({ id: "workspace.showStart", group: "workspace", label: "Show start screen at launch", desc: "Skipped when a workspace is restored.", type: "toggle", def: true, apply: "instant", keywords: "welcome" }),
+  s({ id: "workspace.startup", group: "workspace", label: "On launch", desc: "What opens when Tauminus starts on this computer. Without a saved workspace a local terminal opens.", type: "select", options: [["restore", "Restore last workspace"], ["new", "New local terminal"], ["tools", "Host tools"]], def: "restore", apply: "instant", device: true, keywords: "restore startup" }),
   s({ id: "workspace.railLabels", group: "workspace", label: "Host names under rail icons", desc: "Short names under each host icon in the collapsed sidebar.", type: "toggle", def: true, apply: "instant", keywords: "rail sidebar collapsed" }),
   s({ id: "workspace.agentsRegion", group: "workspace", label: "Agents region in sidebar", desc: "Cross-host agent list below Hosts. The rail keeps its Agents button either way.", type: "toggle", def: true, apply: "instant", keywords: "agents sidebar" }),
   s({ id: "workspace.closeButton", group: "workspace", label: "Close button", desc: "Close to tray keeps terminals, transfers and forwards running.", type: "select", options: [["tray", "Close to tray"], ["quit", "Quit (asks first)"]], def: "tray", apply: "instant", keywords: "tray quit window" }),
@@ -144,14 +143,14 @@ export function applyNote(d: SettingDef): string | null {
 export type Platform = "windows" | "mac";
 export interface ShortcutDef { id: string; label: string; to: "app" | "terminal"; def: { windows: string; mac: string } }
 export const SHORTCUT_DEFS: ShortcutDef[] = [
-  { id: "palette", label: "Command palette", to: "app", def: { windows: "Ctrl+K", mac: "⌘K" } },
+  { id: "palette", label: "Command palette", to: "app", def: { windows: "Ctrl+Shift+P", mac: "⌘⇧P" } },
   { id: "newTerminal", label: "New local terminal", to: "app", def: { windows: "Ctrl+Shift+T", mac: "⌘T" } },
   { id: "split", label: "Split pane", to: "app", def: { windows: "Ctrl+\\", mac: "⌘\\" } },
-  { id: "nav", label: "Toggle sidebar", to: "app", def: { windows: "Ctrl+B", mac: "⌘B" } },
+  { id: "nav", label: "Toggle sidebar tree or rail", to: "app", def: { windows: "Ctrl+Shift+H", mac: "⌘⇧H" } },
   { id: "save", label: "Save file", to: "app", def: { windows: "Ctrl+S", mac: "⌘S" } },
   { id: "settings", label: "Open Settings", to: "app", def: { windows: "Ctrl+,", mac: "⌘," } },
-  { id: "maximizePane", label: "Maximize or restore pane", to: "app", def: { windows: "Ctrl+Shift+Enter", mac: "⇧⌘Enter" } },
-  { id: "closePane", label: "Close focused pane", to: "app", def: { windows: "Ctrl+Shift+X", mac: "⇧⌘X" } },
+  { id: "maximizePane", label: "Maximize or restore pane", to: "app", def: { windows: "Ctrl+Shift+Enter", mac: "⌘⇧Enter" } },
+  { id: "closePane", label: "Close focused pane", to: "app", def: { windows: "Ctrl+Shift+X", mac: "⌘⇧X" } },
   { id: "closeTab", label: "Close tab", to: "app", def: { windows: "Ctrl+Shift+W", mac: "⌘W" } },
   { id: "termCopy", label: "Copy selection", to: "terminal", def: { windows: "Ctrl+Shift+C", mac: "⌘C" } },
   { id: "termPaste", label: "Paste", to: "terminal", def: { windows: "Ctrl+Shift+V", mac: "⌘V" } },
@@ -178,7 +177,7 @@ export function findConflict(p: Prefs, id: string, combo: string, platform: Plat
 export function comboFromEvent(e: { key: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey?: boolean }, platform: Platform): string {
   if (typeof e.key !== "string" || !e.key || ["Control", "Meta", "Shift", "Alt"].includes(e.key)) return "";
   const k = e.key.length === 1 ? e.key.toUpperCase() : e.key;
-  if (platform === "mac") return `${e.ctrlKey ? "⌃" : ""}${e.altKey ? "⌥" : ""}${e.shiftKey ? "⇧" : ""}${e.metaKey ? "⌘" : ""}${k}`;
+  if (platform === "mac") return `${e.ctrlKey ? "⌃" : ""}${e.altKey ? "⌥" : ""}${e.metaKey ? "⌘" : ""}${e.shiftKey ? "⇧" : ""}${k}`;
   return [e.ctrlKey && "Ctrl", e.altKey && "Alt", e.shiftKey && "Shift", e.metaKey && "Win", k].filter(Boolean).join("+");
 }
 

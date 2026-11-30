@@ -1,4 +1,4 @@
-import { STATUS, sortAttention, canCancel, resolveCancel, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
+import { STATUS, allowedModes, canBeUnseen, sortAttention, canCancel, resolveCancel, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
 import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
 import { baseName, type Edit, type FNode } from "./files-logic";
@@ -6,18 +6,20 @@ import { dedupeAllTabs, findDiffTab, focusAfterClose, type GoneSpace } from "./p
 import { trees as fileTreesData } from "./files-data";
 import { EMPTY_PREFS, applyCheck, bindingOf, comboFromEvent, finishUpdate, readPrefs, resetGroup as resetPrefGroup, setValue, clearOverride, override as overridePref, value as prefValue, type AppUpdate, type Dep, type GroupId, type Prefs, type Val } from "./settings-logic";
 import { initialDeps, DEP_SCENARIOS, type DepScenario } from "./settings-data";
+import { plural } from "./copy";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialJobs, initialTunnels, initialVaults, initialIdentities, initialHostIdentity, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
 export type InspectorTab = "Files" | "Changes" | "Ports";
 export type Startup = "restore" | "new" | "tools";
-export interface Settings { startup: Startup; showStart?: boolean }
-export const defaultSettings: Settings = { startup: "restore", showStart: true };
+export interface Settings { startup: Startup }
+export const defaultSettings: Settings = { startup: "restore" };
 export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Terminal tools";
 export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you" | "Agents";
 export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share"; paneId: string }
-  | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string }
+  | { kind: "confirm"; paneId: string; cmd: string; byAgent?: string } | { kind: "close-tab"; tabId: string }
+  | { kind: "delete-host"; hostId: string } | { kind: "session-info"; sessionId: string }
   | { kind: "settings"; group?: GroupId; hostId?: string } | null;
 
 export type ThemePref = "system" | "dark" | "light";
@@ -27,14 +29,14 @@ export const resolveTheme = (pref: ThemePref, osDark: boolean): "dark" | "light"
 
 /** Shortcut labels and real keys always agree: Ctrl on Windows/Linux, ⌘ on macOS. */
 export const SHORTCUTS = {
-  palette: { windows: "Ctrl+K", mac: "⌘K" },
+  palette: { windows: "Ctrl+Shift+P", mac: "⌘⇧P" },
   save: { windows: "Ctrl+S", mac: "⌘S" },
   newTerminal: { windows: "Ctrl+Shift+T", mac: "⌘T" },
   split: { windows: "Ctrl+\\", mac: "⌘\\" },
-  nav: { windows: "Ctrl+B", mac: "⌘B" },
+  nav: { windows: "Ctrl+Shift+H", mac: "⌘⇧H" },
   settings: { windows: "Ctrl+,", mac: "⌘," },
-  maximizePane: { windows: "Ctrl+Shift+Enter", mac: "⇧⌘Enter" },
-  closePane: { windows: "Ctrl+Shift+X", mac: "⇧⌘X" },
+  maximizePane: { windows: "Ctrl+Shift+Enter", mac: "⌘⇧Enter" },
+  closePane: { windows: "Ctrl+Shift+X", mac: "⌘⇧X" },
 } as const;
 export type ShortcutId = keyof typeof SHORTCUTS;
 /** Bindings the user recorded in Settings. Set by the store so labels everywhere read the same keys the app matches. */
@@ -57,8 +59,21 @@ export const REGIONS_KEY = "tau.v2.regions";
 /** Agents region share of the sidebar (%), Hosts gets the rest. */
 export const REGION_LIMITS = { min: 20, max: 75, def: 40 } as const;
 export const clampRegion = (v: number) => Math.round(Math.min(REGION_LIMITS.max, Math.max(REGION_LIMITS.min, Number.isFinite(v) ? v : REGION_LIMITS.def)));
-/** Start screen at launch: shown unless restore is on and a workspace exists; first launch always shows it. */
-export const showStartAtLaunch = (s: Settings, hasWorkspace: boolean) => !hasWorkspace || (s.showStart !== false && !(s.startup === "restore" && hasWorkspace));
+/** Owner decision: launch always goes straight to a terminal (restored workspace or a local shell). Start opens only from the palette or app menu. */
+export const showStartAtLaunch = (_s: Settings, _hasWorkspace: boolean) => false;
+/** Typed confirmation (spec 25.4): a high-impact command on a production host, typed by a person or proposed by an agent. */
+export const needsTypedConfirm = (h: Pick<Host, "env">, cmd: string) => h.env === "production" && isDestructive(cmd);
+export const SEEN_KEY = "tau.v2.seen";
+/** Open work on a host, listed before deleting it from the app. */
+export function deletionImpact(hostId: string, d: { projects: Project[]; tabs: Record<string, Tab[]>; sessions: AgentSession[]; tunnels: { hostId: string; name: string; state: string }[]; jobs: { id: string; file: string; state: string; from: { hostId: string }; to: { hostId: string } }[] }) {
+  const pids = d.projects.filter((p) => p.hostId === hostId).map((p) => p.id);
+  return {
+    tabs: pids.flatMap((pid) => d.tabs[pid] ?? []),
+    sessions: d.sessions.filter((s) => s.hostId === hostId),
+    tunnels: d.tunnels.filter((t) => t.hostId === hostId && t.state === "active"),
+    transfers: d.jobs.filter((j) => (j.from.hostId === hostId || j.to.hostId === hostId) && (j.state === "active" || j.state === "queued" || j.state === "paused")),
+  };
+}
 export const LAYOUT_KEY = "tau.v2.layout";
 export const FILES_KEY = "tau.v2.files";
 export const TREE_KEY = "tau.v2.tree";
@@ -136,6 +151,8 @@ function useTauState() {
   const [launcher, setLauncher] = useState(false);
   /** Projects whose Herdr space was removed on the host, and projects the user removed from Recent. */
   const [goneSpaces, setGoneSpaces] = useState<GoneSpace[]>([]);
+  /** Restore banners the user dismissed; the entry stays on Start. */
+  const [goneDismissed, setGoneDismissed] = useState<string[]>([]);
   const [hiddenRecent, setHiddenRecent] = useState<string[]>([]);
   const [overlay, setOverlay] = useState<Overlay>(null);
   const [onboarding, setOnboarding] = useState<{ address: string } | null>(null);
@@ -261,10 +278,14 @@ function useTauState() {
   }, []);
   const [scanning, setScanning] = useState<Record<string, boolean>>({});
   const scanAttempts = useRef<Record<string, number>>({});
-  const sessions = useMemo(() => sortSessions(sessionsFrom(tabs, projects, detached)), [tabs, projects, detached]);
+  /** Seen results, per device (spec 2.2): opening on the phone does not clear the desktop mark. */
+  const [seen, setSeen] = useState<string[]>([]);
+  useEffect(() => { try { setSeen(JSON.parse(localStorage.getItem(`${SEEN_KEY}.${device}`) ?? "[]")); } catch { setSeen([]); } }, [device]);
+  const markSeen = useCallback((id: string) => setSeen((x) => { if (x.includes(id)) return x; const n = [...x, id]; try { localStorage.setItem(`${SEEN_KEY}.${device}`, JSON.stringify(n)); } catch { /* ignore */ } return n; }), [device]);
+  const sessions = useMemo(() => sortSessions(sessionsFrom(tabs, projects, detached)).map((s) => (canBeUnseen(s) && !seen.includes(s.id) ? { ...s, unseen: true } : s)), [tabs, projects, detached, seen]);
   const needsInput = needsInputCount(sessions);
   /** Connection problems are their own indicator and never add to Needs input. */
-  const connIssues = useMemo(() => ({ offline: hosts.filter((h) => h.kind === "ssh" && connectionOf(h) === "Disconnected"), reconnecting: hosts.filter((h) => connectionOf(h) === "Reconnecting") }), [hosts]);
+  const connIssues = useMemo(() => ({ offline: hosts.filter((h) => h.kind === "ssh" && h.status === "offline"), attention: hosts.filter((h) => h.status === "attention"), reconnecting: hosts.filter((h) => connectionOf(h) === "Reconnecting") }), [hosts]);
 
   /** Open exactly the host and project branches that contain this tab, and ask the tree to scroll to it. */
   const revealPath = useCallback((pid: string, tabId: string) => {
@@ -414,7 +435,7 @@ function useTauState() {
     const found = findPane(paneId); if (!found) return "ok";
     const p = projects.find((x) => x.id === found.tab.projectId)!; const h = hosts.find((x) => x.id === p.hostId)!;
     if (h.status !== "connected") { toast(`${h.name} is not connected`); return "ok"; }
-    if (h.env === "production" && isDestructive(cmd) && !confirmed) { setOverlay({ kind: "confirm", paneId, cmd }); return "confirm"; }
+    if (needsTypedConfirm(h, cmd) && !confirmed) { setOverlay({ kind: "confirm", paneId, cmd }); return "confirm"; }
     const sh = found.pane.shell ?? "bash";
     const res = simulate(cmd, h, p, sh);
     const pr: Line = { k: "prompt", t: `${promptFor(h.id, p.path, sh)} ${cmd}` };
@@ -423,17 +444,21 @@ function useTauState() {
     return "ok";
   }, [findPane, projects, hosts, mapPane, toast]);
 
-  const answer = useCallback((paneId: string, idx: number) => {
+  const answer = useCallback((paneId: string, idx: number, confirmed = false) => {
     const found = findPane(paneId); if (!found?.pane.question) return;
     const q = found.pane.question;
+    const h = hosts.find((x) => x.id === projects.find((p) => p.id === found.tab.projectId)?.hostId);
+    // An agent's tool call on production needs the same typed confirmation as a person typing it.
+    if (idx === 0 && q.command && h && needsTypedConfirm(h, q.command) && !confirmed) { setOverlay({ kind: "confirm", paneId, cmd: q.command, byAgent: found.pane.agent ?? found.pane.title }); return; }
+    if (confirmed) setOverlay(null);
     mapPane(paneId, (x) => { const { question: _q, ...rest } = x; return { ...rest, agentStatus: "working", since: hhmm(), lines: [...x.lines, { k: "out", t: q.text }, { k: "user", t: `❯ ${idx + 1}. ${q.options[idx]}` }, { k: "muted", t: "Continuing with your choice…" }] }; });
-    setTimeout(() => mapPane(paneId, (x) => ({ ...x, agentStatus: "completed", since: hhmm(), lines: [...x.lines, { k: "ok", t: "✓ Applied choice and re-ran affected tests" }, { k: "out", t: "Done. Review the changes when ready." }] })), 1600);
-  }, [findPane, mapPane]);
+    setTimeout(() => mapPane(paneId, (x) => ({ ...x, agentStatus: "completed", since: hhmm(), ...(x.source ? { source: { ...x.source, evidence: `Turn ended with success at ${hhmm()} (${x.source.kind === "hook" ? "Stop event" : "end of turn reported"})` } } : {}), lines: [...x.lines, ...(q.command && idx === 0 ? [{ k: "out" as const, t: `  ⎿  ${q.command} exited 0` }] : [{ k: "ok" as const, t: "✓ Applied choice and re-ran affected tests" }]), { k: "out", t: "Done. Review the changes when ready." }] })), 1600);
+  }, [findPane, mapPane, hosts, projects]);
 
   const sendToAgent = useCallback((paneId: string, text: string) => {
     if (!text.trim()) return;
     mapPane(paneId, (x) => ({ ...x, agentStatus: "working", since: hhmm(), lines: [...x.lines, { k: "user", t: `❯ ${text}` }, { k: "muted", t: "Working…" }] }));
-    setTimeout(() => mapPane(paneId, (x) => ({ ...x, agentStatus: "completed", since: hhmm(), lines: [...x.lines, { k: "ok", t: "✓ Read relevant files" }, { k: "out", t: "Done (simulated agent response)." }] })), 1400);
+    setTimeout(() => mapPane(paneId, (x) => ({ ...x, agentStatus: "completed", since: hhmm(), ...(x.source ? { source: { ...x.source, evidence: `Turn ended with success at ${hhmm()} (${x.source.kind === "hook" ? "Stop event" : "end of turn reported"})` } } : {}), lines: [...x.lines, { k: "ok", t: "✓ Read relevant files" }, { k: "out", t: "Done (simulated agent response)." }] })), 1400);
   }, [mapPane]);
 
   const reconnect = useCallback((hostId: string) => {
@@ -447,7 +472,23 @@ function useTauState() {
     }, 1800);
   }, [hosts, projects, projectId, openProject, toast]);
 
-  const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline", lastSeen: hhmm() } : x))); const h = hosts.find((x) => x.id === hostId); toast(`Disconnected from ${h?.name ?? "host"} . Session state unknown until reconnect.`); }, [toast, hosts]);
+  const disconnect = useCallback((hostId: string) => { setHosts((hs) => hs.map((x) => (x.id === hostId ? { ...x, status: "offline", lastSeen: hhmm() } : x))); const h = hosts.find((x) => x.id === hostId); toast(`Disconnected from ${h?.name ?? "host"}. Session state unknown until reconnect.`); }, [toast, hosts]);
+  /** What deleting a host from the app touches (spec 4.1). Nothing on the machine itself is deleted. */
+  const hostImpact = useCallback((hostId: string) => deletionImpact(hostId, { projects, tabs, sessions, tunnels, jobs: queue.jobs }), [projects, tabs, sessions, tunnels, queue.jobs]);
+  const deleteHost = useCallback((hostId: string, mode: "detach" | "end") => {
+    const h = hosts.find((x) => x.id === hostId); if (!h || h.kind === "local") return;
+    const pids = projects.filter((p) => p.hostId === hostId).map((p) => p.id);
+    const imp = deletionImpact(hostId, { projects, tabs, sessions, tunnels, jobs: queue.jobs });
+    setHosts((hs) => hs.filter((x) => x.id !== hostId)); setProjects((ps) => ps.filter((p) => p.hostId !== hostId));
+    setTabs((m) => Object.fromEntries(Object.entries(m).filter(([pid]) => !pids.includes(pid))));
+    setDetached((d) => d.filter((x) => x.hostId !== hostId));
+    setTunnels((ts) => ts.filter((x) => x.hostId !== hostId));
+    setQueue((q) => ({ ...q, jobs: q.jobs.map((j) => (imp.transfers.some((x) => x.id === j.id) ? { ...j, state: "cancelled" as const } : j)) }));
+    if (pids.includes(projectId)) setProjectId(HOME_PROJECT);
+    setOverlay(null);
+    const persistent = h.runtime === "tmux" || h.runtime === "herdr";
+    toast(mode === "detach" ? `Removed ${h.name} from Tauminus. ${persistent ? `Its ${h.runtime} sessions keep running on the host.` : "Plain SSH sessions ended with their tabs."}` : `Removed ${h.name} from Tauminus and ended its ${plural(imp.sessions.length + imp.tabs.length, "session")}. Files on the host are unchanged.`);
+  }, [hosts, projects, tabs, sessions, tunnels, queue.jobs, projectId, toast]);
 
   /** Rescan one host: preflight runtimes and list reachable sessions. Results merge by stable session key. */
   const rescan = useCallback((hostId: string) => {
@@ -553,6 +594,7 @@ function useTauState() {
   /** Go to a session: attached → focus its pane; detached → attach its runtime session. Never starts a new agent. */
   const goSession = useCallback((id: string) => {
     const s = sessions.find((x) => x.id === id); if (!s) return;
+    markSeen(s.id);
     if (s.tabId && s.paneId) { openProject(s.projectId, s.tabId, s.paneId, false); return; }
     const h = hosts.find((x) => x.id === s.hostId); const p = projects.find((x) => x.id === s.projectId); if (!h || !p) return;
     if (h.status !== "connected") { openProject(p.id); toast(`Cannot attach ${s.name}: ${h.name} is ${connectionOf(h).toLowerCase()}. Last known ${STATUS[s.status].label}`); return; }
@@ -567,7 +609,7 @@ function useTauState() {
       mapPane(pane.id, (x) => ({ ...x, lines: [{ k: "title", t: s.agent }, { k: "rule", t: "" }, ...(s.cause ? [{ k: "err" as const, t: s.cause }] : [])] }));
       setAttaching(null);
     }, 800);
-  }, [sessions, hosts, projects, openProject, toast, attaching, mapPane]);
+  }, [sessions, hosts, projects, openProject, toast, attaching, mapPane, markSeen]);
 
   /** Show another tmux window in a tab that has more windows than panes. Output per window is kept. */
   const winLines = useRef<Record<string, Line[]>>({});
@@ -625,7 +667,7 @@ function useTauState() {
       const lost = (tabs[p.id] ?? []).filter((x) => x.origin === "herdr" || x.runtime?.kind === "herdr");
       setTabs((m) => ({ ...m, [p.id]: (m[p.id] ?? []).filter((x) => !lost.includes(x)) }));
       setGoneSpaces((g) => [...g.filter((x) => x.projectId !== p.id), { projectId: p.id, hostId: p.hostId, space: p.herdrSpace!, lostTabs: lost.map((x) => x.name) }]);
-      setHiddenRecent((r) => r.filter((x) => x !== p.id)); setProjectId(HOME_PROJECT); setStartOpen(true); return;
+      setHiddenRecent((r) => r.filter((x) => x !== p.id)); setGoneDismissed((d) => d.filter((x) => x !== p.id)); setStartOpen(false); openProject(p.id); return;
     }
   }, [hosts, projects, tabs, toast]); // eslint-disable-line react-hooks/exhaustive-deps
   const setShell = useCallback((hostId: string, sh: string) => { setShells((s) => ({ ...s, [hostId]: sh })); }, []);
@@ -671,10 +713,10 @@ function useTauState() {
   const resolvedTheme = resolveTheme(theme, osDark);
   useEffect(() => { document.documentElement.dataset["theme"] = resolvedTheme; document.documentElement.style.colorScheme = resolvedTheme; }, [resolvedTheme]);
 
-  const settings: Settings = { startup: prefValue<Startup>(prefs, "workspace.startup"), showStart: prefValue<boolean>(prefs, "workspace.showStart") };
+  const settings: Settings = { startup: prefValue<Startup>(prefs, "workspace.startup") };
   /** Restart into the downloaded version. Only after the user confirmed the affected list; local sessions end. */
   const restartApp = useCallback(() => { setAppUpdate((u) => ({ phase: "up-to-date", current: u.latest ?? u.current, progress: 0 })); setOverlay(null); launchApp(); toast("Restarted into Tauminus 0.15.0. Local shells started again."); }, [launchApp, toast]);
-  const setSettings = useCallback((x: Settings) => setPrefsState((p) => setValue(setValue(p, "workspace.startup", x.startup), "workspace.showStart", x.showStart !== false)), []);
+  const setSettings = useCallback((x: Settings) => setPrefsState((p) => setValue(p, "workspace.startup", x.startup)), []);
 
   /** Desktop launch. Restores the saved workspace or opens the system shell in the home folder. */
   const boot = useCallback((s: Settings) => {
@@ -711,7 +753,7 @@ function useTauState() {
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
-    openDiff, goneSpaces, hiddenRecent, resolveGone,
+    openDiff, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, deleteHost, hostImpact, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
     switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
@@ -732,8 +774,7 @@ export function readStoredPrefs(): Prefs {
     const th = localStorage.getItem(THEME_KEY); if (th === "dark" || th === "light" || th === "system") p = setValue(p, "appearance.theme", th);
     const legacy = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? "null") as Settings | null;
     if (legacy?.startup) p = setValue(p, "workspace.startup", legacy.startup);
-    if (legacy && typeof legacy.showStart === "boolean") p = setValue(p, "workspace.showStart", legacy.showStart);
     return p;
   } catch { return EMPTY_PREFS; }
 }
-export const readSettings = (): Settings => { const p = readStoredPrefs(); return { startup: prefValue<Startup>(p, "workspace.startup"), showStart: prefValue<boolean>(p, "workspace.showStart") }; };
+export const readSettings = (): Settings => { const p = readStoredPrefs(); return { startup: prefValue<Startup>(p, "workspace.startup") }; };

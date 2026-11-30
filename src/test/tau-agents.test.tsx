@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { TauProvider, useTau } from "@/tau/store";
-import { STATUS, agentStatusUnavailable, groupSessions, groupOf, isStale, needsInputCount, offlineText, onConnectionLost, onTabClosed, requestCancel, sortSessions, statusFromProcess, type AgentSession } from "@/tau/agents";
+import { STATUS, layers, statusLabel, agentStatusUnavailable, groupSessions, groupOf, isStale, needsInputCount, offlineText, onConnectionLost, onTabClosed, requestCancel, sortSessions, statusFromProcess, type AgentSession } from "@/tau/agents";
 import { hosts } from "@/tau/data";
 
 const wrap = ({ children }: { children: ReactNode }) => <TauProvider>{children}</TauProvider>;
@@ -18,16 +18,29 @@ describe("agent ordering", () => {
   it("keeps a stable order by start time inside a group", () => {
     expect(sortSessions([S("b", "working", 20), S("a", "working", 10)]).map((x) => x.id)).toEqual(["a", "b"]);
   });
-  it("groups in order Need Attention, In Progress, Completed, Idle and hides empty groups", () => {
-    const list = [S("i", "idle", 1), S("c", "completed", 1), S("w", "working", 1), S("f", "failed", 1)];
-    expect(groupSessions(list).map((g) => g.label)).toEqual(["Need Attention", "In Progress", "Completed", "Idle"]);
-    expect(groupSessions([S("w", "working", 1)]).map((g) => g.label)).toEqual(["In Progress"]);
+  it("groups in order Need attention, In progress, Completed, Idle, Unknown and hides empty groups", () => {
+    const list = [S("u", "unknown", 1), S("i", "idle", 1), S("c", "completed", 1), S("w", "working", 1), S("f", "failed", 1)];
+    expect(groupSessions(list).map((g) => g.label)).toEqual(["Need attention", "In progress", "Completed", "Idle", "Unknown"]);
+    expect(groupSessions([S("w", "working", 1)]).map((g) => g.label)).toEqual(["In progress"]);
   });
-  it("maps every status to its group; unknown goes to Idle", () => {
-    expect(["needs-input", "failed"].map((s) => groupOf(s as never))).toEqual(["attention", "attention"]);
-    expect(["starting", "working", "cancelling"].map((s) => groupOf(s as never))).toEqual(["progress", "progress", "progress"]);
-    expect(["completed", "cancelled"].map((s) => groupOf(s as never))).toEqual(["completed", "completed"]);
-    expect(["idle", "unknown"].map((s) => groupOf(s as never))).toEqual(["idle", "idle"]);
+  it("places each session in the first group that matches (spec 9.2)", () => {
+    const g = (status: AgentSession["status"], result?: AgentSession["result"]) => groupOf({ status, ...(result ? { result } : {}) });
+    expect([g("needs-input"), g("failed"), g("interrupted"), g("working", "failed")]).toEqual(["attention", "attention", "attention", "attention"]);
+    expect([g("starting"), g("working"), g("cancelling"), g("working", "completed")]).toEqual(["progress", "progress", "progress", "progress"]);
+    expect([g("completed"), g("cancelled"), g("idle", "completed")]).toEqual(["completed", "completed", "completed"]);
+    expect([g("idle"), g("unconfirmed")]).toEqual(["idle", "idle"]);
+    expect(g("unknown")).toBe("unknown");
+  });
+  it("keeps two layers: activity now and last result", () => {
+    expect(layers({ status: "completed" })).toEqual({ activity: "idle", result: "completed" });
+    expect(layers({ status: "working", result: "failed" })).toEqual({ activity: "working", result: "failed" });
+    expect(layers({ status: "idle" })).toEqual({ activity: "idle" });
+    expect(statusLabel({ status: "needs-input", inputKind: "permission" })).toBe("Needs input (permission)");
+    expect(statusLabel({ status: "interrupted" })).toBe("Idle, last result Interrupted");
+  });
+  it("unseen results come first in a group, then oldest start", () => {
+    const rows = groupSessions([S("a", "completed", 1), { ...S("b", "completed", 5), unseen: true }, S("c", "cancelled", 2)])[0]!.rows;
+    expect(rows.map((x) => x.id)).toEqual(["b", "a", "c"]);
   });
 });
 
@@ -35,9 +48,9 @@ describe("counts", () => {
   it("one Needs input number everywhere, not inflated by the offline host", () => {
     const { result } = setup();
     const r = result.current;
-    expect(r.needsInput).toBe(3);
+    expect(r.needsInput).toBe(4);
     expect(r.attention.length).toBe(r.needsInput);
-    expect(needsInputCount(r.sessions)).toBe(3);
+    expect(needsInputCount(r.sessions)).toBe(4);
     expect(r.connIssues.offline.map((h) => h.name)).toEqual(["staging"]);
   });
   it("mock covers every status, and two Claude Code sessions on dev-box", () => {

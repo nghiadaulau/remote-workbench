@@ -1,10 +1,10 @@
 import { plural } from "./copy";
 import { WindowSwitcher } from "./parts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
+import { Columns2, Copy, GitBranch, LayoutTemplate, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Settings2 as SettingsIcon, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
-import { StartScreen } from "./start";
+import { GoneBanner, StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
 import { value as prefValue } from "./settings-logic";
 import { NeedsPopover, TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
@@ -44,6 +44,10 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
 }
 
 function Work() {
+  const t = useTau();
+  return <><GoneBanner projectId={t.project.id} /><WorkInner /></>;
+}
+function WorkInner() {
   const t = useTau(); const tab = t.tab;
   if (t.doc) return <div className="td-workarea"><DocumentView /></div>;
   if (!tab) return (
@@ -238,6 +242,34 @@ function WindowControls() {
   );
 }
 
+/** App menu on the app name: Start, Settings, Quit. */
+function AppMenu() {
+  const t = useTau(); const [open, setOpen] = useState(false); const btn = useRef<HTMLButtonElement>(null); const menu = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return; menu.current?.querySelector<HTMLElement>('[role="menuitem"]')?.focus();
+    const down = (e: PointerEvent) => { const n = e.target as Node; if (!menu.current?.contains(n) && !btn.current?.contains(n)) setOpen(false); };
+    document.addEventListener("pointerdown", down); return () => document.removeEventListener("pointerdown", down);
+  }, [open]);
+  const run = (fn: () => void) => { setOpen(false); fn(); };
+  const keys = (e: React.KeyboardEvent) => {
+    const items = Array.from(menu.current?.querySelectorAll<HTMLElement>('[role="menuitem"]') ?? []); const i = items.indexOf(document.activeElement as HTMLElement);
+    if (e.key === "Escape") { e.stopPropagation(); setOpen(false); btn.current?.focus(); }
+    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
+  };
+  return (
+    <span className="td-app-menu">
+      <button ref={btn} className="td-brand" aria-haspopup="menu" aria-expanded={open} data-tip="App menu" onClick={() => setOpen((v) => !v)}><span className="td-mark"><TerminalIcon /></span> tauminus</button>
+      {open && <div ref={menu} className="td-menu td-side-menu down anim-in" role="menu" aria-label="App menu" onKeyDown={keys}>
+        <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.setStartOpen(true))}><LayoutTemplate /><span>Open start screen</span></button>
+        <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.openSettings())}><SettingsIcon /><span>Settings</span><small>{shortcutLabel("settings", t.platform)}</small></button>
+        <div className="td-menu-sep" role="separator" />
+        <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.setOverlay({ kind: "quit" }))}><Power /><span>Quit Tauminus…</span></button>
+      </div>}
+    </span>
+  );
+}
+
 function AppWindow() {
   const t = useTau(); const h = t.host;
   useEffect(() => {
@@ -281,7 +313,7 @@ function AppWindow() {
     <div ref={root} style={!t.frameMax && frame ? { maxWidth: frame.w, maxHeight: frame.h } : undefined} className={cx("tm td-app", mode === "narrow" && "narrow-top", !t.navOpen && "no-nav", !t.inspectorOpen && "no-inspector", prod && "td-prod")}>
       <header className="td-top">
         <button aria-label={(mode === "narrow" ? sheetNav : t.navOpen) ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={mode === "narrow" ? sheetNav : t.navOpen} onClick={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(!t.navOpen))}><PanelLeft /></button>
-        <div className="td-brand"><span className="td-mark"><TerminalIcon /></span> tauminus</div>
+        <AppMenu />
         <div className="td-top-spacer" aria-hidden />
         <button onClick={() => t.openPalette("all")} aria-label={`Search commands (${shortcutLabel("palette", t.platform)})`} data-tip="Search commands" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
         <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>

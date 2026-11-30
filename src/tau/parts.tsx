@@ -16,8 +16,8 @@ import { SettingsDialog } from "./settings";
 import { value as prefValue } from "./settings-logic";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
-import { Boxes, Info, Radar, ScanSearch } from "./icons";
-import { STATUS, offlineText, paneSession } from "./agents";
+import { Boxes, Info, Radar, ScanSearch, ShieldAlert } from "./icons";
+import { STATUS, STATUS_SOURCE_LABEL, allowedModes, hostAxes, layers, offlineText, paneSession } from "./agents";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 
@@ -121,8 +121,12 @@ export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { proj
 export function HostStatus({ h }: { h: ReturnType<typeof useTau>["host"] }) {
   const t = useTau();
   if (h.kind === "local") return null;
-  if (h.status === "offline") return <button className="td-host-action" data-tip={offlineText(h)} onClick={(e) => { e.stopPropagation(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name}. ${offlineText(h)}`}><WifiOff />Reconnect</button>;
-  return <span className={cx("td-dot", h.status === "reconnecting" && "amber")} role="img" aria-label={h.status} data-tip={h.status === "reconnecting" ? "Reconnecting" : "Connected"} />;
+  const ax = hostAxes(h, t.inventory[h.id]?.runtimes, t.inventory[h.id]?.error);
+  const tip = `${ax.connDetail}. ${ax.runtime}. ${ax.freshness}.`;
+  if (h.status === "attention") return <button className="td-host-action amber" data-tip={tip} aria-label={`${h.name}: ${ax.connDetail}`} onClick={(e) => { e.stopPropagation(); t.toast(`${h.name}: ${h.reason ?? "action required"}`); }}><ShieldAlert />Needs attention</button>;
+  if (h.status === "disabled") return <span className="td-muted td-small" data-tip={tip}>Disabled</span>;
+  if (h.status === "offline") return <button className="td-host-action" data-tip={tip} onClick={(e) => { e.stopPropagation(); t.reconnect(h.id); }} aria-label={`Reconnect ${h.name}. ${ax.connDetail}. ${offlineText(h)}`}><WifiOff />Reconnect</button>;
+  return <span className={cx("td-dot", h.status !== "connected" && "amber")} role="img" aria-label={ax.connDetail} data-tip={tip} />;
 }
 
 /** Draggable boundary between Hosts and Agents. Same look and keys as the workspace separators. */
@@ -444,6 +448,7 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
             onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); setVal(hist[hist.length - 1]!); } if (e.key === "c" && e.ctrlKey) { setVal(""); } }} />
         </div>
       </>)}
+      {down && <div className="td-pane-cached" role="status"><LockKeyhole aria-hidden /><span>Cached{h.lastSeen ? ` at ${h.lastSeen}` : ""}. Input is locked until {h.name} reconnects and sends a fresh screen.</span></div>}
       <div ref={end} />
     </div>
   );
@@ -500,6 +505,7 @@ export function TabMenu({ tab, x, y, onClose }: { tab: Tab; x: number; y: number
         <button role="menuitem" className="td-launch-item" disabled={!multi} data-reason="Only one pane in this tab" data-kbd={shortcutLabel("maximizePane", t.platform)} onClick={() => run(() => { t.focusPane(tab.id, focused.id); t.setMaximized(isMax ? null : tab.id); })}>{isMax ? <Minimize2 /> : <Maximize2 />}<span>{isMax ? "Restore panes" : "Maximize pane"}</span><small>{shortcutLabel("maximizePane", t.platform)}</small></button>
         <button role="menuitem" className="td-launch-item" disabled={!multi} data-reason="Only one pane; close the tab instead" onClick={() => run(() => t.closePane(focused.id))}><X /><span>Close pane</span><small>{shortcutLabel("closePane", t.platform)}</small></button>
         <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.setOverlay({ kind: "share", paneId: focused.id }))}><Share2 /><span>Share session…</span></button>
+        {s && <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.setOverlay({ kind: "session-info", sessionId: s.id }))}><Info /><span>Session info</span></button>}
         {s && <button role="menuitem" className="td-launch-item" disabled={!canCancel(s.status)} data-reason={why} onClick={() => run(() => t.cancelSession(s.id))}><CircleStop /><span>Cancel agent task</span>{!canCancel(s.status) && <small>{why}</small>}</button>}
         <div className="td-menu-sep" role="separator" />
       </>}
@@ -650,7 +656,8 @@ export function Overlays() {
     const name = h?.name ?? "";
     return (
       <Dialog size="sm" title={<span className="td-red">Run on production?</span>} label="Confirm production command" onClose={close} dirty={!!typed}
-        footer={<><button onClick={close}>Cancel</button><button className="td-danger" disabled={typed !== name} data-reason={`Type ${name} to confirm`} onClick={() => { t.runCommand(o.paneId, o.cmd, true); setTyped(""); }}>Run on {name}</button></>}>
+        footer={<><button onClick={close}>Cancel</button><button className="td-danger" disabled={typed !== name} data-reason={`Type ${name} to confirm`} onClick={() => { if (o.byAgent) t.answer(o.paneId, 0, true); else t.runCommand(o.paneId, o.cmd, true); setTyped(""); }}>{o.byAgent ? `Allow on ${name}` : `Run on ${name}`}</button></>}>
+        {o.byAgent && <p>{o.byAgent} asks to run this tool call. It is held until you confirm.</p>}
         <p><code style={{ color: "var(--tm-text)" }}>{o.cmd}</code> will run on <strong style={{ color: "var(--tm-text)" }}>{name}</strong> ({p?.path}). This can stop or remove live data.</p>
         <label className="td-field"><span>Type <strong>{name}</strong> to confirm</span><input aria-label="Type the host name to confirm" value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
       </Dialog>
@@ -669,6 +676,20 @@ export function Overlays() {
     );
   }
   if (o.kind === "share") return <ShareDialog paneId={o.paneId} onClose={close} />;
+  if (o.kind === "session-info") return <SessionInfo sessionId={o.sessionId} onClose={close} />;
+  if (o.kind === "delete-host") {
+    const h = t.hosts.find((x) => x.id === o.hostId); if (!h) return null;
+    const imp = t.hostImpact(h.id); const persistent = h.runtime === "tmux" || h.runtime === "herdr";
+    const rows: [string, string[]][] = [["Agent sessions", imp.sessions.map((x) => x.name)], ["Tabs", imp.tabs.map((x) => x.name)], ["Active tunnels", imp.tunnels.map((x) => x.name)], ["Transfers", imp.transfers.map((x) => x.file)]];
+    const any = rows.some(([, v]) => v.length);
+    return (
+      <Dialog size="sm" title={`Delete ${h.name} from Tauminus?`} description="Nothing on the host is deleted." onClose={close}
+        footer={<><button data-autofocus onClick={close}>Cancel</button><button className="td-danger" onClick={() => t.deleteHost(h.id, "end")}>End them</button><button className="td-primary" onClick={() => t.deleteHost(h.id, "detach")}>{persistent ? "Detach and keep running" : "Detach"}</button></>}>
+        {any ? <ul className="td-impact-list">{rows.filter(([, v]) => v.length).map(([k, v]) => <li key={k}><span>{plural(v.length, k.toLowerCase().replace(/s$/, ""))}</span><span className="td-muted td-trunc">{v.join(", ")}</span></li>)}</ul> : <p>No open sessions, tabs, tunnels or transfers on {h.name}.</p>}
+        <p className="td-muted">{persistent ? `Detach keeps ${h.runtime} sessions running on ${h.name}. End stops them. Transfers are cancelled either way; the host's tabs close.` : `${h.name} uses plain SSH, so its sessions end when the tabs close. Transfers are cancelled.`}</p>
+      </Dialog>
+    );
+  }
   return null;
 }
 
@@ -691,5 +712,39 @@ function SidebarMore() {
         <button role="menuitem" className="td-launch-item" onClick={() => { setOpen(false); t.setStartOpen(true); }}><LayoutTemplate /><span>Open start screen</span></button>
       </div>}
     </span>
+  );
+}
+
+/** Session info with Explain status (spec 2.3) and the agent mode (spec 27). */
+function SessionInfo({ sessionId, onClose }: { sessionId: string; onClose: () => void }) {
+  const t = useTau(); const s = t.sessions.find((x) => x.id === sessionId);
+  if (!s) return null;
+  const h = t.hosts.find((x) => x.id === s.hostId); const p = t.projects.find((x) => x.id === s.projectId);
+  const l = layers(s); const modes = h ? allowedModes(h) : { supervised: true as const, full: true };
+  const pane = s.paneId ? t.findPane(s.paneId)?.pane : undefined; const mode = pane?.mode ?? (modes.full ? "full" : "supervised");
+  const src = s.source;
+  return (
+    <Dialog size="sm" title={s.name} description={`${s.agent}, ${p?.name ?? ""} on ${h?.name ?? ""}`} onClose={onClose} footer={<button data-autofocus onClick={onClose}>Close</button>}>
+      <dl className="td-kv">
+        <dt>Activity</dt><dd>{l.activity === "needs-input" && s.inputKind ? `Needs input (${s.inputKind})` : STATUS[l.activity].label}</dd>
+        <dt>Last result</dt><dd>{l.result ? STATUS[l.result].label : "None"}{s.unseen ? ", not opened yet" : ""}</dd>
+        {s.cause && <><dt>Cause</dt><dd>{s.cause}</dd></>}
+        <dt>Changed</dt><dd>{s.since || "Not recorded"}</dd>
+        {h && <><dt>Host</dt><dd>{hostAxes(h).connDetail}, {hostAxes(h).freshness}</dd></>}
+      </dl>
+      <h4 className="td-set-h">Explain status</h4>
+      {src ? <dl className="td-kv">
+        <dt>Source</dt><dd>{STATUS_SOURCE_LABEL[src.kind]}</dd>
+        <dt>Matched rule</dt><dd>{src.rule ?? "None"}</dd>
+        <dt>Rule set version</dt><dd>{src.version ?? "None"}</dd>
+      </dl> : <p className="td-muted">No status source recorded for this session. Status shows Unknown until one reports.</p>}
+      {src && <pre className="td-evidence" aria-label="Evidence">{src.evidence}</pre>}
+      <h4 className="td-set-h">Mode</h4>
+      <fieldset className="td-mode" aria-label="Agent mode">
+        <label><input type="radio" name={`mode-${s.id}`} checked={mode === "supervised"} onChange={() => pane && t.setPaneMode(pane.id, "supervised")} disabled={!pane} /> <span>Supervised<br /><small className="td-muted">Each tool call waits for approval.</small></span></label>
+        <label className={modes.full ? undefined : "off"}><input type="radio" name={`mode-${s.id}`} checked={mode === "full"} disabled={!modes.full || !pane} aria-describedby={modes.full ? undefined : `why-${s.id}`} onChange={() => pane && t.setPaneMode(pane.id, "full")} /> <span>Full access<br /><small id={`why-${s.id}`} className="td-muted">{modes.full ? "Tool calls run without asking. Production commands still need typed confirmation." : modes.why}</small></span></label>
+      </fieldset>
+      {!pane && <p className="td-muted td-small">Attach the session to change its mode.</p>}
+    </Dialog>
   );
 }

@@ -123,6 +123,7 @@ import {
   Users,
   Warning as AlertTriangle,
   WarningCircle as CircleAlert,
+  SealQuestion as CircleHelp,
   WifiSlash as WifiOff,
   Wrench,
   X,
@@ -136,7 +137,7 @@ const TerminalIcon = Terminal;
 export {
   AlertTriangle, ArrowDown, ArrowLeft, ArrowRight, ArrowRightLeft, ArrowUp, ArrowUpRight,
   Asterisk, Ban, BatteryMedium, Bot, Boxes, Check, ChevronDown, ChevronLeft, ChevronRight,
-  ChevronsDownUp, ChevronsUpDown, CircleAlert, CircleCheck, CircleDashed, CircleDot,
+  ChevronsDownUp, ChevronsUpDown, CircleAlert, CircleHelp, CircleCheck, CircleDashed, CircleDot,
   CirclePause, CircleQuestionMark, CircleSlash, CircleStop, CircleX, Code, Columns2, Copy,
   Database, Download, Ellipsis, Eye, EyeOff, Feather, File, FileArchive, FileCode2, FileCog,
   FileJson, FileKey2, FileText, FlaskConical, Folder, FolderOpen, FolderSync, Gear, FileDiff, GitBranch,

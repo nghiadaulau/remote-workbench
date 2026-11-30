@@ -2,7 +2,7 @@ import { FolderOpen, History, Server, SquareTerminal } from "./icons";
 import { useTau } from "./store";
 import { STATUS } from "./agents";
 import { restoreOptions } from "./projects-logic";
-import { AlertTriangle } from "./icons";
+import { AlertTriangle, X } from "./icons";
 
 /** Start screen: four paths into work. Rows, not cards; recent data comes from the store. */
 export function StartScreen() {
@@ -12,7 +12,6 @@ export function StartScreen() {
   const recentSessions = [...t.sessions].filter((s) => s.since).sort((a, b) => b.since.localeCompare(a.since)).slice(0, 3);
   const hn = (id: string) => t.hosts.find((h) => h.id === id)?.name ?? "";
   const close = () => t.setStartOpen(false);
-  const show = t.settings.showStart !== false;
   return (
     <main className="td-start" aria-label="Start">
       <div className="td-start-inner">
@@ -52,11 +51,32 @@ export function StartScreen() {
           <ul className="td-start-recent">{recentSessions.map((s) => <li key={s.id}><button onClick={() => { close(); t.goSession(s.id); }}>{s.name}<span className="td-muted td-small">{STATUS[s.status].label} on {hn(s.hostId)}</span><small>{s.since}</small></button></li>)}</ul>
         </section>
         <div className="td-start-foot">
-          <label className="td-start-check"><input type="checkbox" checked={show} onChange={(e) => t.setSettings({ ...t.settings, showStart: e.target.checked })} /> Show at startup</label>
-          <span className="td-small td-dim">When restore is on and a workspace exists, the workspace opens instead.</span>
+          <span className="td-small td-dim">Launch opens a terminal. Restore last workspace is in Settings, Workspace.</span>
           <button onClick={close}>Close</button>
         </div>
       </div>
     </main>
+  );
+}
+
+/** Restore that could not fully happen: shown at the top of that project's work area (spec 3). */
+export function GoneBanner({ projectId }: { projectId: string }) {
+  const t = useTau();
+  const g = t.goneSpaces.find((x) => x.projectId === projectId);
+  if (!g || t.goneDismissed.includes(projectId)) return null;
+  const p = t.projects.find((x) => x.id === g.projectId); const h = t.hosts.find((x) => x.id === g.hostId); if (!p || !h) return null;
+  const ts = t.tabs[p.id] ?? []; const live = h.status === "connected" ? ts.map((x) => x.runtime?.session ?? "").filter(Boolean) : [];
+  const o = restoreOptions(g, h.name, ts, live);
+  return (
+    <div className="td-restore-banner" role="region" aria-label={`Restore ${p.name}`}>
+      <AlertTriangle aria-hidden />
+      <p><strong>{o.message}.</strong> {g.lostTabs.length ? `Its Herdr tabs (${g.lostTabs.join(", ")}) cannot be restored.` : ""} <span className="td-dim">{o.tmuxNote}.</span></p>
+      <div className="td-restore-acts">
+        <button onClick={() => t.resolveGone(p.id, "fresh")}>Open with fresh terminals</button>
+        {o.tmux.length > 0 && <button onClick={() => t.resolveGone(p.id, "tmux", o.tmux[0]!.id)}>Reopen tmux tabs ({o.tmux.length})</button>}
+        <button onClick={() => t.resolveGone(p.id, "remove")}>Remove from recent</button>
+        <button className="td-icon-btn" aria-label="Dismiss" data-tip="Dismiss" onClick={() => t.dismissGone(p.id)}><X /></button>
+      </div>
+    </div>
   );
 }

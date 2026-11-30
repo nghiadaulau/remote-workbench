@@ -4,7 +4,7 @@ import { Settings2, Wrench } from "./icons";
 import { ArrowRightLeft, ArrowUp, Ellipsis, Folder, GitPullRequest, Globe, KeyRound, PanelLeft, PanelsTopLeft, Plug, Plus, Server, Terminal as TerminalIcon, TextCursorInput, Users, ArrowLeft, MessageSquareDot } from "./icons";
 import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
-import { StartScreen } from "./start";
+import { GoneBanner, StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
 import { HostStatus, ProjectRows, TabIcon, AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
 import { HostTools, TransferQueue } from "./tools";
@@ -69,7 +69,7 @@ export function Mobile() {
   else if (v === "Hosts") body = <div className="td-mobile-content"><h3>Hosts</h3><MobileHosts onPick={() => go("Terminal")} onView={(x) => { if (x === "Changes") t.setDoc(null); go(x); }} /></div>;
   else if (v === "Host settings") body = <div className="td-mobile-content"><HostSettings /></div>;
   else if (v === "Preview") body = <div className="td-mobile-content"><h3>Preview</h3><PreviewView /></div>;
-  else if (v === "Agents") body = <div className="td-mobile-content"><h3>Agents on all hosts</h3><AgentsList onPick={() => go("Terminal")} /></div>;
+  else if (v === "Agents") body = <div className="td-mobile-content"><h3>Agents on all hosts</h3><AgentsList touch onPick={() => go("Terminal")} /></div>;
   else if (v === "Needs you") body = <div className="td-mobile-content"><h3>Needs input</h3><AttentionItems onGo={() => go("Terminal")} /></div>;
   else if (v === "Panes") body = (
     <div className="td-mobile-content"><h3>{tab ? `${tab.name}, ${plural(tab.panes.length, "pane")}` : "Tabs"}</h3>
@@ -106,9 +106,9 @@ export function Mobile() {
           <div className="td-phone-context"><button onClick={() => { if (v === "Terminal" && tab) setTabSheet(true); else go("Terminal"); }} aria-haspopup={v === "Terminal" && tab ? "dialog" : undefined} aria-label={tab ? `${tab.name}. Show tabs in ${t.project.name}` : "Terminal"}><strong>{tab?.name ?? t.project.name}</strong><small>{t.project.name} on {h.name}{t.project.branch ? `, ${t.project.branch}` : ""}</small></button></div>
           <button onClick={() => go("New tab")} aria-label="New tab" data-tip="New tab"><Plus /></button>
         </header>
-        <main className="td-phone-main">{body}</main>
+        <main className="td-phone-main">{v === "Terminal" && !t.startOpen && <GoneBanner projectId={t.project.id} />}{body}</main>
         {v === "Terminal" && !t.startOpen && pane && !pane.question && tab?.type !== "preview" && tab?.type !== "settings" && <>
-          <div className="td-phone-input"><input aria-label="Command" placeholder={pane.kind === "agent" ? "Message agent…" : "Type a command…"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(); }} /></div>
+          <div className="td-phone-input"><input aria-label="Command" disabled={t.host.status !== "connected"} placeholder={t.host.status !== "connected" ? `Input locked: ${t.host.name} is not connected` : pane.kind === "agent" ? "Message agent…" : "Type a command…"} value={text} onChange={(e) => setText(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") send(); }} /></div>
           <div className="td-keybar">{["Esc", "Ctrl", "Tab", "↑", "↓"].map((k) => <button key={k} aria-pressed={k === "Ctrl" ? ctrl : undefined} onClick={() => key(k)}>{k}</button>)}<button onClick={() => go("Compose")} aria-label="Expand input"><TextCursorInput /></button></div>
         </>}
         <nav className="td-phone-nav" aria-label="Workspace views">{MOBILE_NAV.map(([id, I]) => <button key={id} className={v === id && !t.startOpen ? "active" : undefined} aria-current={v === id && !t.startOpen ? "page" : undefined} aria-label={id === "Agents" && t.needsInput ? `Agents, ${t.needsInput} need input` : id} onClick={() => go(id)}><span className="td-nav-ico"><I />{id === "Agents" && t.needsInput > 0 && <span className="td-nav-badge" data-testid="agents-badge">{t.needsInput}</span>}</span>{id}</button>)}</nav>

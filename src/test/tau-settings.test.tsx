@@ -39,7 +39,7 @@ describe("reset per group", () => {
 
 describe("shortcut conflicts", () => {
   it("names the clashing command and follows rebinding in matching", () => {
-    expect(findConflict(EMPTY_PREFS, "palette", "Ctrl+B", "windows")?.label).toBe("Toggle sidebar");
+    expect(findConflict(EMPTY_PREFS, "palette", "Ctrl+Shift+H", "windows")?.label).toBe("Toggle sidebar tree or rail");
     expect(findConflict(EMPTY_PREFS, "palette", "Ctrl+Alt+P", "windows")).toBeNull();
     const p = setBinding(EMPTY_PREFS, "palette", "windows", "Ctrl+P");
     const ev = { key: "p", ctrlKey: true, metaKey: false, shiftKey: false };

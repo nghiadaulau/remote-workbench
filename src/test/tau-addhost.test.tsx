@@ -82,9 +82,9 @@ describe("round 6 follow-ups and start screen", () => {
   });
   it("region split is clamped and start screen rules hold", () => {
     expect(clampRegion(95)).toBe(75); expect(clampRegion(5)).toBe(20); expect(clampRegion(NaN)).toBe(40);
-    expect(showStartAtLaunch({ startup: "restore", showStart: true }, false)).toBe(true);
-    expect(showStartAtLaunch({ startup: "restore", showStart: true }, true)).toBe(false);
-    expect(showStartAtLaunch({ startup: "new", showStart: true }, true)).toBe(true);
-    expect(showStartAtLaunch({ startup: "new", showStart: false }, true)).toBe(false);
+    // Owner decision: launch always goes straight to a terminal, never Start.
+    expect(showStartAtLaunch({ startup: "restore" }, false)).toBe(false);
+    expect(showStartAtLaunch({ startup: "restore" }, true)).toBe(false);
+    expect(showStartAtLaunch({ startup: "new" }, true)).toBe(false);
   });
 });

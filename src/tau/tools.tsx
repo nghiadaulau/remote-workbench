@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, ChevronRight,
 import { initialSnippets, sessionLogs } from "./data";
 import { useTau, type ToolSection } from "./store";
 import { cx } from "./parts";
+import { hostAxes } from "./agents";
 import { Dialog } from "./dialog";
 import { AddHostDialog } from "./addhost";
 import { conflictsFor, crumbs, fmtSize, homeOf, hostLabel, join, jobAction, listDir, parentOf, planTransfer, queueSummary, routeOf, tunnelLine, tunnelUrl, unlockVault, usedBy, nextFreePort, tunnelPorts, type ConflictChoice, type FsEntry, type Job, type Loc, type TunnelKind } from "./hosttools-logic";
@@ -89,9 +90,11 @@ function HostsPage({ item, setItem, say }: Nav) {
     <div className="td-ht-head"><h3>{h.kind === "local" ? "This computer" : h.name}</h3><div className="td-ht-actions"><button onClick={() => setItem("addhost")}><Plus /> Add host</button></div></div>
     <dl className="td-ht-dl">
       <dt>Address</dt><dd className="td-mono">{h.kind === "local" ? "Local, no SSH" : `${h.user}@${h.addr}:22`}</dd>
-      <dt>Connection</dt><dd className={h.status !== "connected" ? "td-amber" : undefined}>{h.status === "connected" ? "Connected" : h.status === "reconnecting" ? "Reconnecting…" : `Disconnected${h.lastSeen ? `, last seen ${h.lastSeen}` : ""}`}</dd>
+      <dt>Connection</dt><dd className={h.status !== "connected" ? "td-amber" : undefined}>{hostAxes(h).connDetail}</dd>
+      <dt>Runtime</dt><dd>{hostAxes(h, inv?.runtimes, inv?.error).runtime}</dd>
+      <dt>Freshness</dt><dd>{hostAxes(h).freshness}</dd>
       <dt>Identity</dt><dd>{h.kind === "local" ? "Not needed" : ident ? `${ident.name} (${ident.type})` : "SSH agent"}</dd>
-      <dt>Runtimes</dt><dd>{inv ? (inv.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "None (plain SSH)") : "Not scanned"}{inv?.error && <><br /><span className="td-red">{inv.error}</span></>}</dd>
+      <dt>Runtimes found</dt><dd>{inv ? (inv.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "None (plain SSH)") : "Not scanned"}{inv?.error && <><br /><span className="td-red">{inv.error}</span></>}</dd>
       <dt>Shells</dt><dd>{h.shells.join(", ")}. Default {t.shells[h.id] ?? h.defaultShell}</dd>
       <dt>Projects</dt><dd>{t.projects.filter((p) => p.hostId === h.id).map((p) => p.name).join(", ") || "None yet"}</dd>
     </dl>
@@ -101,6 +104,7 @@ function HostsPage({ item, setItem, say }: Nav) {
       {h.kind !== "local" && <button disabled={h.status !== "connected" || !!t.scanning[h.id]} data-reason={t.scanning[h.id] ? "Scan already running" : `${h.name} is ${h.status}`} onClick={() => t.rescan(h.id)}>{t.scanning[h.id] ? "Scanning…" : <><RefreshCw /> Rescan sessions</>}</button>}
       {h.kind !== "local" && h.status === "offline" && <button onClick={() => { t.reconnect(h.id); say(`Reconnecting ${h.name}…`); }}>Reconnect</button>}
       {h.kind !== "local" && <button onClick={() => setItem("edit")}>Edit host</button>}
+      {h.kind !== "local" && <button className="td-danger-text" onClick={() => t.setOverlay({ kind: "delete-host", hostId: h.id })}>Delete host…</button>}
     </div>
   </>);
 }
