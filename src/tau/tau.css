@@ -1748,3 +1748,35 @@
 .tm .td-nav-tree .td-host+.td-host{margin-top:4px}
 .tm .td-nav-tree .td-host-toggle{flex:0 0 auto;max-width:calc(100% - 44px)}
 .tm .td-nav-tree .td-host-row>.td-dot{flex-shrink:0}
+
+/* Regions: a collapsed region keeps its header height; an open region takes the space left, never more. */
+.tm .td-side-col>.td-region:not(.open){flex:0 0 auto}
+.tm .td-side-col>.td-region-agents.open{flex:1 1 0;height:auto;min-height:0}
+.tm .td-side-col>.td-region.open:not(.td-region-agents){min-height:0}
+.tm .td-side-col>.td-region:not(.open)+.td-region:not(.open)>.td-region-head{border-top:1px solid var(--tm-line)}
+
+/* Tree, larger and calmer: arrows show only on hover and keyboard focus (always on touch). Rows: host 32, project 30, tab 28. */
+.tm .td-nav-tree .td-host-row,.tm .td-nav-tree .td-host-toggle{min-height:32px;height:32px}
+.tm .td-nav-tree .td-host-toggle{font-size:14px;gap:8px}
+.tm .td-nav-tree .td-host-mark,.tm .td-nav-tree .td-host-mark .td-mark,.tm .td-nav-tree .td-host-toggle>svg:not(.td-tree-chev){width:16px;height:16px}
+.tm .td-nav-tree .td-project-card .td-project-row{min-height:30px}
+.tm .td-nav-tree .td-project-card .td-project{height:30px;font-size:13.5px;gap:8px}
+.tm .td-nav-tree .td-project-card .td-project>svg,.tm .td-nav-tree .td-project-card .td-project>.td-mark,.tm .td-nav-tree .td-project-card .td-project>img{width:16px;height:16px}
+.tm .td-nav-tree .td-project-card .td-tree-tab{min-height:28px;font-size:13px;gap:8px}
+.tm .td-nav-tree .td-project-card .td-tree-tab>svg,.tm .td-nav-tree .td-project-card .td-tree-tab>.td-mark{width:15px;height:15px}
+.tm .td-nav-tree .td-tree-chev,.tm .td-nav-tree .td-card-chev{opacity:0;transition:opacity var(--dur-fast) var(--ease),transform var(--dur-fast) var(--ease)}
+.tm .td-nav-tree .td-host-row:hover .td-tree-chev,.tm .td-nav-tree .td-host-row:focus-within .td-tree-chev,
+.tm .td-nav-tree .td-project-row:hover .td-card-chev,.tm .td-nav-tree .td-project-row:focus-within .td-card-chev{opacity:1}
+.tm .td-nav-tree:hover .td-tree-chev,.tm .td-nav-tree:hover .td-card-chev{opacity:.55}
+.tm .td-nav-tree .td-host-row:hover .td-tree-chev,.tm .td-nav-tree .td-project-row:hover .td-card-chev{opacity:1}
+@media (pointer:coarse){.tm .td-nav-tree .td-tree-chev,.tm .td-nav-tree .td-card-chev{opacity:1}}
+.tm .td-nav-tree .td-tree-chev{width:12px;height:12px;margin-right:-2px}
+.tm .td-nav-tree .td-card-chev{width:14px}
+.tm .td-nav-tree .td-tree-children{margin-left:7px;padding-left:9px}
+.tm .td-nav-tree .td-project-card .td-tree-tabs{margin-left:7px;padding-left:12px}
+.tm .td-nav-tree .td-host+.td-host{margin-top:6px}
+.tm .td-region-head .td-region-chev{opacity:.6}
+.tm .td-region-head:hover .td-region-chev{opacity:1}
+/* One fill at a time: an open project lets its active tab carry the selection. */
+.tm .td-nav-tree .td-project-card.selected.open>.td-project-row{background:none}
+.tm .td-nav-tree .td-project-card.selected.open>.td-project-row:hover{background:var(--tm-hover)}
