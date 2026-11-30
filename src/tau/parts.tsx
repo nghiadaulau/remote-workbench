@@ -103,11 +103,11 @@ export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { proj
   return (
     <div className={cx("td-project-card", sel && "selected", open && "open")} role="treeitem" aria-expanded={open} aria-selected={sel}>
       <div className="td-project-row">
+        {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
         <button className="td-project" onClick={() => { t.openProject(p.id); onPick?.(); }} aria-current={sel ? "true" : undefined}>
           <ProjectAvatar projectId={p.id} /><span className="td-project-title td-trunc" data-full={`${p.name} in ${p.path}`}>{p.name}</span>
         </button>
-        <ProjectMarks projectId={p.id} />
-        {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
+        {!open && <ProjectMarks projectId={p.id} />}
         {onOpenView && <span className="td-region-menu td-card-menu">
           <button aria-label={`More actions for ${p.name}`} aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu((v) => !v)}><MoreHorizontal /></button>
           {menu && <div className="td-menu td-side-menu down anim-in" role="menu">
@@ -224,6 +224,22 @@ function HostsMenu() {
   );
 }
 
+/** Sidebar sections: This computer first, then remote hosts by their group in first-seen order. */
+export function hostSections(hosts: Host[]): { id: string; label: string; production: boolean; hosts: Host[] }[] {
+  const out: { id: string; label: string; production: boolean; hosts: Host[] }[] = [];
+  const local = hosts.filter((h) => h.kind === "local");
+  if (local.length) out.push({ id: "local", label: "This computer", production: false, hosts: local });
+  for (const h of hosts) {
+    if (h.kind === "local") continue;
+    const label = h.group ?? "Hosts";
+    let sec = out.find((x) => x.id === `g:${label}`);
+    if (!sec) { sec = { id: `g:${label}`, label, production: false, hosts: [] }; out.push(sec); }
+    sec.hosts.push(h);
+    if (h.env === "production") sec.production = true;
+  }
+  return out;
+}
+
 export function Sidebar({ onPick }: { onPick?: () => void }) {
   const t = useTau();
   const tree = useRef<HTMLDivElement>(null);
@@ -245,22 +261,33 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
         <HostsMenu />
       </div>
       {regionOpen && <div className="td-nav-tree" role="tree" aria-label="Hosts and projects" ref={tree}>
-        {groups.map((h) => {
-          const ps = t.projects.filter((p) => p.hostId === h.id);
-          const k = nodeKey("h", h.id); const open = t.isOpen(k);
-          return (
-            <div key={h.id} className={cx("td-host", t.host.id === h.id && "current")} role="treeitem" aria-expanded={open}>
-              <div className="td-host-row">
-                <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} data-full={h.kind === "local" ? h.name : `${h.name} at ${h.user}@${h.addr}`} onClick={() => t.toggleNode(k)}>
-                  <HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>
-                </button>
-                <HostStatus h={h} />
-                {h.kind !== "local" && <HostRowMenu hostId={h.id} />}
-              </div>
-              {open && <div role="group">{ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} />)}<HostDiscovery hostId={h.id} /></div>}
-            </div>
-          );
-        })}
+        {hostSections(groups).map((sec) => (
+          <div key={sec.id} className="td-tree-section" role="group" aria-label={sec.label}>
+            <div className={cx("td-tree-section-label", sec.production && "prod")} aria-hidden>{sec.label}</div>
+            {sec.hosts.map((h) => {
+              const ps = t.projects.filter((p) => p.hostId === h.id);
+              // This computer has its own section, so its projects sit at the first level with no host row.
+              if (h.kind === "local") return (
+                <div key={h.id} className="td-host local" role="treeitem" aria-label={h.name} aria-expanded>
+                  <div role="group">{ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} />)}<HostDiscovery hostId={h.id} /></div>
+                </div>
+              );
+              const k = nodeKey("h", h.id); const open = t.isOpen(k);
+              return (
+                <div key={h.id} className={cx("td-host", t.host.id === h.id && "current")} role="treeitem" aria-expanded={open}>
+                  <div className="td-host-row">
+                    <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} data-full={`${h.name} at ${h.user}@${h.addr}`} onClick={() => t.toggleNode(k)}>
+                      <ChevronRight className={cx("td-tree-chev", open && "open")} aria-hidden /><HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>
+                    </button>
+                    <HostStatus h={h} />
+                    <HostRowMenu hostId={h.id} />
+                  </div>
+                  {open && <div className="td-tree-children" role="group">{ps.map((p) => <ProjectRows key={p.id} projectId={p.id} {...(onPick ? { onPick } : {})} />)}<HostDiscovery hostId={h.id} /></div>}
+                </div>
+              );
+            })}
+          </div>
+        ))}
       </div>}
     </section>
     {showAgents && regionOpen && t.isOpen("r:agents") && <RegionDivider />}

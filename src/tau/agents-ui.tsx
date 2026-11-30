@@ -41,7 +41,7 @@ export function AgentsList({ onPick, touch }: { onPick?: () => void; touch?: boo
               const h = t.hosts.find((x) => x.id === s.hostId)!; const p = t.projects.find((x) => x.id === s.projectId);
               const stale = isStale(s, t.hosts); const word = statusLabel(s); const tip = `${s.name}. ${stale ? `${word} (last known)` : word}${s.unseen ? ". Not opened yet" : ""}`;
               return (
-                <li key={s.id}>
+                <li key={s.id} className={canCancel(s.status) && !stale ? "cancellable" : undefined}>
                   <button className={cx("td-agent-row", stale && "stale", s.unseen && "unseen")} data-tip={s.cause ? `${tip}: ${s.cause}` : tip} disabled={t.attaching === s.id} onClick={() => { t.goSession(s.id); onPick?.(); }}
                     aria-label={`${s.name}. ${s.agent}, ${p?.name ?? ""} on ${h.name}. ${s.status === "unknown" ? "Status unknown" : word}${s.unseen ? ". Not opened yet" : ""}${stale ? `. ${offlineText(h)}` : ""}`}>
                     <AgentIcon agent={s.agent} />

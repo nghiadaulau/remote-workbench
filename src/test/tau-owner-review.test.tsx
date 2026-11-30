@@ -47,3 +47,22 @@ describe("repository avatars", () => {
     expect(c3.querySelector("img, .td-mark-mono")).toBeNull();
   });
 });
+
+import { hostSections } from "@/tau/parts";
+describe("sidebar sections", () => {
+  it("puts This computer first, then remote hosts by group in first-seen order", () => {
+    const secs = hostSections(HOSTS);
+    expect(secs[0]).toMatchObject({ id: "local", label: "This computer" });
+    expect(secs.map((s) => s.label)).toEqual(["This computer", "Development", "Production", "Edge", "Home lab"]);
+    expect(secs.flatMap((s) => s.hosts).length).toBe(HOSTS.length);
+  });
+  it("marks a section production when any of its hosts is production", () => {
+    const secs = hostSections(HOSTS);
+    expect(secs.find((s) => s.label === "Production")?.production).toBe(true);
+    expect(secs.find((s) => s.label === "Development")?.production).toBe(false);
+  });
+  it("puts ungrouped remote hosts under Hosts", () => {
+    const { group: _g, ...rest } = HOSTS[1]!; const h = { ...rest, id: "x" };
+    expect(hostSections([h]).map((s) => s.label)).toEqual(["Hosts"]);
+  });
+});
