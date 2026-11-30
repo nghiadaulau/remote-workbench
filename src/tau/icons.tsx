@@ -5,6 +5,7 @@
  * `weight` is the Phosphor axis: attention/status icons pass weight="bold" or "fill".
  */
 import {
+  DotsThreeVertical as DotsVertical,
   ArrowClockwise as RotateCw,
   ArrowCounterClockwise as RotateCcw,
   ArrowDown,
@@ -145,6 +146,6 @@ export {
   PanelsTopLeft, Pause, Pi, Pin, Play, Plug, Plus, Power, Radar, RefreshCw, RotateCcw, RotateCw,
   Rows2, Scan, ScanSearch, ScrollText, Search, Server, Settings2, Share2, ShieldAlert, Signal, Smartphone,
   Sparkles, Square, SquareTerminal, Sun, Terminal, TerminalIcon, TextCursorInput, Trash2, Undo2,
-  UserMinus, Users, WifiOff, Wrench, X,
+  UserMinus, Users, WifiOff, Wrench, X, DotsVertical,
 };
 export type { LucideIcon };

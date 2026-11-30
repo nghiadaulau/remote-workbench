@@ -1,6 +1,5 @@
-import { useState } from "react";
-import { Asterisk, Ban, Bot, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, Code, Feather, Hexagon, MessageSquareDot, MousePointer2, Pi, Search, WifiOff, type LucideIcon , CircleStop } from "./icons";
-import { STATUS, agentStatusUnavailable, filterSessions, isStale, unavailableText, offlineText, type AgentFilter, type AgentStatus , canCancel } from "./agents";
+import { Asterisk, Ban, Bot, CircleCheck, CircleDashed, CircleDot, CirclePause, CircleQuestionMark, CircleSlash, CircleX, Code, Feather, Hexagon, MessageSquareDot, MousePointer2, Pi, WifiOff, type LucideIcon , CircleStop } from "./icons";
+import { STATUS, agentStatusUnavailable, groupSessions, isStale, statusTip, unavailableText, offlineText, type AgentStatus , canCancel } from "./agents";
 import { useTau } from "./store";
 
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -20,8 +19,6 @@ export function StatusMark({ status, iconOnly, stale, short }: { status: AgentSt
   return <span className={cx("td-status", `tone-${tone}`, stale && "stale")} role="img" aria-label={label} data-tip={`${label} · ${m.hint}`}><I />{!iconOnly && <span>{short ? m.short ?? m.label : m.label}</span>}</span>;
 }
 
-const FILTERS: [AgentFilter, string][] = [["active", "All active"], ["input", "Needs input"], ["recent", "Recent"]];
-
 /** Cross-host agent sessions. Same rows in the sidebar region, the rail flyout and (round 11) mobile. */
 /** Cancel for an agent pane; hidden once the task is finished, failed or already cancelling. */
 export function CancelAgent({ paneId }: { paneId: string }) {
@@ -30,44 +27,43 @@ export function CancelAgent({ paneId }: { paneId: string }) {
   return <button onClick={() => t.cancelSession(s.id)} data-tip={`Cancel task on ${t.hosts.find((h) => h.id === s.hostId)?.name}`} aria-label={`Cancel ${s.name}`}><CircleStop /></button>;
 }
 
+/** Grouped by state (Need Attention → In Progress → Completed → Idle). The group heading carries the status, so rows do not repeat it. */
 export function AgentsList({ onPick }: { onPick?: () => void }) {
-  const t = useTau(); const [f, setF] = useState<AgentFilter>("active"); const [q, setQ] = useState("");
-  const rows = filterSessions(t.sessions, f, q, t.hosts, t.projects);
+  const t = useTau();
+  const groups = groupSessions(t.sessions);
   const unavailable = t.hosts.filter(agentStatusUnavailable);
-  const empty = f === "input" ? "No session is waiting for a reply." : f === "recent" ? "No completed or cancelled sessions yet." : "No active agent sessions. Start one from New tab.";
   return (
     <div className="td-agents">
-      <div className="td-agents-tools">
-        <div className="td-seg" role="tablist" aria-label="Filter agent sessions">
-          {FILTERS.map(([id, l]) => <button key={id} role="tab" aria-selected={f === id} className={cx(f === id && "on")} onClick={() => setF(id)}>{l}{id === "input" && t.needsInput > 0 && <span className="td-count td-amber">{t.needsInput}</span>}</button>)}
-        </div>
-        <div className="td-search td-search-sm"><Search /><input aria-label="Search agent sessions" placeholder="Session, agent, host…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
-      </div>
-      <ul className="td-agent-rows" aria-label="Agent sessions">
-        {rows.map((s) => {
-          const h = t.hosts.find((x) => x.id === s.hostId)!; const p = t.projects.find((x) => x.id === s.projectId);
-          const stale = isStale(s, t.hosts); const active = t.focusedPaneId === s.paneId && !!s.paneId;
-          return (
-            <li key={s.id}>
-              <button className={cx("td-agent-row", active && "active", stale && "stale")} aria-current={active ? "true" : undefined} disabled={t.attaching === s.id} onClick={() => { t.goSession(s.id); onPick?.(); }}
-                aria-label={`${s.name} · ${s.agent} on ${h.name} · ${p?.name ?? ""} · ${STATUS[s.status].label}${stale ? ` · ${offlineText(h)}` : ""}`}>
-                <AgentIcon agent={s.agent} />
-                <span className="td-agent-main">
-                  <span className="td-agent-name td-trunc" data-full={s.name}>{s.name}</span>
-                  <span className="td-agent-sub">
-                    <span className="td-agent-meta td-trunc" data-full={`${s.agent} · ${h.name} · ${p?.name ?? ""}${s.cause ? ` · ${s.cause}` : ""}`}>{h.name} · {p?.name}{s.cause && s.status !== "unknown" ? ` · ${s.cause}` : ""}</span>
-                    {t.attaching === s.id ? <span className="td-muted td-small">Attaching…</span> : <StatusMark status={s.status} short stale={stale} />}
-                    <span className="td-agent-time">{stale ? <WifiOff aria-label="Stale: host disconnected" /> : s.since}</span>
-                  </span>
-                </span>
-              </button>
-              {canCancel(s.status) && !stale && <button className="td-icon-btn td-agent-cancel" data-tip={`Cancel ${s.name}`} aria-label={`Cancel ${s.name} on ${h.name}`} onClick={() => t.cancelSession(s.id)}><CircleStop /></button>}
-            </li>
-          );
-        })}
-        {!rows.length && <li className="td-agents-empty">{q ? `No session matches "${q}".` : empty}</li>}
-      </ul>
-      {f !== "input" && unavailable.map((h) => <p key={h.id} className="td-agents-note">{unavailableText(h)}</p>)}
+      {groups.map((g) => (
+        <section key={g.id} className={cx("td-agent-group", `g-${g.id}`)} aria-label={`${g.label} · ${g.rows.length}`}>
+          <h4 className="td-agent-group-head"><span className="td-agent-mark" aria-hidden />{g.label}<span className="td-count">{g.rows.length}</span></h4>
+          <ul className="td-agent-rows">
+            {g.rows.map((s) => {
+              const h = t.hosts.find((x) => x.id === s.hostId)!; const p = t.projects.find((x) => x.id === s.projectId);
+              const stale = isStale(s, t.hosts); const tip = stale ? `${statusTip(s.status)} (last known)` : statusTip(s.status);
+              return (
+                <li key={s.id}>
+                  <button className={cx("td-agent-row", stale && "stale")} disabled={t.attaching === s.id} onClick={() => { t.goSession(s.id); onPick?.(); }}
+                    aria-label={`${s.name} · ${s.agent} on ${h.name} · ${p?.name ?? ""} · ${s.status === "unknown" ? "Status unknown" : STATUS[s.status].label}${stale ? ` · ${offlineText(h)}` : ""}`}>
+                    <span className="td-agent-mark" role="img" aria-label={tip} data-tip={tip} />
+                    <AgentIcon agent={s.agent} />
+                    <span className="td-agent-main">
+                      <span className="td-agent-name td-trunc" data-full={s.name}>{s.name}</span>
+                      <span className="td-agent-sub">
+                        <span className="td-agent-meta td-trunc" data-full={`${s.agent} · ${h.name} · ${p?.name ?? ""}${s.cause ? ` · ${s.cause}` : ""}`}>{h.name} · {p?.name}{s.cause && s.status !== "unknown" ? ` · ${s.cause}` : ""}</span>
+                        <span className="td-agent-time">{t.attaching === s.id ? "Attaching…" : stale ? <WifiOff aria-label="Stale: host disconnected" /> : s.since}</span>
+                      </span>
+                    </span>
+                  </button>
+                  {canCancel(s.status) && !stale && <button className="td-icon-btn td-agent-cancel" data-tip={`Cancel ${s.name}`} aria-label={`Cancel ${s.name} on ${h.name}`} onClick={() => t.cancelSession(s.id)}><CircleStop /></button>}
+                </li>
+              );
+            })}
+          </ul>
+        </section>
+      ))}
+      {!groups.length && <p className="td-agents-empty">No agent sessions. Start one from New tab.</p>}
+      {unavailable.map((h) => <p key={h.id} className="td-agents-note">{unavailableText(h)}</p>)}
     </div>
   );
 }

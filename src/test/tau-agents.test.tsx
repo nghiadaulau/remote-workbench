@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { TauProvider, useTau } from "@/tau/store";
-import { STATUS, agentStatusUnavailable, filterSessions, isStale, needsInputCount, offlineText, onConnectionLost, onTabClosed, requestCancel, sortSessions, statusFromProcess, type AgentSession } from "@/tau/agents";
+import { STATUS, agentStatusUnavailable, groupSessions, groupOf, isStale, needsInputCount, offlineText, onConnectionLost, onTabClosed, requestCancel, sortSessions, statusFromProcess, type AgentSession } from "@/tau/agents";
 import { hosts } from "@/tau/data";
 
 const wrap = ({ children }: { children: ReactNode }) => <TauProvider>{children}</TauProvider>;
@@ -18,10 +18,16 @@ describe("agent ordering", () => {
   it("keeps a stable order by start time inside a group", () => {
     expect(sortSessions([S("b", "working", 20), S("a", "working", 10)]).map((x) => x.id)).toEqual(["a", "b"]);
   });
-  it("Recent lists only finished sessions; All active hides them", () => {
-    const list = [S("c", "completed", 1), S("x", "cancelled", 2), S("w", "working", 3)];
-    expect(filterSessions(list, "recent", "", hosts, []).map((x) => x.id)).toEqual(["c", "x"]);
-    expect(filterSessions(list, "active", "", hosts, []).map((x) => x.id)).toEqual(["w"]);
+  it("groups in order Need Attention, In Progress, Completed, Idle and hides empty groups", () => {
+    const list = [S("i", "idle", 1), S("c", "completed", 1), S("w", "working", 1), S("f", "failed", 1)];
+    expect(groupSessions(list).map((g) => g.label)).toEqual(["Need Attention", "In Progress", "Completed", "Idle"]);
+    expect(groupSessions([S("w", "working", 1)]).map((g) => g.label)).toEqual(["In Progress"]);
+  });
+  it("maps every status to its group; unknown goes to Idle", () => {
+    expect(["needs-input", "failed"].map((s) => groupOf(s as never))).toEqual(["attention", "attention"]);
+    expect(["starting", "working", "cancelling"].map((s) => groupOf(s as never))).toEqual(["progress", "progress", "progress"]);
+    expect(["completed", "cancelled"].map((s) => groupOf(s as never))).toEqual(["completed", "completed"]);
+    expect(["idle", "unknown"].map((s) => groupOf(s as never))).toEqual(["idle", "idle"]);
   });
 });
 

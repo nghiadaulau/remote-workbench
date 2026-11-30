@@ -1433,3 +1433,86 @@
 .tm .td-mobile-page .td-agent-cancel{position:static;flex-shrink:0}
 .tm .td-dialog-foot button{white-space:nowrap}
 @media (max-width:479px){.tm .td-dialog-foot{flex-wrap:wrap}.tm .td-dialog-foot .td-primary{flex:1 1 100%;order:-1}}
+
+/* ---------- Review V1: window bar, sidebar cards, Agents groups, quiet panes, scrollbars ---------- */
+/* Scrollbars: thin, rounded, transparent track; the thumb shows while hovering or focusing the scroll area. */
+.tm *,.tm-tooltip{scrollbar-width:thin;scrollbar-color:transparent transparent}
+.tm *:hover,.tm *:focus-within{scrollbar-color:var(--tm-scroll) transparent}
+.tm ::-webkit-scrollbar{width:8px;height:8px;background:transparent}
+.tm ::-webkit-scrollbar-track{background:transparent}
+.tm ::-webkit-scrollbar-thumb{background:transparent;border-radius:var(--r-pill);border:2px solid transparent;background-clip:padding-box}
+.tm :hover::-webkit-scrollbar-thumb{background-color:var(--tm-scroll)}
+.tm ::-webkit-scrollbar-thumb:hover{background-color:var(--tm-scroll-hover)}
+.tm ::-webkit-scrollbar-corner{background:transparent}
+.tm .td-rail-hosts{scrollbar-width:none}
+@media (pointer:coarse){.tm *{scrollbar-color:var(--tm-scroll) transparent}}
+
+/* Window bar: brand left, Search centred on the window, window controls right. */
+.tm .td-top{position:relative}
+.tm .td-top-spacer{flex:1;min-width:0}
+.tm .td-top .td-palette-btn{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);margin:0;white-space:nowrap;min-width:220px;justify-content:flex-start}
+.tm .td-top .td-palette-btn kbd{margin-left:auto}
+@media (max-width:1100px){.tm .td-top .td-palette-btn{min-width:0}}
+.tm.td-app.narrow-top .td-top .td-palette-btn{min-width:0}
+
+/* Sidebar: host rows and project cards share one left edge; the arrow sits on the card's right edge. */
+.tm .td-nav-tree{padding:0 var(--sp-2) var(--sp-2)}
+.tm .td-host{margin-bottom:var(--sp-2)}
+.tm .td-host-row{padding:0;gap:var(--sp-1);font-weight:var(--fw-medium)}
+.tm .td-host-row:hover{background:none}
+.tm .td-host-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-3);height:var(--ctl-h);padding:0 var(--sp-2) 0 calc(var(--sp-2) + 1px);border-radius:var(--r-sm);color:var(--tm-dim);font-size:var(--fs-xs);font-weight:var(--fw-medium);text-align:left}
+.tm .td-host-toggle:hover{background:var(--tm-hover);color:var(--tm-muted)}
+.tm .td-host-toggle>svg{width:14px;height:14px;flex-shrink:0;color:var(--tm-dim)}
+.tm .td-host-toggle .td-host-name{flex:1;min-width:0}
+.tm .td-host.current .td-host-toggle{color:var(--tm-muted)}
+.tm .td-host-row>.td-dot{margin-right:var(--sp-2)}
+.tm .td-project-card{border:1px solid var(--tm-line);border-radius:var(--r-md);background:var(--tm-pane);margin:0 0 var(--sp-1);transition:border-color var(--dur-fast) var(--ease),background var(--dur-fast) var(--ease)}
+.tm .td-project-card:hover{border-color:var(--tm-line-strong)}
+.tm .td-project-card.selected{background:var(--tm-select);border-color:var(--tm-line-strong)}
+.tm .td-project-card .td-project-row{display:flex;align-items:center;padding:0;gap:0}
+.tm .td-project-card .td-project{flex:1;min-width:0;display:flex;align-items:center;gap:var(--sp-3);height:var(--ctl-h);padding:0 var(--sp-1) 0 var(--sp-2)!important;background:none;color:var(--tm-text);font-weight:var(--fw-semibold);font-size:var(--fs-sm);border-radius:var(--r-md)}
+.tm .td-project-card .td-project.selected,.tm .td-project-card .td-project:hover{background:none}
+.tm .td-project-card .td-project>svg{width:14px;height:14px;color:var(--tm-muted)}
+.tm .td-project-card.selected .td-project>svg{color:var(--tm-accent)}
+.tm .td-card-chev{flex-shrink:0;width:var(--ctl-h-sm);height:var(--ctl-h-sm);margin-right:3px;display:inline-flex;align-items:center;justify-content:center;border-radius:var(--r-sm);color:var(--tm-muted);opacity:0;transition:opacity var(--dur-fast) var(--ease)}
+.tm .td-card-chev svg{width:12px;height:12px;transition:transform var(--dur-fast) var(--ease)}
+.tm .td-card-chev.open svg{transform:rotate(90deg)}
+.tm .td-card-chev:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-project-card:hover .td-card-chev,.tm .td-project-card:focus-within .td-card-chev{opacity:1}
+@media (pointer:coarse){.tm .td-card-chev{opacity:1}}
+.tm .td-project-card .td-tree-tabs{padding:0 var(--sp-1) var(--sp-1);border-top:1px solid var(--tm-line);margin-top:0;padding-top:var(--sp-1)}
+.tm .td-project-card .td-tree-tab{padding:0 var(--sp-1);gap:var(--sp-3);min-height:var(--ctl-h-sm);border-radius:var(--r-sm)}
+.tm .td-project-card .td-tree-tab:hover{background:var(--tm-hover)}
+.tm .td-project-card .td-tree-tab.active{background:var(--tm-hover)}
+.tm .td-project-card .td-tree-tab.active:before{display:none}
+.tm .td-flyout .td-project-card{margin:var(--sp-1) 0}
+
+/* Agents: groups carry the status; one small colour marker per row. */
+.tm .td-agents{display:flex;flex-direction:column;gap:var(--sp-2);padding:0 var(--sp-1)}
+.tm .td-agent-group{--g:var(--tm-dim)}
+.tm .td-agent-group.g-attention{--g:var(--tm-amber)}
+.tm .td-agent-group.g-progress{--g:var(--tm-accent)}
+.tm .td-agent-group.g-completed{--g:var(--tm-sky)}
+.tm .td-agent-group.g-idle{--g:var(--tm-dim)}
+.tm .td-agent-group-head{display:flex;align-items:center;gap:var(--sp-2);margin:0;padding:var(--sp-1) var(--sp-2);font-size:var(--fs-xs);font-weight:var(--fw-semibold);color:var(--g)}
+.tm .td-agent-group-head .td-count{color:var(--tm-dim);font-weight:var(--fw-regular)}
+.tm .td-agent-mark{display:inline-block;width:3px;height:14px;border-radius:var(--r-pill);background:var(--g);flex-shrink:0}
+.tm .td-agent-row .td-agent-mark{align-self:center;height:22px;margin-right:2px}
+.tm .td-agent-row.active,.tm .td-agent-row[aria-current]{background:none}
+.tm .td-agent-row:hover{background:var(--tm-hover)}
+.tm .td-agent-row{align-items:center}
+
+/* Terminal: no pane title bar; a focused pane in a split shows only a subtle border. */
+.tm .td-split:not(.single) .td-pane.focused,.tm .td-split-group .td-pane.focused,.tm .td-split-grid .td-pane.focused{border-color:var(--tm-focus-border);box-shadow:none}
+.tm .td-tab-wrap>.td-tab-more{width:20px;height:20px;min-height:0;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--tm-dim);opacity:0;border-radius:var(--r-sm)}
+.tm .td-tab-wrap>.td-tab-more svg{width:13px;height:13px}
+.tm .td-tab-wrap:hover>.td-tab-more,.tm .td-tab-wrap.active>.td-tab-more,.tm .td-tab-wrap>.td-tab-more:focus-visible,.tm .td-tab-wrap>.td-tab-more[aria-expanded="true"]{opacity:1}
+.tm .td-tab-wrap>.td-tab-more:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-tab-menu{position:fixed;z-index:150;min-width:230px;padding:var(--sp-1)}
+.tm .td-menu-sep{height:1px;background:var(--tm-line);margin:var(--sp-1) 0}
+.tm .td-footer-state.warn{color:var(--tm-amber)}
+.tm .td-tab-menu{background:var(--tm-elev);border:1px solid var(--tm-line-strong);border-radius:var(--r-lg);box-shadow:var(--elev-2);display:flex;flex-direction:column;color:var(--tm-text);font-size:var(--fs-sm)}
+.tm .td-tab-menu .td-launch-item{border-radius:var(--r-sm);color:var(--tm-text)}
+.tm .td-tab-menu .td-launch-item:hover:not(:disabled),.tm .td-tab-menu .td-launch-item:focus-visible{background:var(--tm-hover)}
+.tm .td-tab-menu .td-launch-item:disabled{color:var(--tm-dim);cursor:default}
+.tm .td-tab-menu .td-launch-item svg{width:var(--icon);height:var(--icon);color:var(--tm-muted);flex-shrink:0}

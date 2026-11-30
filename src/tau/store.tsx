@@ -16,7 +16,6 @@ export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Term
 export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you" | "Agents";
 export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share"; paneId: string }
-  | { kind: "session-info"; tabId: string } | { kind: "assign"; key: string }
   | { kind: "confirm"; paneId: string; cmd: string } | { kind: "close-tab"; tabId: string }
   | { kind: "settings"; group?: GroupId; hostId?: string } | null;
 
@@ -33,6 +32,8 @@ export const SHORTCUTS = {
   split: { windows: "Ctrl+\\", mac: "⌘\\" },
   nav: { windows: "Ctrl+B", mac: "⌘B" },
   settings: { windows: "Ctrl+,", mac: "⌘," },
+  maximizePane: { windows: "Ctrl+Shift+Enter", mac: "⇧⌘Enter" },
+  closePane: { windows: "Ctrl+Shift+X", mac: "⇧⌘X" },
 } as const;
 export type ShortcutId = keyof typeof SHORTCUTS;
 /** Bindings the user recorded in Settings. Set by the store so labels everywhere read the same keys the app matches. */
@@ -175,7 +176,7 @@ function useTauState() {
   const [layout, setLayout] = useState<LayoutPrefs>(LAYOUT_DEFAULTS);
   const [layoutRev, setLayoutRev] = useState(0);
   const layoutLoaded = useRef(false);
-  const [closed, setClosed] = useState<Record<string, true>>({});
+  const [closed, setClosed] = useState<Record<string, boolean>>({});
   const treeLoaded = useRef(false);
   const [reveal, setReveal] = useState<{ tabId: string; n: number } | null>(null);
   const [paletteScope, setPaletteScope] = useState<"all" | "projects">("all");
@@ -203,7 +204,7 @@ function useTauState() {
   // Live appearance: fonts, sizes, density, motion and terminal look apply as soon as they change.
   useEffect(() => {
     const r = document.documentElement; const v = (id: string) => String(prefValue(prefs, id));
-    const fallbackUi = '"IBM Plex Sans",ui-sans-serif,system-ui,"Segoe UI",sans-serif'; const fallbackMono = '"JetBrains Mono",ui-monospace,Consolas,monospace';
+    const fallbackUi = '"Geist",ui-sans-serif,system-ui,"Segoe UI",sans-serif'; const fallbackMono = '"JetBrains Mono",ui-monospace,Consolas,monospace';
     r.style.setProperty("--font-sans", v("appearance.uiFont") === "system-ui" ? "system-ui,sans-serif" : `"${v("appearance.uiFont")}",${fallbackUi}`);
     r.style.setProperty("--font-mono", `"${v("terminal.font")}",${fallbackMono}`);
     r.style.setProperty("--term-size", `${v("terminal.size")}px`); r.style.setProperty("--term-lh", v("terminal.lineHeight"));
@@ -256,13 +257,13 @@ function useTauState() {
   /** Open exactly the host and project branches that contain this tab, and ask the tree to scroll to it. */
   const revealPath = useCallback((pid: string, tabId: string) => {
     const hid = projects.find((x) => x.id === pid)?.hostId;
-    setClosed((c) => { const n = { ...c }; delete n[nodeKey("p", pid)]; if (hid) delete n[nodeKey("h", hid)]; return n; });
+    setClosed((c) => { const n = { ...c }; n[nodeKey("p", pid)] = false; if (hid) delete n[nodeKey("h", hid)]; return n; });
     setReveal((r) => ({ tabId, n: (r?.n ?? 0) + 1 }));
   }, [projects]);
-  const openProject = useCallback((pid: string, tabId?: string, paneId?: string) => {
+  const openProject = useCallback((pid: string, tabId?: string, paneId?: string, reveal = true) => {
     setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null); setStartOpen(false);
     noteRecent(tabId ? `nav.tab.${tabId}` : `nav.project.${pid}`);
-    if (tabId) revealPath(pid, tabId);
+    if (tabId && reveal) revealPath(pid, tabId);
     if (!projects.find((x) => x.id === pid)?.branch) setInspector((i) => (i === "Changes" ? "Files" : i));
     if (tabId) setSelected((s) => ({ ...s, [pid]: tabId }));
     if (tabId && paneId) setFocused((f) => ({ ...f, [tabId]: paneId }));
@@ -270,12 +271,17 @@ function useTauState() {
 
   const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setDoc(null); setLauncher(false); noteRecent(`nav.tab.${id}`); }, [projectId, noteRecent]);
 
-  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(TREE_KEY) ?? "{}"); if (v && typeof v === "object") setClosed(Object.fromEntries(Object.keys(v).filter((k) => /^[hpr]:/.test(k)).map((k) => [k, true as const]))); } catch { /* ignore */ } treeLoaded.current = true; }, []);
+  useEffect(() => { try { const v = JSON.parse(localStorage.getItem(TREE_KEY) ?? "{}"); if (v && typeof v === "object") setClosed(Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[hpr]:/.test(k) && typeof x === "boolean")) as Record<string, boolean>); } catch { /* ignore */ } treeLoaded.current = true; }, []);
   useEffect(() => { if (!treeLoaded.current) return; try { localStorage.setItem(TREE_KEY, JSON.stringify(closed)); } catch { /* ignore */ } }, [closed]);
-  const isOpen = useCallback((k: string) => !closed[k], [closed]);
-  const toggleNode = useCallback((k: string, open?: boolean) => setClosed((c) => { const o = open ?? !!c[k]; const n = { ...c }; if (o) delete n[k]; else n[k] = true; return n; }), []);
+  /** Hosts and regions start open; project tab lists start collapsed (an explicit `false` entry means open). */
+  const isOpen = useCallback((k: string) => (k.startsWith("p:") ? closed[k] === false : !closed[k]), [closed]);
+  const toggleNode = useCallback((k: string, open?: boolean) => setClosed((c) => {
+    const proj = k.startsWith("p:"); const cur = proj ? c[k] === false : !c[k]; const o = open ?? !cur; const n = { ...c };
+    if (proj) { if (o) n[k] = false; else delete n[k]; } else if (o) delete n[k]; else n[k] = true;
+    return n;
+  }), []);
   const collapseAll = useCallback(() => setClosed(Object.fromEntries([...hosts.map((h) => [nodeKey("h", h.id), true]), ...projects.map((p) => [nodeKey("p", p.id), true])])), [hosts, projects]);
-  const expandAll = useCallback(() => setClosed({}), []);
+  const expandAll = useCallback(() => setClosed(Object.fromEntries(projects.map((p) => [nodeKey("p", p.id), false]))), [projects]);
   const revealActive = useCallback(() => { if (tab) revealPath(project.id, tab.id); }, [tab, project.id, revealPath]);
   const openPalette = useCallback((scope: "all" | "projects" = "all") => { setPaletteScope(scope); setPalette(true); }, []);
 
@@ -307,7 +313,7 @@ function useTauState() {
 
   const newShellTab = useCallback((shell?: string, pid = projectId) => {
     const p = projects.find((x) => x.id === pid)!; const sh = shell ?? shells[p.hostId] ?? "bash";
-    return addTab(pid, { type: "terminal", name: shellLabel(sh) === "PowerShell" ? "pwsh" : sh, layout: "rows", panes: [shellPane(p.hostId, p.path, sh, [{ k: "muted", t: sh === "pwsh" ? `PowerShell 7.4.6 · ${p.hostId === LOCAL_ID ? "This computer" : hosts.find((h) => h.id === p.hostId)!.name}` : sh === "cmd" ? "Microsoft Windows [Version 10.0.22631.4460]" : `${shellLabel(sh)} · ${p.hostId === LOCAL_ID ? "This computer" : hosts.find((h) => h.id === p.hostId)!.name} · ${p.path}` }])] });
+    return addTab(pid, { type: "terminal", name: shellLabel(sh) === "PowerShell" ? "pwsh" : sh, layout: "rows", panes: [shellPane(p.hostId, p.path, sh, (sh === "pwsh" ? [{ k: "muted", t: "PowerShell 7.4.6" }] : sh === "cmd" ? [{ k: "muted", t: "Microsoft Windows [Version 10.0.22631.4460]" }] : []))] });
   }, [addTab, projectId, projects, shells, hosts]);
 
   /** Only agents preflight found on the host can launch; otherwise returns null and nothing starts. */
@@ -354,7 +360,7 @@ function useTauState() {
   const toggleSplit = useCallback(() => {
     if (!tab || tab.type === "preview" || tab.type === "settings") { toast("Split is available in terminal and agent tabs"); return; }
     if (tab.panes.length === 1) {
-      const np = shellPane(host.id, project.path, shells[host.id] ?? "bash", [{ k: "muted", t: `${host.name} · ${project.path}` }]);
+      const np = shellPane(host.id, project.path, shells[host.id] ?? "bash", []);
       setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: "cols", panes: [...t.panes, np] } : t)) }));
       setFocused((f) => ({ ...f, [tab.id]: np.id }));
     } else setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: t.layout === "rows" ? "cols" : "rows" } : t)) }));
@@ -514,19 +520,18 @@ function useTauState() {
   /** Go to a session: attached → focus its pane; detached → attach its runtime session. Never starts a new agent. */
   const goSession = useCallback((id: string) => {
     const s = sessions.find((x) => x.id === id); if (!s) return;
-    if (s.tabId && s.paneId) { openProject(s.projectId, s.tabId, s.paneId); return; }
+    if (s.tabId && s.paneId) { openProject(s.projectId, s.tabId, s.paneId, false); return; }
     const h = hosts.find((x) => x.id === s.hostId); const p = projects.find((x) => x.id === s.projectId); if (!h || !p) return;
     if (h.status !== "connected") { openProject(p.id); toast(`Cannot attach ${s.name}: ${h.name} is ${connectionOf(h).toLowerCase()} · last known ${STATUS[s.status].label}`); return; }
     if (attaching) return;
-    const how = s.runtimeSession ? `${h.runtime} session ${s.runtimeSession}` : `process on ${h.name}`;
-    const pane: Pane = { ...agentPane(s.agent, p.path, [{ k: "muted", t: `Attaching to ${how}…` }], undefined, s.status, { task: s.name, since: s.since, started: s.started, sessionId: s.id, ...(s.cause ? { cause: s.cause } : {}) }) };
+    const pane: Pane = { ...agentPane(s.agent, p.path, [], undefined, s.status, { task: s.name, since: s.since, started: s.started, sessionId: s.id, ...(s.cause ? { cause: s.cause } : {}) }) };
     const tid = uid("t");
     setAttaching(s.id);
     setTabs((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), { id: tid, projectId: p.id, type: "agent", name: s.name, layout: "rows", panes: [pane] }] }));
     setDetached((d) => d.filter((x) => x.id !== s.id));
-    openProject(p.id, tid, pane.id);
+    openProject(p.id, tid, pane.id, false);
     setTimeout(() => {
-      mapPane(pane.id, (x) => ({ ...x, lines: [{ k: "title", t: s.agent }, { k: "muted", t: `${p.name} · attached to ${how}` }, { k: "rule", t: "" }, ...(s.cause ? [{ k: "err" as const, t: s.cause }] : []), { k: "out", t: `Last status: ${STATUS[s.status].label}${s.since ? ` since ${s.since}` : ""}` }] }));
+      mapPane(pane.id, (x) => ({ ...x, lines: [{ k: "title", t: s.agent }, { k: "rule", t: "" }, ...(s.cause ? [{ k: "err" as const, t: s.cause }] : [])] }));
       setAttaching(null);
     }, 800);
   }, [sessions, hosts, projects, openProject, toast, attaching, mapPane]);
@@ -594,7 +599,7 @@ function useTauState() {
     setHosts((hs) => [...hs, h]); setProjects((ps) => [...ps, p]); setShells((s) => ({ ...s, [id]: o.shell }));
     if (o.inventory) setInventory((m) => ({ ...m, [id]: { hostId: id, runtimes: o.inventory!, scannedAt: hhmm() } }));
     if (!connected || !o.shell) { setTabs((m) => ({ ...m, [p.id]: [] })); setOverlay(null); return { hostId: id, projectId: p.id }; }
-    const t: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: o.shell, layout: "rows", panes: [shellPane(id, "~", o.shell, [{ k: "muted", t: `${o.name} · ${o.runtime === "ssh" ? "SSH" : o.runtime} · ${o.shell}` }])] };
+    const t: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: o.shell, layout: "rows", panes: [shellPane(id, "~", o.shell, [])] };
     setTabs((m) => ({ ...m, [p.id]: [t] })); setSelected((s) => ({ ...s, [p.id]: t.id }));
     setProjectId(p.id); setOnboarding(null); setOverlay(null); setTools(null); setStartOpen(false);
     return { hostId: id, projectId: p.id };

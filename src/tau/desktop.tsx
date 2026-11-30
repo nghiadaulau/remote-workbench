@@ -1,36 +1,44 @@
 import { WindowSwitcher } from "./parts";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Server, Square, Terminal as TerminalIcon, X, Laptop, Grip, WifiOff, RefreshCw } from "./icons";
+import { Columns2, Copy, GitBranch, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { StartScreen } from "./start";
 import { value as prefValue } from "./settings-logic";
-import { TabStatus, Rail, PaneStatusInline, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PaneHead, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, Tooltips, cx } from "./parts";
+import { ShareMarks } from "./share";
+import { connectionOf } from "./agents";
 import { HostTools, RunningWork } from "./tools";
 import { Palette } from "./palette";
 
 function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> }) {
   const t = useTau();
-  return (
+  const [menu, setMenu] = useState<{ tabId: string; x: number; y: number; opener: HTMLElement } | null>(null);
+  const openAt = (tabId: string, el: HTMLElement, x?: number, y?: number) => { const r = el.getBoundingClientRect(); setMenu({ tabId, x: x ?? r.left, y: y ?? r.bottom + 4, opener: el }); };
+  const menuTab = menu && t.projectTabs.find((x) => x.id === menu.tabId);
+  return (<>
     <div className="td-tabs" role="tablist" aria-label="Host sessions">
       {t.projectTabs.map((x) => {
         const on = t.tab?.id === x.id;
         return (
           <div key={x.id} className={cx("td-tab-wrap", on && "active")}>
-            <button className={cx("td-tab", on && "active")} role="tab" aria-selected={on} onClick={() => t.selectTab(x.id)} onAuxClick={(e) => { if (e.button === 1) t.setOverlay({ kind: "close-tab", tabId: x.id }); }}>
-              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabStatus tab={x} />
+            <button className={cx("td-tab", on && "active")} role="tab" aria-selected={on} aria-haspopup="menu" onClick={() => t.selectTab(x.id)} onAuxClick={(e) => { if (e.button === 1) t.setOverlay({ kind: "close-tab", tabId: x.id }); }}
+              onContextMenu={(e) => { e.preventDefault(); openAt(x.id, e.currentTarget, e.clientX, e.clientY); }}
+              onKeyDown={(e) => { if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); openAt(x.id, e.currentTarget); } }}>
+              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span>{x.panes.map((p) => <ShareMarks key={p.id} paneId={p.id} />)}<TabStatus tab={x} />
             </button>
+            <button className="td-tab-more" aria-label={`Actions for ${x.name}`} aria-haspopup="menu" aria-expanded={menu?.tabId === x.id} onClick={(e) => (menu?.tabId === x.id ? setMenu(null) : openAt(x.id, e.currentTarget))}><DotsVertical /></button>
             <button className="td-tab-close" aria-label={`Close ${x.name}`} onClick={() => (x.type === "preview" || x.type === "settings" ? t.closeTab(x.id, "end") : t.setOverlay({ kind: "close-tab", tabId: x.id }))}><X /></button>
           </div>
         );
       })}
       <div className="td-tab-actions">
-        {t.tab && t.tab.panes.length === 1 && !t.doc && <PaneStatusInline pane={t.tab.panes[0]!} />}
         <button ref={plusRef} aria-haspopup="menu" aria-label="New tab" data-kbd={shortcutLabel("newTerminal", t.platform) + " for a local terminal"} aria-expanded={t.launcher} onClick={() => t.setLauncher(!t.launcher)}><Plus /></button>
         <button aria-label={t.tab && t.tab.panes.length > 1 ? "Change split layout" : "Split pane"} data-kbd={shortcutLabel("split", t.platform)} disabled={!t.tab || t.tab.type === "preview" || t.tab.type === "settings"} onClick={t.toggleSplit}>{t.tab && t.tab.panes.length > 1 && t.tab.layout === "cols" ? <Rows2 /> : <Columns2 />}</button>
       </div>
     </div>
-  );
+    {menu && menuTab && <TabMenu tab={menuTab} x={menu.x} y={menu.y} onClose={(refocus) => { const o = menu.opener; setMenu(null); if (refocus) o.focus(); }} />}
+  </>);
 }
 
 function Work() {
@@ -66,7 +74,6 @@ function SplitPanes() {
   useEffect(() => { if (t.layoutRev && multi && a && b) g.current?.setLayout({ [a.id]: 50, [b.id]: 50 }); }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const pane = (p: typeof a & object) => (
     <section className={cx("td-pane", t.focusedPaneId === p.id && "focused")} onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
-      {multi && <PaneHead tab={tab} pane={p} canMax canClose />}
       <PaneBody pane={p} />
       <PaneSize />
     </section>
@@ -239,6 +246,8 @@ function AppWindow() {
       else if (id === "split") { e.preventDefault(); t.toggleSplit(); }
       else if (id === "nav") { e.preventDefault(); t.setNavOpen(!t.navOpen); }
       else if (id === "settings") { e.preventDefault(); t.openSettings(); }
+      else if (id === "maximizePane") { e.preventDefault(); const tb = t.tab; if (tb && tb.panes.length > 1) t.setMaximized(t.maximized === tb.id ? null : tb.id); }
+      else if (id === "closePane") { e.preventDefault(); const tb = t.tab; if (tb && tb.panes.length > 1 && t.focusedPaneId) t.closePane(t.focusedPaneId); }
       else if (e.key === "Escape") { t.setLauncher(false); }
     };
     window.addEventListener("keydown", k); return () => window.removeEventListener("keydown", k);
@@ -266,7 +275,7 @@ function AppWindow() {
       <header className="td-top">
         <button aria-label={(mode === "narrow" ? sheetNav : t.navOpen) ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={mode === "narrow" ? sheetNav : t.navOpen} onClick={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(!t.navOpen))}><PanelLeft /></button>
         <div className="td-brand"><span className="td-mark"><TerminalIcon /></span> tauminus</div>
-        <div className="td-breadcrumb"><span className="td-crumb-host">{h.kind === "local" ? <Laptop /> : <Server />}{h.name}</span><span className="td-crumb-sep">/</span><b className="td-trunc" data-full={`${h.name} · ${t.project.path}`}>{t.project.path}</b>{prod && <span className="td-prod-label">· production</span>}</div>
+        <div className="td-top-spacer" aria-hidden />
         <button onClick={() => t.openPalette("all")} aria-label={`Search commands (${shortcutLabel("palette", t.platform)})`} data-tip="Search commands" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
         <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>
         <WindowControls />
@@ -274,7 +283,7 @@ function AppWindow() {
       {t.startOpen && <StartScreen />}
       <div style={{ display: t.startOpen ? "none" : "contents" }}><Body plusRef={plusRef} sheetNav={sheetNav} setSheetNav={setSheetNav} sheetInsp={sheetInsp} setSheetInsp={setSheetInsp} onMode={setMode} /></div>
       <footer className="td-footer">
-        <span><Link2 /> {h.kind === "local" ? "Local shell" : `${h.runtime} · ${h.status}`}</span>
+        <span className={cx("td-footer-state", h.status !== "connected" && "warn")} role="status" data-tip={h.kind === "local" ? undefined : `${h.name} · ${h.user}@${h.addr}`}>{h.status === "connected" ? <Link2 /> : <WifiOff />} {h.kind === "local" ? "Local shell" : `${h.name} · ${connectionOf(h)} · ${h.runtime}`}</span>
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
         <span className="td-footer-right">
           <RunningWork />

@@ -20,15 +20,29 @@ describe("rail hysteresis", () => {
 });
 
 describe("tree state", () => {
+  it("project tab lists start collapsed; hosts start open", () => {
+    const { result } = setup();
+    expect(result.current.isOpen("p:dev-synapse")).toBe(false);
+    expect(result.current.isOpen("h:dev-box")).toBe(true);
+  });
+  it("going to a session from Agents does not expand its project in Hosts", () => {
+    const { result } = setup();
+    const s = result.current.sessions.find((x) => x.paneId && x.projectId !== result.current.project.id)!;
+    act(() => result.current.goSession(s.id));
+    expect(result.current.project.id).toBe(s.projectId);
+    expect(result.current.focusedPaneId).toBe(s.paneId);
+    expect(result.current.isOpen(`p:${s.projectId}`)).toBe(false);
+  });
   it("persists per host and project across reloads", () => {
     const { result, unmount } = setup();
     act(() => result.current.toggleNode(nodeKey("h", "gpu-lab")));
     act(() => result.current.toggleNode(nodeKey("p", "dev-synapse")));
-    expect(JSON.parse(localStorage.getItem(TREE_KEY)!)).toEqual({ "h:gpu-lab": true, "p:dev-synapse": true });
+    expect(JSON.parse(localStorage.getItem(TREE_KEY)!)).toEqual({ "h:gpu-lab": true, "p:dev-synapse": false });
     unmount();
     const again = setup();
     expect(again.result.current.isOpen("h:gpu-lab")).toBe(false);
-    expect(again.result.current.isOpen("p:dev-synapse")).toBe(false);
+    expect(again.result.current.isOpen("p:dev-synapse")).toBe(true);
+    expect(again.result.current.isOpen("p:dev-cloudops")).toBe(false);
     expect(again.result.current.isOpen("h:dev-box")).toBe(true);
   });
   it("collapsing tree nodes never closes a tab", () => {

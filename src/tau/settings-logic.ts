@@ -27,7 +27,7 @@ export interface SettingDef {
 const s = (d: SettingDef) => d;
 export const DEFS: SettingDef[] = [
   s({ id: "appearance.theme", group: "appearance", label: "Theme", desc: "System follows the OS setting and changes with it.", type: "select", options: [["system", "System"], ["dark", "Dark"], ["light", "Light"]], def: "system", apply: "instant", keywords: "dark light mode colour color" }),
-  s({ id: "appearance.uiFont", group: "appearance", label: "Interface font", desc: "Used for menus, labels and dialogs. Separate from the terminal font.", type: "select", options: [["IBM Plex Sans", "IBM Plex Sans"], ["Segoe UI", "Segoe UI"], ["system-ui", "System UI"], ["Atkinson Hyperlegible", "Atkinson Hyperlegible"]], def: "IBM Plex Sans", apply: "instant", device: true, keywords: "typeface" }),
+  s({ id: "appearance.uiFont", group: "appearance", label: "Interface font", desc: "Used for menus, labels and dialogs. Separate from the terminal font.", type: "select", options: [["Geist", "Geist"], ["IBM Plex Sans", "IBM Plex Sans"], ["Segoe UI", "Segoe UI"], ["system-ui", "System UI"], ["Atkinson Hyperlegible", "Atkinson Hyperlegible"]], def: "Geist", apply: "instant", device: true, keywords: "typeface" }),
   s({ id: "appearance.uiSize", group: "appearance", label: "Interface text size", desc: "Scales interface text; terminal size is set under Terminal.", type: "select", options: [["small", "Small"], ["default", "Default"], ["large", "Large"]], def: "default", apply: "instant", keywords: "font size zoom" }),
   s({ id: "appearance.density", group: "appearance", label: "Density", desc: "Row and control height in lists, tabs and menus.", type: "select", options: [["compact", "Compact"], ["default", "Default"], ["comfortable", "Comfortable"]], def: "default", apply: "instant", keywords: "spacing compact" }),
   s({ id: "appearance.motion", group: "appearance", label: "Reduce motion", desc: "System follows the OS accessibility setting.", type: "select", options: [["system", "System"], ["on", "Reduce"], ["off", "Full motion"]], def: "system", apply: "instant", keywords: "animation accessibility" }),
@@ -149,6 +149,8 @@ export const SHORTCUT_DEFS: ShortcutDef[] = [
   { id: "nav", label: "Toggle sidebar", to: "app", def: { windows: "Ctrl+B", mac: "⌘B" } },
   { id: "save", label: "Save file", to: "app", def: { windows: "Ctrl+S", mac: "⌘S" } },
   { id: "settings", label: "Open Settings", to: "app", def: { windows: "Ctrl+,", mac: "⌘," } },
+  { id: "maximizePane", label: "Maximize or restore pane", to: "app", def: { windows: "Ctrl+Shift+Enter", mac: "⇧⌘Enter" } },
+  { id: "closePane", label: "Close focused pane", to: "app", def: { windows: "Ctrl+Shift+X", mac: "⇧⌘X" } },
   { id: "closeTab", label: "Close tab", to: "app", def: { windows: "Ctrl+Shift+W", mac: "⌘W" } },
   { id: "termCopy", label: "Copy selection", to: "terminal", def: { windows: "Ctrl+Shift+C", mac: "⌘C" } },
   { id: "termPaste", label: "Paste", to: "terminal", def: { windows: "Ctrl+Shift+V", mac: "⌘V" } },

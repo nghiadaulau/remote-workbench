@@ -49,18 +49,20 @@ const RANK: Record<AgentStatus, number> = { "needs-input": 0, failed: 0, working
 /** Needs input and Failed first, then Working, Idle, Starting/Unknown, then finished. Stable by start time inside a group. */
 export const sortSessions = (list: AgentSession[]) => [...list].sort((a, b) => RANK[a.status] - RANK[b.status] || a.started - b.started || a.id.localeCompare(b.id));
 
-export type AgentFilter = "active" | "input" | "recent";
-export function filterSessions(list: AgentSession[], f: AgentFilter, q: string, hosts: Host[], projects: Project[]) {
-  const s = q.trim().toLowerCase();
-  return sortSessions(list.filter((x) => {
-    if (f === "active" && isFinished(x.status)) return false;
-    if (f === "input" && x.status !== "needs-input") return false;
-    if (f === "recent" && !isFinished(x.status)) return false;
-    if (!s) return true;
-    const h = hosts.find((y) => y.id === x.hostId)?.name ?? ""; const p = projects.find((y) => y.id === x.projectId)?.name ?? "";
-    return `${x.name} ${x.agent} ${h} ${p}`.toLowerCase().includes(s);
-  }));
+/** Agents list groups, in display order. Unknown sits with Idle; its own tooltip still says "Status unknown". */
+export type AgentGroup = "attention" | "progress" | "completed" | "idle";
+export const GROUPS: { id: AgentGroup; label: string }[] = [
+  { id: "attention", label: "Need Attention" }, { id: "progress", label: "In Progress" }, { id: "completed", label: "Completed" }, { id: "idle", label: "Idle" },
+];
+export const groupOf = (s: AgentStatus): AgentGroup =>
+  s === "needs-input" || s === "failed" ? "attention" : s === "starting" || s === "working" || s === "cancelling" ? "progress" : s === "completed" || s === "cancelled" ? "completed" : "idle";
+/** Non-empty groups in order; rows keep the stable sort inside each group. */
+export function groupSessions(list: AgentSession[]) {
+  const sorted = sortSessions(list);
+  return GROUPS.map((g) => ({ ...g, rows: sorted.filter((x) => groupOf(x.status) === g.id) })).filter((g) => g.rows.length > 0);
 }
+/** Tooltip for a row's group marker. */
+export const statusTip = (s: AgentStatus) => (s === "unknown" ? "Status unknown" : `${STATUS[s].label} · ${STATUS[s].hint}`);
 /** The single Needs input number. Connection problems never add to it. */
 export const needsInputCount = (list: AgentSession[]) => list.filter((x) => x.status === "needs-input").length;
 

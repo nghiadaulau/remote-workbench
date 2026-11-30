@@ -11,7 +11,7 @@ import {
 
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 /** Fonts this mock computer does not have installed; the UI shows the fallback that renders instead. */
-const MISSING_FONTS: Record<string, string> = { "Atkinson Hyperlegible": "IBM Plex Sans", "Fira Code": "JetBrains Mono" };
+const MISSING_FONTS: Record<string, string> = { "Atkinson Hyperlegible": "Geist", "IBM Plex Sans": "Geist", "Fira Code": "JetBrains Mono" };
 const HOST_ONLY_NOTE: Partial<Record<GroupId, string>> = { appearance: "Appearance is app-wide.", workspace: "Workspace and navigation are app-wide.", shortcuts: "Shortcuts are app-wide.", security: "Vault and sync are app-wide.", updates: "", about: "" };
 
 type Pending = Record<string, Val>;

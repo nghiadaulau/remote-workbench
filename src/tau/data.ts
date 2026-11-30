@@ -113,7 +113,7 @@ function baseTabs(): Record<string, Tab[]> {
   const h = (id: string) => hosts.find((x) => x.id === id)!;
   const T = (projectId: string, type: TabType, name: string, panes: Pane[], layout: "rows" | "cols" = "rows"): Tab => ({ id: uid("t"), projectId, type, name, panes, layout });
   return {
-    [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\Users\\vinh", "pwsh", [L("muted", "PowerShell 7.4.6 · This computer"), L("prompt", "PS C:\\Users\\vinh> ")])])],
+    [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\Users\\vinh", "pwsh", [L("muted", "PowerShell 7.4.6"), L("prompt", "PS C:\\Users\\vinh> ")])])],
     "local-tauminus": [
       T("local-tauminus", "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\work\\tauminus", "pwsh", [L("prompt", "PS C:\\work\\tauminus> git status"), L("out", "On branch main · up to date with origin/main"), L("out", "  modified:   src-tauri/src/pty.rs"), L("prompt", "PS C:\\work\\tauminus> pnpm tauri dev"), L("muted", "  VITE ready in 412 ms · Compiling tauminus v0.4.0"), L("ok", "  Finished dev profile in 18.4s · window opened")]), shellPane(LOCAL_ID, "C:\\work\\tauminus", "bash", [L("muted", "vinh@vinh-pc MINGW64 /c/work/tauminus (main)"), L("prompt", "$ cargo nextest run"), L("ok", "  PASS [0.21s] pty::resize_preserves_scrollback"), L("err", "  FAIL [1.02s] session::restore_attaches_existing"), L("err", "error: test run failed · 1 failed, 41 passed")], "Tests")], "cols"),
       T("local-tauminus", "agent", "OpenCode", [agentPane("OpenCode", "C:\\work\\tauminus", [L("prompt", "PS C:\\work\\tauminus> opencode"), L("muted", "Starting OpenCode in C:\\work\\tauminus…")], undefined, "starting", { task: "Review pty.rs resize handling", since: "14:09", started: mins("14:09") })]),
@@ -143,11 +143,11 @@ function baseTabs(): Record<string, Tab[]> {
       T("ci-billing", "terminal", "migration-dry-run-2026-11-17.log", [shellPane("ci-runner-02", "/home/ci/customer-portal-billing-migration", "bash", [L("prompt", "ci@ci-runner-02:~/customer-portal-billing-migration$ tail -n 2 dry-run.log"), L("out", "2026-11-17T12:41:07Z accounts=1284 invoice_items_missing=3907"), L("out", "2026-11-17T12:41:09Z dry_run=true rows_written=0")])]),
     ],
     "db-ops": [T("db-ops", "terminal", "bash", [shellPane("db-replica", "/var/lib/postgresql/replication", "bash", [L("prompt", "postgres@db-replica:~/replication$ psql -c 'select now() - pg_last_xact_replay_timestamp() as lag'"), L("out", "      lag"), L("out", " 00:00:00.412")])])],
-    "edge-config": [T("edge-config", "terminal", "bash", [shellPane("edge-ams-1", "/home/ops/edge-config", "bash", [L("prompt", "ops@edge-ams-1:~/edge-config$ nginx -t"), L("muted", "Connection dropped · reconnecting to edge-ams-1.cdn.example.net")])])],
+    "edge-config": [T("edge-config", "terminal", "bash", [shellPane("edge-ams-1", "/home/ops/edge-config", "bash", [L("prompt", "ops@edge-ams-1:~/edge-config$ nginx -t"), L("out", "nginx: the configuration file /etc/nginx/nginx.conf syntax is ok")])])],
     "pi-home": [T("pi-home", "terminal", "zsh", [shellPane("pi-lab", "~/home-assistant", "zsh", [L("prompt", "pi@pi-lab:~/home-assistant$ docker compose ps"), L("out", "homeassistant   Up 6 days (healthy)"), L("out", "mosquitto       Up 6 days")])])],
     "pi-sensors": [],
     "pi-backup": [],
-    "staging-api": [T("staging-api", "terminal", "bash", [shellPane("staging", "/srv/api", "bash", [L("prompt", "deploy@staging:/srv/api$ tail -f logs/api.log"), L("muted", "Disconnected · last seen 14:02 with tmux session `api`; state unknown until reconnect")])])],
+    "staging-api": [T("staging-api", "terminal", "bash", [shellPane("staging", "/srv/api", "bash", [L("prompt", "deploy@staging:/srv/api$ tail -f logs/api.log"), L("out", "14:01:58 INFO  GET /v2/health 200 3ms")])])],
   };
 }
 
