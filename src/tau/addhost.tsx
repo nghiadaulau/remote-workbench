@@ -3,6 +3,7 @@ import { AlertTriangle, Check, ChevronDown, CircleCheck, CircleX, KeyRound, Minu
 import { Dialog } from "./dialog";
 import { useTau } from "./store";
 import { initialKeys } from "./data";
+import { savedMsg, addedMsg } from "./addhost-logic";
 import {
   FP_NEW, FP_OLD, STEPS, STEP_LABEL, acceptHostKey, applyQuick, back, canBeReady, connect, emptyForm, finishEnvironment, initialFlow, install, runPreflight, validate,
   type AuthMethod, type FlowState, type HostForm, type RuntimeChoice,
@@ -52,14 +53,14 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
     setTouched({ name: true, host: true, port: true, user: true, identity: true });
     if (Object.keys(errs).length) return;
     t.addHost({ name: f.name.trim(), user: f.user.trim(), addr: f.host.trim(), runtime: "ssh", shell: "", connected: false });
-    t.toast(`${f.name} saved. Connect to run preflight.`); onClose();
+    t.toast(savedMsg(f.name)); onClose();
   };
   const finish = () => {
     if (!canBeReady(s) || !s.preflight) return;
     const pf = s.preflight; const has = (n: string) => pf.runtimes.some((r) => r.name === n);
     const rt = s.runtime === "none" ? "ssh" : has("tmux") ? "tmux" : has("Herdr Core") ? "herdr" : "ssh";
     t.addHost({ name: f.name.trim(), user: f.user.trim(), addr: f.host.trim(), runtime: rt, shell: s.shell, shells: pf.shells, agents: pf.agents.map((a) => a.name), os: pf.os, inventory: pf.runtimes });
-    t.toast(`${f.name} added. Default terminal is ${s.shell}.`);
+    t.toast(addedMsg(f.name, s.shell));
   };
 
   const stepIdx = STEPS.indexOf(s.step);

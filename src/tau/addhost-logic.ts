@@ -106,3 +106,6 @@ export function back(s: FlowState): FlowState {
   return { ...s, step: prev === "verify" && s.hostKeyAccepted ? "connection" : prev, failure: null };
 }
 export const canBeReady = (s: FlowState) => s.step === "ready" && !s.failure && !!s.preflight && !s.preflight.failed.length && s.hostKeyAccepted;
+/** Toast copy. Host names keep their exact case, so they never start a sentence. */
+export const savedMsg = (name: string) => `Saved ${name}. Connect to run preflight.`;
+export const addedMsg = (name: string, shell: string) => `Added ${name}. Default terminal is ${shell}.`;

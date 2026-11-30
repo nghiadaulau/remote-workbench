@@ -18,3 +18,11 @@ describe("copy rules", () => {
     expect(out.map((t) => t.name)).toEqual(["pwsh", "pwsh (2)", "bash", "pwsh (3)"]);
   });
 });
+
+import { addedMsg, savedMsg } from "@/tau/addhost-logic";
+describe("names keep their case", () => {
+  it("a lowercase host name is never capitalised", () => {
+    expect(savedMsg("gpu-lab")).toBe("Saved gpu-lab. Connect to run preflight.");
+    expect(addedMsg("gpu-lab", "bash")).toBe("Added gpu-lab. Default terminal is bash.");
+  });
+});
