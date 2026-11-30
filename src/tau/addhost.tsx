@@ -1,3 +1,4 @@
+import { Select } from "./select";
 import { plural } from "./copy";
 import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, ChevronDown, CircleCheck, CircleX, KeyRound, Minus, ShieldAlert } from "./icons";
@@ -103,8 +104,8 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
       </fieldset>
       <fieldset className="td-fieldset"><legend>Authentication</legend>
         <div className="td-form-row">
-          <Field label="Method"><select value={f.auth} onChange={(e) => set({ auth: e.target.value as AuthMethod })}>{AUTH.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Field>
-          {(f.auth === "key" || f.auth === "fido2") && <Field label="Identity" err={show("identity")}><select value={f.identity} onChange={(e) => set({ identity: e.target.value })}>{initialKeys.map((k) => <option key={k.name} value={k.name}>{k.name} ({k.sub})</option>)}<option value="~/.ssh/id_ed25519">Browse… ~/.ssh/id_ed25519</option></select></Field>}
+          <Field label="Method"><Select value={f.auth} onChange={(e) => set({ auth: e.target.value as AuthMethod })}>{AUTH.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+          {(f.auth === "key" || f.auth === "fido2") && <Field label="Identity" err={show("identity")}><Select value={f.identity} onChange={(e) => set({ identity: e.target.value })}>{initialKeys.map((k) => <option key={k.name} value={k.name}>{k.name} ({k.sub})</option>)}<option value="~/.ssh/id_ed25519">Browse… ~/.ssh/id_ed25519</option></Select></Field>}
           {f.auth === "password" && <Field label="Password" hint="Asked again if the server requires it"><input type="password" value={f.password} onChange={(e) => set({ password: e.target.value })} /></Field>}
           {f.auth === "agent" && <p className="td-small td-muted td-self-end"><KeyRound /> Uses keys loaded in the SSH agent on This computer</p>}
         </div>
@@ -143,7 +144,7 @@ export function AddHostDialog({ onClose }: { onClose: () => void }) {
     const installing = s.runtime === "tmux" || s.runtime === "herdr";
     body = (<>
       <PreflightView s={s} compact />
-      <Field label="Default shell" hint={`Login shell on ${f.name}: ${pf.loginShell}`}><select value={s.shell} onChange={(e) => setS((x) => ({ ...x, shell: e.target.value }))}>{pf.shells.map((sh) => <option key={sh} value={sh}>{sh}</option>)}</select></Field>
+      <Field label="Default shell" hint={`Login shell on ${f.name}: ${pf.loginShell}`}><Select value={s.shell} onChange={(e) => setS((x) => ({ ...x, shell: e.target.value }))}>{pf.shells.map((sh) => <option key={sh} value={sh}>{sh}</option>)}</Select></Field>
       <div className="td-choice-list" role="radiogroup" aria-label="Session runtime">
         {opts.map(([v, l, d, dis]) => <label key={v} className={cx("td-choice", dis && "disabled")}><input type="radio" name="rt" disabled={dis} checked={s.runtime === v} onChange={() => setS((x) => ({ ...x, runtime: v, failure: null }))} /><span>{l}<small>{d}</small></span></label>)}
       </div>

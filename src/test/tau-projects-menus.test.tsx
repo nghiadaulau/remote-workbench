@@ -165,3 +165,35 @@ describe("add project with the browser", () => {
     expect(within(dlg).getByText(/Cannot browse folders: staging is offline/)).toBeTruthy();
   });
 });
+
+import { Select } from "@/tau/select";
+describe("app dropdown", () => {
+  const Harness = ({ onPick }: { onPick: (v: string) => void }) => (
+    <div className="tm"><Select aria-label="Fruit" value="b" onChange={(e) => onPick(e.target.value)}><option value="a">Apple</option><option value="b">Banana</option><option value="c" disabled>Cherry</option><option value="d">Date</option></Select></div>
+  );
+  it("shows the chosen label and no native select", () => {
+    const { container } = render(<Harness onPick={() => {}} />);
+    expect(container.querySelector("select")).toBeNull();
+    expect(screen.getByRole("button", { name: "Fruit" }).textContent).toContain("Banana");
+  });
+  it("picks with the mouse and skips disabled options with the keyboard", () => {
+    const picked: string[] = [];
+    render(<Harness onPick={(v) => picked.push(v)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fruit" }));
+    fireEvent.click(screen.getByRole("option", { name: "Apple" }));
+    expect(picked).toEqual(["a"]);
+    fireEvent.click(screen.getByRole("button", { name: "Fruit" }));
+    const list = screen.getByRole("listbox");
+    fireEvent.keyDown(list, { key: "ArrowDown" });
+    fireEvent.keyDown(list, { key: "Enter" });
+    expect(picked).toEqual(["a", "d"]);
+  });
+  it("closes on Escape without changing the value", () => {
+    const picked: string[] = [];
+    render(<Harness onPick={(v) => picked.push(v)} />);
+    fireEvent.click(screen.getByRole("button", { name: "Fruit" }));
+    fireEvent.keyDown(screen.getByRole("listbox"), { key: "Escape" });
+    expect(screen.queryByRole("listbox")).toBeNull();
+    expect(picked).toEqual([]);
+  });
+});

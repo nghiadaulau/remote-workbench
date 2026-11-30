@@ -1,3 +1,4 @@
+import { Select } from "./select";
 import { plural } from "./copy";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowLeft, ArrowRight, ArrowUp, ArrowDown, ChevronRight, Copy, Download, FileText, Folder, FolderSync, Globe, KeyRound, Laptop, LockKeyhole, LockKeyholeOpen, Network, Pause, Play, Plus, RefreshCw, RotateCcw, ScrollText, Search, Server, Square, Terminal as TerminalIcon, Trash2, X } from "./icons";
@@ -39,7 +40,7 @@ export function HostTools() {
     <Dialog size="lg" title={narrow && level === "page" ? sec : "Host tools"} label="Host tools" description={narrow && level === "page" ? page.hint : undefined} onClose={close} onBack={back} className="td-ht">
       <div ref={probe} className="td-ht-top">
         <label className="td-ht-hostsel"><span>Target host</span>
-          <select value={h.id} onChange={(e) => { t.setToolsHost(e.target.value); setItem(null); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.kind === "local" ? "This computer" : x.name}{x.env === "production" ? " (production)" : ""}</option>)}</select>
+          <Select value={h.id} onChange={(e) => { t.setToolsHost(e.target.value); setItem(null); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.kind === "local" ? "This computer" : x.name}{x.env === "production" ? " (production)" : ""}</option>)}</Select>
         </label>
         <span className={cx("td-ht-hoststate", h.status !== "connected" && "td-amber")}><span className={cx("td-dot", h.status === "connected" ? "" : h.status === "reconnecting" ? "amber" : "off")} aria-hidden />{h.kind === "local" ? `Local, ${h.os}` : `${h.user}@${h.addr}, ${h.status === "offline" ? "offline" : h.status}`}</span>
         {h.env === "production" && <span className="td-env-prod">Production</span>}
@@ -81,7 +82,7 @@ function HostsPage({ item, setItem, say }: Nav) {
       <label className="td-field">Name<input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <label className="td-field">Username<input value={form.user} onChange={(e) => setForm({ ...form, user: e.target.value })} /></label>
       <label className={cx("td-field", err.startsWith("Host") && "invalid")}>Hostname or IP<input value={form.addr} onChange={(e) => setForm({ ...form, addr: e.target.value })} />{err.startsWith("Host") && <span className="td-field-err">{err}</span>}</label>
-      <label className="td-field">Identity<select value={t.hostIdentity[h.id] ?? ""} onChange={(e) => t.setHostIdentity((m) => ({ ...m, [h.id]: e.target.value }))}><option value="">SSH agent (no stored identity)</option>{t.identities.filter((i) => !t.vaults.find((v) => v.id === i.vault)?.locked).map((i) => <option key={i.id} value={i.id}>{i.name} ({i.type})</option>)}</select></label>
+      <label className="td-field">Identity<Select value={t.hostIdentity[h.id] ?? ""} onChange={(e) => t.setHostIdentity((m) => ({ ...m, [h.id]: e.target.value }))}><option value="">SSH agent (no stored identity)</option>{t.identities.filter((i) => !t.vaults.find((v) => v.id === i.vault)?.locked).map((i) => <option key={i.id} value={i.id}>{i.name} ({i.type})</option>)}</Select></label>
       {err === "Name is required" && <p className="td-field-err">{err}</p>}
       <div className="td-ht-actions"><button onClick={() => setItem(null)}>Cancel</button><button className="td-primary" disabled={!!err} data-reason={err} onClick={() => { t.updateHost(h.id, { name: form.name.trim(), user: form.user.trim(), addr: form.addr.trim() }); setItem(null); say(`${form.name} saved. Used on next connect.`); }}>Save host</button></div>
     </div>);
@@ -142,9 +143,9 @@ function FilePane({ side, loc, setLoc, sel, setSel, onDropFiles }: { side: "Sour
       onDragOver={(e) => { if (e.dataTransfer.types.includes("application/x-tau-files")) { e.preventDefault(); setOver(true); } }} onDragLeave={() => setOver(false)}
       onDrop={(e) => { setOver(false); const raw = e.dataTransfer.getData("application/x-tau-files"); if (!raw) return; const d = JSON.parse(raw) as { side: string; names: string[] }; if (d.side !== side) onDropFiles(d.names); }}>
       <div className="td-sftp-bar">
-        <select aria-label={`${side} host`} value={loc.hostId} onChange={(e) => { setLoc({ hostId: e.target.value, path: homeOf(e.target.value) }); setSel([]); }}>
+        <Select aria-label={`${side} host`} value={loc.hostId} onChange={(e) => { setLoc({ hostId: e.target.value, path: homeOf(e.target.value) }); setSel([]); }}>
           {t.hosts.map((h) => <option key={h.id} value={h.id}>{h.kind === "local" ? "This computer" : h.name}{h.status !== "connected" ? ` (${h.status})` : ""}</option>)}
-        </select>
+        </Select>
         <button aria-label="Parent folder" data-tip="Parent folder" disabled={crumbs(loc.path).length < 2} onClick={() => { setLoc({ ...loc, path: parentOf(loc.path) }); setSel([]); }}><ArrowUp /></button>
       </div>
       <nav className="td-sftp-crumbs" aria-label={`${side} path`}>{crumbs(loc.path).map((c, i, a) => <span key={c.path}>{i > 0 && <ChevronRight />}<button className="td-mono" aria-current={i === a.length - 1 ? "location" : undefined} onClick={() => { setLoc({ ...loc, path: c.path }); setSel([]); }}>{c.label}</button></span>)}</nav>
@@ -274,7 +275,7 @@ function TunnelsPage({ say }: Nav) {
     <div className="td-ht-head"><h3>Tunnels{t.toolsHost !== "local" ? ` on ${host.name}` : ""}</h3><div className="td-ht-actions"><button disabled={host.kind === "local"} data-reason="Pick an SSH host as target" onClick={() => setAdding(true)}><Plus /> New tunnel</button></div></div>
     {adding && <div className="td-ht-card" role="group" aria-label="New tunnel">
       <div className="td-form-row"><label className="td-field">Name<input value={nf.name} onChange={(e) => setNf({ ...nf, name: e.target.value })} placeholder="Grafana" /></label>
-        <label className="td-field">Type<select value={nf.kind} onChange={(e) => setNf({ ...nf, kind: e.target.value as TunnelKind })}><option>Local</option><option>Remote</option><option>Dynamic</option></select></label></div>
+        <label className="td-field">Type<Select value={nf.kind} onChange={(e) => setNf({ ...nf, kind: e.target.value as TunnelKind })}><option>Local</option><option>Remote</option><option>Dynamic</option></Select></label></div>
       <div className="td-form-row"><label className={cx("td-field", nf.listen && listenErr && "invalid")}>{nf.kind === "Remote" ? `Listen on ${host.name}` : "Listen on This computer"}<input inputMode="numeric" value={nf.listen} onChange={(e) => setNf({ ...nf, listen: e.target.value })} placeholder="3300" />{nf.listen && listenErr && <span className="td-field-err">{listenErr}</span>}</label>
         {nf.kind !== "Dynamic" && <label className={cx("td-field", targetErr && "invalid")}>Target as seen from {nf.kind === "Remote" ? "This computer" : host.name}<input className="td-mono" value={nf.target} onChange={(e) => setNf({ ...nf, target: e.target.value })} />{targetErr && <span className="td-field-err">{targetErr}</span>}</label>}</div>
       <div className="td-ht-actions"><button onClick={() => setAdding(false)}>Cancel</button><button className="td-primary" disabled={!nf.name.trim() || !!listenErr || !!targetErr} data-reason={!nf.name.trim() ? "Name the tunnel" : listenErr || targetErr} onClick={() => { t.setTunnels((ts) => [...ts, { id: `tn${Date.now()}`, name: nf.name.trim(), hostId: host.id, kind: nf.kind, listen: Number(nf.listen), target: nf.kind === "Dynamic" ? "any" : nf.target, state: "stopped", service: "unknown", users: [] }]); setAdding(false); say(`${nf.name} saved. Not started.`); setNf({ name: "", kind: "Local", listen: "", target: "127.0.0.1:" }); }}>Save tunnel</button></div>

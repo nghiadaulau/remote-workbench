@@ -1,3 +1,4 @@
+import { Select } from "./select";
 import { useState } from "react";
 import { Copy, Hand, Link2, UserMinus, Users, WifiOff } from "./icons";
 import { TEAMMATES } from "./data";
@@ -28,8 +29,8 @@ export function ShareDialog({ paneId, onClose }: { paneId: string; onClose: () =
       footer={<><span className="td-small td-muted td-foot-note">{s.controller === "You" ? "You have control" : `${s.controller} has control`}</span><button className="td-danger" onClick={() => a({ t: "end" })}>End sharing</button><button className="td-primary" onClick={onClose}>Done</button></>}>
       <div className="td-share-link"><Link2 /><span className="td-mono">{s.link}</span><button onClick={() => navigator.clipboard?.writeText(s.link).then(() => setNote("Link copied. It joins as a viewer."), () => setNote("Copy blocked by the browser"))}><Copy /> Copy link</button></div>
       <div className="td-form-row td-share-invite">
-        <label className="td-field">Invite<select value={free.includes(who) ? who : free[0] ?? ""} onChange={(e) => setWho(e.target.value)} disabled={!free.length}>{free.map((n) => <option key={n}>{n}</option>)}</select></label>
-        <label className="td-field">Role<select value={role} onChange={(e) => setRole(e.target.value as Role)}><option value="view">View only</option><option value="control">Can request control</option></select></label>
+        <label className="td-field">Invite<Select value={free.includes(who) ? who : free[0] ?? ""} onChange={(e) => setWho(e.target.value)} disabled={!free.length}>{free.map((n) => <option key={n}>{n}</option>)}</Select></label>
+        <label className="td-field">Role<Select value={role} onChange={(e) => setRole(e.target.value as Role)}><option value="view">View only</option><option value="control">Can request control</option></Select></label>
         <button className="td-share-add" disabled={!free.length} data-reason="Everyone on the team is invited" onClick={() => { const n = free.includes(who) ? who : free[0]!; a({ t: "invite", name: n, role }); setNote(`${n} joined as ${role === "view" ? "viewer" : "viewer who can request control"}`); }}>Invite</button>
       </div>
       {note && <p className="td-small td-muted" role="status">{note}</p>}
@@ -39,7 +40,7 @@ export function ShareDialog({ paneId, onClose }: { paneId: string; onClose: () =
         {s.participants.map((x) => (
           <li key={x.name} className={cx(x.conn === "lost" && "lost")}><span className="td-avatar">{x.name[0]}</span>
             <span>{x.name}<small>{x.conn === "lost" ? <><WifiOff /> Connection lost. Rejoins automatically.</> : s.controller === x.name ? "Has control. Typing goes to the shell." : x.role === "view" ? "View only" : "Viewing, can request control"}</small></span>
-            <select aria-label={`Role for ${x.name}`} value={x.role} onChange={(e) => a({ t: "role", name: x.name, role: e.target.value as Role })}><option value="view">View only</option><option value="control">Can request control</option></select>
+            <Select aria-label={`Role for ${x.name}`} value={x.role} onChange={(e) => a({ t: "role", name: x.name, role: e.target.value as Role })}><option value="view">View only</option><option value="control">Can request control</option></Select>
             {s.controller === x.name ? <button onClick={() => a({ t: "take-back" })}>Revoke control</button> : x.role === "control" && x.conn === "connected" ? <button onClick={() => a({ t: "allow", name: x.name })}>Give control</button> : null}
             <button aria-label={`Remove ${x.name}`} data-tip="Remove from session" onClick={() => a({ t: "revoke", name: x.name })}><UserMinus /></button>
           </li>))}

@@ -1,3 +1,4 @@
+import { Select } from "./select";
 import { plural } from "./copy";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Ban, CircleAlert, CircleCheck, CircleDashed, Copy, Download, Keyboard, Monitor, RefreshCw, RotateCcw, Search, Server, Terminal as TerminalIcon, Undo2, WifiOff } from "./icons";
@@ -52,10 +53,10 @@ export function SettingsDialog({ group: g0, hostId: h0, onClose }: { group?: Gro
       <div className="td-set" data-page={q ? "group" : page}>
         <div className="td-set-top">
           <label className="td-set-scope"><span>Scope</span>
-            <select aria-label="Settings scope" value={hostId ?? ""} onChange={(e) => setHostId(e.target.value || undefined)}>
+            <Select aria-label="Settings scope" value={hostId ?? ""} onChange={(e) => setHostId(e.target.value || undefined)}>
               <option value="">App: This computer and synced devices</option>
               {t.hosts.map((h) => <option key={h.id} value={h.id}>Host: {h.name}</option>)}
-            </select></label>
+            </Select></label>
           <div className="td-search"><Search /><input aria-label="Search all settings" placeholder="Search settings…" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         </div>
         <nav className="td-set-nav" aria-label="Settings groups">
@@ -153,7 +154,7 @@ function Row({ d, hostId, pending, setPending }: { d: SettingDef; hostId: string
 
 function Control({ d, id, value, disabled, onChange }: { d: SettingDef; id: string; value: Val; disabled: boolean; onChange: (v: Val) => void }) {
   if (d.type === "toggle") return <button id={id} role="switch" aria-checked={!!value} disabled={disabled} className={cx("td-switch", !!value && "on")} onClick={() => onChange(!value)}><span aria-hidden /></button>;
-  if (d.type === "select") return <select id={id} value={String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value)}>{d.options!.map(([v, l]) => <option key={v} value={v}>{l}{MISSING_FONTS[v] ? " (not installed)" : ""}</option>)}</select>;
+  if (d.type === "select") return <Select id={id} value={String(value)} disabled={disabled} onChange={(e) => onChange(e.target.value)}>{d.options!.map(([v, l]) => <option key={v} value={v}>{l}{MISSING_FONTS[v] ? " (not installed)" : ""}</option>)}</Select>;
   if (d.type === "number") return <span className="td-set-num"><input id={id} type="number" inputMode="numeric" min={d.min} max={d.max} step={d.step} value={Number(value)} disabled={disabled} onChange={(e) => { const n = Number(e.target.value); if (Number.isFinite(n)) onChange(Math.min(d.max ?? n, Math.max(d.min ?? n, n))); }} />{d.unit && <span>{d.unit}</span>}</span>;
   return <input id={id} className="td-set-text-in" value={String(value)} disabled={disabled} placeholder={d.id === "connections.jump" ? "none" : undefined} onChange={(e) => onChange(e.target.value)} />;
 }
@@ -185,7 +186,7 @@ function TerminalExtras({ host, setHostId }: { host: Host | undefined; setHostId
     <div className="td-set-text"><label htmlFor="set-shell" className="td-set-label">Default shell on {host.name}</label>
       <p className="td-set-desc">Used for new terminals on {host.name} only. {open ? `${plural(open, "open terminal tab")} keep their current shell.` : "No terminal tabs open there."}</p>
       <p className="td-set-meta"><span>This device only, from preflight</span></p></div>
-    <div className="td-set-ctl">{host.shells.length ? <select id="set-shell" value={t.shells[host.id]} onChange={(e) => { t.setShell(host.id, e.target.value); t.toast(`New terminals on ${host.name} use ${e.target.value}. Existing tabs are unchanged.`); }}>{host.shells.map((s) => <option key={s} value={s}>{s}</option>)}</select>
+    <div className="td-set-ctl">{host.shells.length ? <Select id="set-shell" value={t.shells[host.id]} onChange={(e) => { t.setShell(host.id, e.target.value); t.toast(`New terminals on ${host.name} use ${e.target.value}. Existing tabs are unchanged.`); }}>{host.shells.map((s) => <option key={s} value={s}>{s}</option>)}</Select>
       : <span className="td-set-desc">No shells found yet. Run preflight under Connections.</span>}</div>
   </div></div>);
 }
@@ -276,8 +277,8 @@ function HistoryExtras({ host }: { host: Host | undefined }) {
     <div><strong>Export</strong><p className="td-set-desc">Session logs as plain text in a .zip. Secrets typed at password prompts are never recorded.</p></div>
     <button onClick={() => t.toast("Exported 214 session logs to C:\\Users\\vinh\\Downloads\\tauminus-history-2026-11-17.zip")}><Download /> Export…</button>
     <div><strong>Delete history</strong>
-      <label className="td-set-inline"><span>Scope</span><select aria-label="Delete scope" value={scope} onChange={(e) => { setScope(e.target.value); setAsk(false); }}>
-        <option value="session">Current tab</option>{t.hosts.map((h) => <option key={h.id} value={`host:${h.id}`}>Host: {h.name}</option>)}<option value="all">Everything on this computer</option></select></label></div>
+      <label className="td-set-inline"><span>Scope</span><Select aria-label="Delete scope" value={scope} onChange={(e) => { setScope(e.target.value); setAsk(false); }}>
+        <option value="session">Current tab</option>{t.hosts.map((h) => <option key={h.id} value={`host:${h.id}`}>Host: {h.name}</option>)}<option value="all">Everything on this computer</option></Select></label></div>
     {ask ? <span className="td-set-confirm"><span>Delete {label}?</span><button onClick={() => setAsk(false)}>Cancel</button><button className="td-danger" onClick={() => { setAsk(false); t.toast(`Deleted ${label}. Running sessions keep recording.`); }}>Delete</button></span>
       : <button className="td-danger" disabled={scope === "session" && !t.tab} onClick={() => setAsk(true)}>Delete…</button>}
   </div>);
@@ -293,7 +294,7 @@ function Updates({ host, setHostId }: { host: Host | undefined; setHostId: (h: s
     <AppUpdateSection />
     <section className="td-set-section" aria-label="Host dependencies">
       <div className="td-set-subhead"><h3 className="td-set-gh">Host dependencies</h3>
-        <label className="td-set-inline"><span>Host</span><select aria-label="Dependency host" value={h.id} onChange={(e) => { setDepHost(e.target.value); if (host) setHostId(e.target.value); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.status !== "connected" ? ` (${x.status})` : ""}</option>)}</select></label></div>
+        <label className="td-set-inline"><span>Host</span><Select aria-label="Dependency host" value={h.id} onChange={(e) => { setDepHost(e.target.value); if (host) setHostId(e.target.value); }}>{t.hosts.map((x) => <option key={x.id} value={x.id}>{x.name}{x.status !== "connected" ? ` (${x.status})` : ""}</option>)}</Select></label></div>
       <p className="td-set-desc">{h.name}, {h.os}, {h.status === "connected" ? "connected" : h.status}. Checks and installs run only on this host, and only when you click.</p>
       <ul className="td-deps">{t.deps.filter((d) => d.hostId === h.id).map((d) => <DepRow key={d.name} d={d} h={h} />)}</ul>
       <h3 className="td-set-gh">Agent CLIs on {h.name}</h3>
