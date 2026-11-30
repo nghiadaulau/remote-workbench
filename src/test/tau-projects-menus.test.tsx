@@ -210,3 +210,71 @@ describe("file text in the editor", () => {
     expect(isBinaryPath("nginx.conf")).toBe(false);
   });
 });
+
+import { changeGroups } from "@/tau/files-logic";
+describe("changes groups", () => {
+  const C = [
+    { path: "src/b.ts", status: "M" as const, add: 2, del: 1 },
+    { path: "src/a.ts", status: "M" as const, add: 1, del: 0 },
+    { path: "new.md", status: "A" as const, add: 4, del: 0 },
+    { path: "x.ts", status: "U" as const, add: 0, del: 0 },
+    { path: "old.ts", status: "D" as const, add: 0, del: 9 },
+  ];
+  it("puts conflicts first, then staged, tracked changes and unversioned files, with totals", () => {
+    const g = changeGroups(C, ["src/b.ts"]);
+    expect(g.map((x) => x.id)).toEqual(["conflicts", "staged", "changes", "unversioned"]);
+    expect(g.find((x) => x.id === "changes")!.items.map((c) => c.path)).toEqual(["old.ts", "src/a.ts"]);
+    expect(g.find((x) => x.id === "changes")).toMatchObject({ add: 1, del: 9 });
+    expect(g.find((x) => x.id === "staged")).toMatchObject({ add: 2, del: 1 });
+  });
+  it("moves a new file to Staged once it is staged and drops empty groups", () => {
+    expect(changeGroups([C[2]!], ["new.md"]).map((x) => x.id)).toEqual(["staged"]);
+    expect(changeGroups([], [])).toEqual([]);
+  });
+});
+
+import { enterIndent, highlightLine, languageOf, rulesFor } from "@/tau/highlight";
+import { browse, nextWord, remember, suggestion } from "@/tau/suggest";
+describe("syntax highlighting", () => {
+  const kinds = (line: string, file: string) => highlightLine(line, rulesFor(file)).filter((t) => t.k !== "txt").map((t) => `${t.k}:${t.t}`);
+  it("tells TypeScript, Python and Rust apart", () => {
+    expect(kinds("const x: Promise<string> = load();", "a.ts")).toEqual(expect.arrayContaining(["kw:const", "type:Promise", "type:string", "fn:load"]));
+    expect(kinds("def train(cfg): return None  # go", "a.py")).toEqual(expect.arrayContaining(["kw:def", "fn:train", "kw:return", "const:None", "com:# go"]));
+    expect(kinds("pub fn main() { println!(\"hi\"); }", "a.rs")).toEqual(expect.arrayContaining(["kw:pub", "kw:fn", "fn:println!", "str:\"hi\""]));
+    expect(kinds('  "name": "synapse",', "package.json")).toEqual(expect.arrayContaining(['prop:"name"', 'str:"synapse"']));
+    expect(kinds("lr: 2.0e-5", "distill.yaml")).toEqual(expect.arrayContaining(["prop:lr", "num:2.0e-5"]));
+    expect(languageOf("train.py")).toBe("Python");
+    expect(rulesFor("notes.txt")).toBeNull();
+  });
+  it("keeps every character of the line", () => {
+    const line = "export async function refreshSession() { return x?.y ?? 'z'; }";
+    expect(highlightLine(line, rulesFor("a.ts")).map((t) => t.t).join("")).toBe(line);
+  });
+});
+describe("auto-indent on Enter", () => {
+  it("keeps the indent, adds a level after an opener, splits a bracket pair", () => {
+    expect(enterIndent("  foo();", 8, "  ", "TypeScript").insert).toBe("\n  ");
+    expect(enterIndent("if (a) {", 8, "  ", "TypeScript").insert).toBe("\n  ");
+    expect(enterIndent("f({})", 3, "  ", "TypeScript")).toEqual({ insert: "\n  \n", caret: 3 });
+    expect(enterIndent("def f():", 8, "    ", "Python").insert).toBe("\n    ");
+  });
+});
+describe("terminal autosuggestions", () => {
+  const H = ["git status", "pnpm test", "git push -u origin main", "pnpm test -- src/auth"];
+  it("suggests the newest matching history entry, then a common command", () => {
+    expect(suggestion("pnpm t", H)).toBe("est -- src/auth");
+    expect(suggestion("git p", H)).toBe("ush -u origin main");
+    expect(suggestion("docker p", [])).toBe("s");
+    expect(suggestion("", H)).toBe("");
+    expect(suggestion("git status", H)).toBe("");
+  });
+  it("remembers without duplicates and walks history by prefix", () => {
+    expect(remember(H, "git status")).toEqual(["pnpm test", "git push -u origin main", "pnpm test -- src/auth", "git status"]);
+    expect(remember(["a", "b"], "c", 2)).toEqual(["b", "c"]);
+    expect(browse(H, "pnpm", H.length, -1)).toEqual({ at: 3, cmd: "pnpm test -- src/auth" });
+    expect(browse(H, "pnpm", 3, -1)).toEqual({ at: 1, cmd: "pnpm test" });
+    expect(browse(H, "pnpm", 1, -1)).toBeNull();
+    expect(browse(H, "pnpm", 3, 1)).toEqual({ at: 4, cmd: "pnpm" });
+    expect(nextWord(" -u origin main")).toBe(" -u");
+  });
+});

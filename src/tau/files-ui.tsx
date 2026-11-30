@@ -1,24 +1,29 @@
 import { plural } from "./copy";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, File, FileArchive, FileCode2, FileCog, FileJson, FileKey2, FileText, Folder, FolderOpen, GitBranch, GitCommitHorizontal, LocateFixed, MoreHorizontal, RefreshCw, Search, X } from "./icons";
+import { AlertTriangle, ArrowLeft, ChevronRight, ChevronsDownUp, Eye, EyeOff, File, FileArchive, FileCode2, FileCog, FileJson, FileKey2, FileText, Folder, FolderOpen, GitBranch, GitCommitHorizontal, LocateFixed, Minus, FileDiff, CircleCheck, MoreHorizontal, Plus, RefreshCw, Search, X } from "./icons";
 import { LOCAL_ID } from "./data";
 import { fileChanges, gitMarks, saveDenied, textOf, type FileChange } from "./files-data";
-import { GIT_WORD, addNode, baseName, closeGuard, commitCheck, find, flatten, isDirty, listAt, nameError, renameNode, revealPath, rootCrumbs, treeKey, sideBySide, toggleOpen, tokenize, trySave, type DLine, type FNode, type GitMark, type Row } from "./files-logic";
+import { GIT_WORD, addNode, changeGroups, baseName, closeGuard, commitCheck, find, flatten, isDirty, listAt, nameError, renameNode, revealPath, rootCrumbs, treeKey, sideBySide, toggleOpen, tokenize, trySave, type DLine, type FNode, type GitMark, type Row } from "./files-logic";
 import { matchShortcut, shortcutLabel, useTau } from "./store";
 import { Dialog } from "./dialog";
+import { value as prefValue } from "./settings-logic";
+import { enterIndent, highlightLine, languageOf, rulesFor } from "./highlight";
 
 const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
 const ext = (n: string) => (n.startsWith(".env") ? "env" : n.includes(".") ? n.split(".").pop()!.toLowerCase() : "");
+/** File type icon, tinted by language the way code browsers do (TypeScript blue, JSON amber, Rust orange). */
 export function FileIcon({ name }: { name: string }) {
   const e = ext(name);
-  if (/^id_|\.pem$|\.key$/.test(name) && !name.endsWith(".pub")) return <FileKey2 />;
-  if (["ts", "tsx", "js", "jsx", "rs", "py", "sh", "go"].includes(e)) return <FileCode2 />;
-  if (e === "json") return <FileJson />;
-  if (["md", "txt", "log", "pdf"].includes(e)) return <FileText />;
-  if (["yaml", "yml", "toml", "conf", "env", "gitconfig", "gitignore", "lock"].includes(e) || name === "config" || name === "Makefile" || name === "known_hosts") return <FileCog />;
-  if (["gz", "tar", "zip", "exe"].includes(e)) return <FileArchive />;
-  return <File />;
+  const lang = ({ ts: "ts", tsx: "ts", js: "js", jsx: "js", mjs: "js", rs: "rs", py: "py", go: "go", sh: "sh", json: "json", md: "md", yaml: "cfg", yml: "cfg", toml: "cfg" } as Record<string, string>)[e] ?? "";
+  const c = `td-fi${lang ? ` fi-${lang}` : ""}`;
+  if (/^id_|\.pem$|\.key$/.test(name) && !name.endsWith(".pub")) return <FileKey2 className="td-fi fi-key" />;
+  if (["ts", "tsx", "js", "jsx", "mjs", "rs", "py", "sh", "go"].includes(e)) return <FileCode2 className={c} />;
+  if (e === "json") return <FileJson className={c} />;
+  if (["md", "txt", "log", "pdf"].includes(e)) return <FileText className={c} />;
+  if (["yaml", "yml", "toml", "conf", "env", "gitconfig", "gitignore", "lock"].includes(e) || name === "config" || name === "Makefile" || name === "known_hosts") return <FileCog className={`td-fi fi-cfg`} />;
+  if (["gz", "tar", "zip", "exe"].includes(e)) return <FileArchive className="td-fi" />;
+  return <File className="td-fi" />;
 }
 
 /** Project Git marks minus files committed in this session. */
@@ -108,10 +113,10 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
             onContextMenu={(e) => { e.preventDefault(); setSel(r.path); setMenu({ path: r.path, x: e.clientX, y: e.clientY }); }}>
             {guides}
             <span className="td-tree-chev" aria-hidden>{r.node.dir ? <ChevronRight className={cx(r.open && "open")} /> : null}</span>
-            {r.node.dir ? (r.open ? <FolderOpen /> : <Folder />) : <FileIcon name={r.name} />}
-            <span className="td-tree-name">{r.name}</span>
+            {r.node.dir ? (r.open ? <FolderOpen className="td-folder open" /> : <Folder className="td-folder" />) : <FileIcon name={r.name} />}
+            <span className={cx("td-tree-name", mark && `n-${mark}`, !mark && r.node.dir && r.agg > 0 && "n-dir")}>{r.name}</span>
             {dirty && <span className="td-unsaved" aria-label="Unsaved changes" data-tip="Unsaved changes" />}
-            {mark ? <GitBadge m={mark} /> : r.node.dir && r.agg > 0 && !r.open ? <span className="td-git-agg" data-tip={`${plural(r.agg, "changed file")} inside`} aria-label={`${r.agg} changed files inside`}>{r.agg}</span> : null}
+            {mark ? <GitBadge m={mark} /> : r.node.dir && r.agg > 0 ? <span className="td-git-agg" data-tip={`${plural(r.agg, "changed file")} inside`} aria-label={`${r.agg} changed files inside`}>{r.agg}</span> : null}
             <button className="td-tree-more" tabIndex={-1} aria-label={`More actions for ${r.name}`} onClick={(e) => { e.stopPropagation(); const b = e.currentTarget.getBoundingClientRect(); setMenu({ path: r.path, x: b.left, y: b.bottom }); }}><MoreHorizontal /></button>
           </div>}
           {r.node.dir && r.open && !q && (st === "loading" ? <div className="td-tree-note" style={{ paddingLeft: 8 + (r.depth + 1) * 14 + 18 }} role="status">Loading…</div>
@@ -130,7 +135,11 @@ export function FileTree({ onOpen }: { onOpen: (path: string) => void }) {
 function TreeHead({ listed }: { listed: string }) {
   const t = useTau(); const p = t.project;
   const h = t.hosts.find((x) => x.id === p.hostId); const segs = rootCrumbs(p.path);
-  return <div className="td-tree-head"><nav className="td-tree-crumbs" aria-label="Current folder" title={p.path}><span className="td-dim">{h?.kind === "local" ? "This computer" : h?.name}</span>{segs.map((c, i) => <span key={i} className={cx(i === segs.length - 1 && "cur")}><ChevronRight aria-hidden />{c}</span>)}</nav>{p.branch ? <span className="td-tree-branch"><GitBranch />{p.branch}</span> : <span className="td-dim">not a repository</span>}{listed && <span className="td-dim" role="status">{listed}</span>}</div>;
+  return (<div className="td-tree-head td-fh">
+    <div className="td-fh-top"><strong className="td-trunc" title={p.name}>{p.name}</strong>{p.branch ? <span className="td-tree-branch"><GitBranch />{p.branch}</span> : <span className="td-dim td-fh-norepo">Not a repository</span>}</div>
+    <nav className="td-tree-crumbs td-fh-path" aria-label="Current folder" title={p.path}><span>{h?.kind === "local" ? "This computer" : h?.name}</span>{segs.map((c, i) => <span key={i} className={cx(i === segs.length - 1 && "cur")}><ChevronRight aria-hidden />{c}</span>)}</nav>
+    {listed && <span className="td-dim td-fh-listed" role="status">{listed}</span>}
+  </div>);
 }
 
 function TreeMenu({ menu, root, win, onClose, onOpen, onNew, onRename, onDiff }: { menu: NonNullable<Menu>; root: FNode[]; win: boolean; onClose: () => void; onOpen: (p: string) => void; onNew: (k: "new-file" | "new-folder") => void; onRename: () => void; onDiff?: () => void }) {
@@ -159,34 +168,56 @@ function TreeMenu({ menu, root, win, onClose, onOpen, onNew, onRename, onDiff }:
 }
 
 /* ---------- Changes ---------- */
-const ORDER: GitMark[] = ["U", "M", "A", "R", "D"];
 export function useChanges(pid: string): FileChange[] { const t = useTau(); const done = t.committed[pid] ?? []; return (fileChanges[pid] ?? []).filter((c) => !done.includes(c.path)); }
 export function ChangesPanel({ onOpen }: { onOpen: (path: string) => void }) {
   const t = useTau(); const p = t.project; const ch = useChanges(p.id); const staged = t.staged[p.id] ?? [];
-  const [msg, setMsg] = useState("");
+  const [msg, setMsg] = useState(""); const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
   if (!p.branch) return <div className="td-empty"><strong>Not a Git repository</strong>{p.path} works as a plain folder. Files are in the Files tab.</div>;
   if (!ch.length) return <div className="td-empty"><strong>Working tree clean</strong>No changes on {p.branch}{(t.committed[p.id] ?? []).length ? " since your last commit" : ""}.</div>;
   const setSt = (fn: (s: string[]) => string[]) => t.setStaged((m) => ({ ...m, [p.id]: fn(m[p.id] ?? []) }));
   const err = commitCheck(staged, msg); const add = ch.reduce((a, c) => a + c.add, 0), del = ch.reduce((a, c) => a + c.del, 0);
   const active = t.tab?.type === "diff" ? t.tab.diffFile ?? null : null;
-  return (<div className="td-changes">
-    <div className="td-tree-head"><strong>Changes</strong><span className="td-tree-branch"><GitBranch />{p.branch}</span><span className="td-dim">{plural(ch.length, "file")} <span className="td-green">+{add}</span> <span className="td-red">−{del}</span></span></div>
-    <div className="td-changes-list">
-      {ORDER.map((g) => { const items = ch.filter((c) => c.status === g); if (!items.length) return null; return (<section key={g} aria-label={GIT_WORD[g]}>
-        <h4>{GIT_WORD[g]} <span className="td-dim">{items.length}</span></h4>
-        {items.map((c) => { const st = staged.includes(c.path); const dir = c.path.split("/").slice(0, -1).join("/");
-          return (<div key={c.path} className={cx("td-change-row", active === c.path && "selected")}>
-            <input type="checkbox" checked={st} disabled={c.status === "U"} aria-label={st ? `Unstage ${c.path}` : `Stage ${c.path}`} title={c.status === "U" ? "Resolve the conflict markers first" : st ? "Unstage" : "Stage"} onChange={() => setSt((s) => (st ? s.filter((x) => x !== c.path) : [...s, c.path]))} />
-            <button className="td-change-open" onClick={() => onOpen(c.path)} title={c.from ? `${c.from} → ${c.path}` : c.path}>
-              <FileIcon name={baseName(c.path)} /><span className="td-change-name"><span>{baseName(c.path)}</span><small>{c.from ? `from ${baseName(c.from)} in ` : ""}{dir}</small></span>
-              <span className="td-change-n">{c.add > 0 && <span className="td-green">+{c.add}</span>}{c.del > 0 && <span className="td-red">−{c.del}</span>}</span><GitBadge m={c.status} />
-            </button>
-          </div>); })}
-      </section>); })}
+  const groups = changeGroups(ch, staged);
+  const stageable = (c: FileChange) => c.status !== "U";
+  const setMany = (paths: string[], on: boolean) => setSt((s) => (on ? [...new Set([...s, ...paths])] : s.filter((x) => !paths.includes(x))));
+  return (<div className="td-changes td-ch">
+    <div className="td-ch-head">
+      <strong>Changes</strong>
+      <span className="td-ch-tools">
+        <button aria-label="Stage all" data-tip="Stage all" disabled={ch.filter(stageable).every((c) => staged.includes(c.path))} onClick={() => setMany(ch.filter(stageable).map((c) => c.path), true)}><Plus /></button>
+        <button aria-label="Unstage all" data-tip="Unstage all" disabled={!staged.length} onClick={() => setSt(() => [])}><Minus /></button>
+        <button aria-label="Refresh" data-tip="Refresh" onClick={() => t.toast(`Refreshed changes on ${p.branch}`)}><RefreshCw /></button>
+      </span>
     </div>
-    <div className="td-commit">
-      <textarea aria-label="Commit message" placeholder={`Message for ${p.branch}`} rows={2} value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !err) commit(); }} />
-      <button className="td-primary" disabled={!!err} data-reason={err ?? undefined} onClick={commit}><GitCommitHorizontal /> Commit {staged.length || ""} {staged.length === 1 ? "file" : "files"}</button>
+    <div className="td-ch-sum"><span className="td-tree-branch"><GitBranch />{p.branch}</span><span>{plural(ch.length, "file")} changed</span><span className="td-ch-n"><span className="td-green">+{add}</span><span className="td-red">−{del}</span></span></div>
+    <div className="td-changes-list td-ch-list">
+      {groups.map((g) => {
+        const k = `${p.id}:${g.id}`; const shut = !!collapsed[k];
+        const can = g.items.filter(stageable); const on = can.filter((c) => staged.includes(c.path)).length;
+        return (<section key={g.id} className={cx("td-ch-group", `cg-${g.id}`)} aria-label={`${g.label}, ${g.items.length}`}>
+          <div className="td-ch-ghead">
+            <button className="td-ch-gtoggle" aria-expanded={!shut} onClick={() => setCollapsed((m) => ({ ...m, [k]: !shut }))}><ChevronRight className={cx(!shut && "open")} /><span>{g.label}</span><span className="td-ch-count">{g.items.length}</span></button>
+            {g.id !== "conflicts" && <input type="checkbox" aria-label={on === can.length ? `Unstage all ${g.label}` : `Stage all ${g.label}`} checked={can.length > 0 && on === can.length} ref={(el) => { if (el) el.indeterminate = on > 0 && on < can.length; }} onChange={() => setMany(can.map((c) => c.path), on !== can.length)} />}
+            <span className="td-ch-n">{g.add > 0 && <span className="td-green">+{g.add}</span>}{g.del > 0 && <span className="td-red">−{g.del}</span>}</span>
+          </div>
+          {!shut && g.items.map((c) => { const st = staged.includes(c.path); const dir = c.path.split("/").slice(0, -1).join("/");
+            return (<div key={c.path} className={cx("td-change-row", "td-ch-row", active === c.path && "selected")}>
+              <button className="td-change-open" onClick={() => onOpen(c.path)} title={c.from ? `${c.from} → ${c.path}` : c.path}>
+                <FileIcon name={baseName(c.path)} /><span className={cx("td-ch-name", `n-${g.id === "unversioned" ? "new" : c.status}`)}>{baseName(c.path)}</span><small className="td-ch-dir">{c.from ? `from ${baseName(c.from)} ` : ""}{dir}</small>
+                <span className="td-ch-n">{c.add > 0 && <span className="td-green">+{c.add}</span>}{c.del > 0 && <span className="td-red">−{c.del}</span>}</span>
+                {g.id === "unversioned" ? <em className="td-git g-new" data-tip="Unversioned" aria-label="Unversioned">?</em> : <GitBadge m={c.status} />}
+              </button>
+              {stageable(c) ? <input type="checkbox" checked={st} aria-label={st ? `Unstage ${c.path}` : `Stage ${c.path}`} title={st ? "Unstage" : "Stage"} onChange={() => setMany([c.path], !st)} /> : <span className="td-ch-hint" data-tip="Resolve the conflict markers, then stage">Resolve</span>}
+            </div>); })}
+        </section>);
+      })}
+    </div>
+    <div className="td-commit td-ch-commit">
+      <textarea aria-label="Commit message" placeholder={`Message for ${p.branch} (Ctrl+Enter to commit)`} rows={3} value={msg} onChange={(e) => setMsg(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey) && !err) commit(); }} />
+      <div className="td-ch-commit-row">
+        <span className="td-dim">{staged.length ? `${plural(staged.length, "file")} staged` : "Nothing staged"}</span>
+        <button className="td-primary" disabled={!!err} data-reason={err ?? undefined} onClick={commit}><GitCommitHorizontal /> Commit</button>
+      </div>
     </div>
   </div>);
   function commit() {
@@ -211,7 +242,7 @@ export function DiffTab({ file }: { file: string }) {
 }
 
 /* ---------- Diff ---------- */
-function Code({ text, e }: { text: string; e: string }) { return <>{tokenize(text, e).map((k, i) => (k.k === "txt" ? k.t : <span key={i} className={`s-${k.k}`}>{k.t}</span>))}</>; }
+function Code({ text, e }: { text: string; e: string }) { const rules = rulesFor(e === "Makefile" ? "Makefile" : `f.${e}`); return <>{highlightLine(text, rules).map((k, i) => (k.k === "txt" ? k.t : <span key={i} className={`s-${k.k}`}>{k.t}</span>))}</>; }
 export function DiffView({ file }: { file: string }) {
   const t = useTau(); const c = useChanges(t.project.id).find((x) => x.path === file);
   const ref = useRef<HTMLDivElement>(null); const [wide, setWide] = useState(true);
@@ -241,17 +272,26 @@ export function DocumentView() {
   const [ask, setAsk] = useState(false); const [saveAs, setSaveAs] = useState<string | null>(null);
   const pre = useRef<HTMLPreElement>(null); const gut = useRef<HTMLDivElement>(null);
   const marks = useMarks(p.id); const changed = !!marks[file];
+  // Auto save after a pause in typing. Never on production hosts or read-only files, and it stops after a failed save.
+  const auto = prefValue<string>(t.prefs, "files.autoSave") !== "off" && !ro && h.env !== "production" && doc?.mode === "file";
+  const [savedAt, setSavedAt] = useState<string | null>(null); const [caret, setCaret] = useState({ ln: 1, col: 1 });
+  const saveRef = useRef<(quiet?: boolean) => boolean>(() => false);
+  useEffect(() => {
+    if (!auto || !dirty || edit?.error) return;
+    const id = setTimeout(() => saveRef.current(true), 900); return () => clearTimeout(id);
+  }, [auto, dirty, edit?.text, edit?.error]);
   if (!doc) return null;
   const e = ext(baseName(file)); const lines = text.split("\n");
   const leave = () => { t.setDoc(null); setTimeout(() => (document.querySelector(".td-pane.focused .td-terminal-input input, .td-terminal-input input") as HTMLInputElement | null)?.focus(), 30); };
   const close = () => (doc.mode === "file" && closeGuard(edit, saved) === "ask" ? setAsk(true) : leave());
-  const save = () => {
+  const save = (quiet = false) => {
     if (!edit || ro) return false;
     const r = trySave(edit, saveDenied[key]);
     t.setEdits((m) => ({ ...m, [key]: r.edit }));
-    if (r.saved !== undefined) { t.setSavedText((m) => ({ ...m, [key]: r.saved! })); t.setEdits((m) => { const { [key]: _x, ...rest } = m; return rest; }); t.toast(`Saved ${baseName(file)} on ${h.kind === "local" ? "This computer" : h.name}`); return true; }
+    if (r.saved !== undefined) { t.setSavedText((m) => ({ ...m, [key]: r.saved! })); t.setEdits((m) => { const { [key]: _x, ...rest } = m; return rest; }); setSavedAt(new Date().toTimeString().slice(0, 5)); if (!quiet) t.toast(`Saved ${baseName(file)} on ${h.kind === "local" ? "This computer" : h.name}`); return true; }
     return false;
   };
+  saveRef.current = save;
   const doSaveAs = () => {
     if (saveAs === null || !edit) return;
     const dir = file.split("/").slice(0, -1).join("/"); const err = nameError(listAt(root, dir), saveAs.trim()); if (err) return;
@@ -271,17 +311,22 @@ export function DocumentView() {
       <div className="td-doc-head">
         <button className="td-doc-back" onClick={close} aria-label="Back to terminal" data-tip="Back to terminal"><ArrowLeft /></button>
         <nav className="td-doc-crumbs" aria-label="File location"><span>{h.kind === "local" ? "This computer" : h.name}</span><ChevronRight /><span>{p.name}</span>{crumbs.map((c, i) => <span key={i} className={cx(i === crumbs.length - 1 && "cur")}><ChevronRight />{c}</span>)}</nav>
-        <span className="td-doc-state">{doc.mode === "diff" ? <span className="td-dim">Working tree ↔ HEAD</span> : ro ? <span className="td-dim">Read-only</span> : saveErr ? <span className="td-red">Not saved</span> : dirty ? <span className="td-doc-dirty"><span className="td-unsaved" aria-hidden />Unsaved</span> : <span className="td-dim">Saved</span>}</span>
+        <span className="td-doc-state">{doc.mode === "diff" ? <span className="td-dim">Working tree ↔ HEAD</span>
+          : ro ? <span className="td-pill">Read-only</span>
+          : saveErr ? <span className="td-pill err"><AlertTriangle />Not saved</span>
+          : dirty ? (auto ? <span className="td-pill busy"><RefreshCw className="td-spin" />Saving</span> : <span className="td-pill warn"><span className="td-unsaved" aria-hidden />Unsaved</span>)
+          : <span className="td-pill ok" data-tip={auto ? "Auto save is on" : undefined}><CircleCheck />{savedAt ? `Saved ${savedAt}` : "Saved"}</span>}
+          {doc.mode === "file" && !ro && h.env === "production" && <span className="td-pill prod" data-tip="Production hosts never auto save">Manual save</span>}</span>
         <span className="td-doc-acts">
           <button aria-label="Reveal in tree" data-tip="Reveal in tree" onClick={() => { t.setInspector("Files"); t.setInspectorOpen(true); setTimeout(() => window.dispatchEvent(new CustomEvent("tau:reveal-file", { detail: file })), 30); }}><LocateFixed /></button>
-          {doc.mode === "file" ? (changed && <button onClick={() => t.openDiff(file)}>View diff</button>) : node && <button onClick={() => t.setDoc({ mode: "file", file })}>Open file</button>}
-          {doc.mode === "file" && !ro && <button className="td-primary" disabled={!dirty} data-reason="No unsaved changes" onClick={save}>Save <kbd>{shortcutLabel("save", t.platform)}</kbd></button>}
+          {doc.mode === "file" ? (changed && <button className="td-doc-diff" onClick={() => t.openDiff(file)}><FileDiff />View diff</button>) : node && <button className="td-doc-diff" onClick={() => t.setDoc({ mode: "file", file })}>Open file</button>}
+          {doc.mode === "file" && !ro && !auto && <button className="td-primary" disabled={!dirty} data-reason="No unsaved changes" onClick={() => save()}>Save <kbd>{shortcutLabel("save", t.platform)}</kbd></button>}
           <button aria-label="Close" data-tip="Close and return to the terminal" onClick={close}><X /></button>
         </span>
       </div>
       {doc.mode === "file" && ro && <div className="td-doc-banner" role="note"><AlertTriangle />{ro}</div>}
       {doc.mode === "file" && saveErr && <div className="td-doc-banner err" role="alert"><AlertTriangle /><span>{saveErr}. Your edits are kept.</span>
-        {saveAs === null ? <><button onClick={save}>Retry</button><button onClick={() => setSaveAs(`${baseName(file)}.vinh`)}>Save as…</button></>
+        {saveAs === null ? <><button onClick={() => save()}>Retry</button><button onClick={() => setSaveAs(`${baseName(file)}.vinh`)}>Save as…</button></>
           : <><input aria-label="Save as name" autoFocus value={saveAs} onChange={(ev) => setSaveAs(ev.target.value)} onKeyDown={(ev) => { if (ev.key === "Enter") doSaveAs(); if (ev.key === "Escape") { ev.stopPropagation(); setSaveAs(null); } }} />{saveAsErr && <span className="td-field-err">{saveAsErr}</span>}<button className="td-primary" disabled={!!saveAsErr} onClick={doSaveAs}>Save</button><button onClick={() => setSaveAs(null)}>Cancel</button></>}
       </div>}
       {doc.mode === "diff" ? <div className="td-doc-body"><DiffView file={file} /></div>
@@ -293,9 +338,18 @@ export function DocumentView() {
             <pre ref={pre} aria-hidden className="td-code-hl">{lines.map((l, i) => <div key={i}><Code text={l || " "} e={e} /></div>)}</pre>
             {!ro && <textarea className="td-code-input" aria-label={`Edit ${file}`} spellCheck={false} value={text}
               onChange={(ev) => t.setEdits((m) => ({ ...m, [key]: { text: ev.target.value, ...(m[key]?.error ? { error: m[key]!.error } : {}) } }))}
+              onKeyDown={(ev) => {
+                const el = ev.currentTarget; const unit = " ".repeat(Number(prefValue<string>(t.prefs, "files.tabSize") ?? "2") || 2);
+                const put = (ins: string, caretAt: number, from = el.selectionStart, to = el.selectionEnd) => { const next = el.value.slice(0, from) + ins + el.value.slice(to); t.setEdits((m) => ({ ...m, [key]: { text: next } })); requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = from + caretAt; }); };
+                if (ev.key === "Enter" && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) { ev.preventDefault(); const r = enterIndent(el.value, el.selectionStart, unit, languageOf(file)); put(r.insert, r.caret); }
+                else if (ev.key === "Tab" && !ev.shiftKey && el.selectionStart === el.selectionEnd) { ev.preventDefault(); put(unit, unit.length); }
+                else if (ev.key === "Tab" && ev.shiftKey) { ev.preventDefault(); const ls = el.value.lastIndexOf("\n", el.selectionStart - 1) + 1; const lead = /^ */.exec(el.value.slice(ls))![0].length; const n = Math.min(lead, unit.length); if (n) { const cur = el.selectionStart; put("", 0, ls, ls + n); requestAnimationFrame(() => { el.selectionStart = el.selectionEnd = Math.max(ls, cur - n); }); } }
+              }}
+              onSelect={(ev) => { const el = ev.currentTarget; const before = el.value.slice(0, el.selectionStart); const ln = before.split("\n").length; setCaret({ ln, col: el.selectionStart - before.lastIndexOf("\n") }); }}
               onScroll={(ev) => { if (pre.current) { pre.current.scrollTop = ev.currentTarget.scrollTop; pre.current.scrollLeft = ev.currentTarget.scrollLeft; } if (gut.current) gut.current.scrollTop = ev.currentTarget.scrollTop; }} />}
           </div>
         </div>)}
+      {doc.mode === "file" && !unknown && <div className="td-doc-status" aria-label="Editor status"><span>{languageOf(file)}</span><span>Ln {caret.ln}, Col {caret.col}</span><span>{lines.length} lines</span><span>Spaces: {prefValue<string>(t.prefs, "files.tabSize") ?? "2"}</span><span>UTF-8</span><span>LF</span>{auto && <span className="td-doc-status-auto">Auto save</span>}</div>}
       {ask && createPortal(<Dialog size="sm" title={`Unsaved changes in ${baseName(file)}`} description={`${h.kind === "local" ? "This computer" : h.name}: ${file}`} onClose={() => setAsk(false)}
         footer={<><button data-autofocus onClick={() => setAsk(false)}>Keep editing</button><button className="td-danger" onClick={() => { t.setEdits((m) => { const { [key]: _x, ...rest } = m; return rest; }); setAsk(false); leave(); }}>Discard</button><button className="td-primary" onClick={() => { const ok = save(); setAsk(false); if (ok) leave(); }}>Save and close</button></>}>
         <p>Closing without saving drops your edits. If saving fails, the editor stays open with your text.</p>

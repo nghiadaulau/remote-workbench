@@ -3,6 +3,7 @@ import { CancelAgent } from "./agents-ui";
 import { canCancel } from "./agents";
 import { Ellipsis as Ellipsis, CircleStop, FileDiff, BrandMark, FolderPlus } from "./icons";
 import { forgeMark, osMark } from "./brand";
+import { browse, loadHistory, nextWord, remember, saveHistory, suggestion } from "./suggest";
 import { ProjectDialog, RemoveProjectDialog, RowMenu, hostMenuItems, projectMenuItems, useRowMenu } from "./tree-menu";
 import { originTip, projectMarkers, tabOrigin } from "./projects-logic";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -473,14 +474,25 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
 }
 
 /* ---------- Terminal pane ---------- */
+/** A few commands each mock host has run before, so suggestions show from the first keystroke. */
+const SEED_HISTORY: Record<string, string[]> = {
+  local: ["git status", "pnpm dev", "code .", "Get-ChildItem"],
+  "dev-box": ["git status", "git checkout -b fix/auth-refresh", "pnpm test -- src/auth", "pnpm test", "docker compose up -d postgres", "git push -u origin fix/auth-refresh"],
+  "gpu-lab": ["nvidia-smi", "python train.py --config configs/distill.yaml", "tail -f logs/train.log", "tmux attach -t train"],
+  "prod-web": ["systemctl status storefront", "journalctl -u storefront -n 200", "df -h"],
+};
+
 export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
   const t = useTau();
   const [val, setVal] = useState("");
-  const [hist, setHist] = useState<string[]>([]);
   const end = useRef<HTMLDivElement>(null);
   const found = t.findPane(pane.id);
   const p = found ? t.projects.find((x) => x.id === found.tab.projectId)! : t.project;
   const h = t.hosts.find((x) => x.id === p.hostId)!;
+  // Shell history per host, saved on this device; agent prompts keep their own short list.
+  const [hist, setHist] = useState<string[]>(() => (pane.kind === "shell" ? loadHistory(h.id, SEED_HISTORY[h.id] ?? []) : []));
+  const [at, setAt] = useState<number | null>(null); const [prefix, setPrefix] = useState("");
+  const ghost = pane.kind === "shell" && at === null ? suggestion(val, hist) : "";
   const down = h.status !== "connected";
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [pane.lines.length, pane.question]);
   const draft = t.drafts[pane.id];
@@ -488,7 +500,7 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
   const submit = () => {
     if (pane.kind === "agent") { t.sendToAgent(pane.id, val); setVal(""); return; }
     const r = t.runCommand(pane.id, val);
-    if (r === "ok") { if (val.trim()) setHist((x) => [...x, val]); setVal(""); }
+    if (r === "ok") { if (val.trim()) setHist((x) => { const n = remember(x, val); saveHistory(h.id, n); return n; }); setVal(""); setAt(null); }
   };
   return (<>
     {down && <div className="td-pane-cached" role="status"><LockKeyhole aria-hidden /><span>Cached{h.lastSeen ? ` at ${h.lastSeen}` : ""}. Input is locked until {h.name} reconnects and sends a fresh screen.</span></div>}
@@ -496,9 +508,9 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       {pane.lines.map((l, i) => {
         if (l.k === "rule") return <div key={i} className="td-rule" />;
         if (l.k === "title") return <div key={i} className="td-cli-title">{l.t}</div>;
-        if (l.k === "user") return <p key={i} className="td-prompt" style={{ fontFamily: "var(--font-sans)" }}>{l.t}</p>;
+        if (l.k === "user") return <span key={i} className="td-line td-cli-user">{l.t}</span>;
         if (l.k === "prompt") { const ls = l.t.split("\n"); const [pr, rest] = splitPrompt(ls.pop() ?? ""); return <span key={i} className="td-line">{ls.map((x, j) => <span key={j} className="td-terminal-muted" style={{ display: "block" }}>{x}</span>)}<span className="td-green">{pr}</span>{rest}</span>; }
-        if (l.k === "out" && l.t.includes("\n")) return <p key={i} style={{ fontFamily: "var(--font-sans)", whiteSpace: "pre-line" }}>{l.t}</p>;
+        if (l.k === "out" && l.t.includes("\n")) return <span key={i} className="td-line" style={{ whiteSpace: "pre-wrap" }}>{l.t}</span>;
         if (l.k === "ok") return <span key={i} className="td-line"><span className="td-green">{l.t.slice(0, 1)}</span>{l.t.slice(1)}</span>;
         return <span key={i} className={cx("td-line", l.k)}>{l.t}</span>;
       })}
@@ -512,8 +524,24 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
         {pane.kind === "shell" && promptFor(h.id, p.path, pane.shell ?? "bash", h).includes("\n") && <div className="td-terminal-muted">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n")[0]}</div>}
         <div className="td-terminal-input">
           <span className="td-prompt">{pane.kind === "agent" ? "❯ " : <span className="td-green">{(promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").pop() ?? "") + " "}</span>}</span>
-          <input aria-label={`Input for ${pane.title} on ${h.name}`} value={val} onChange={(e) => setVal(e.target.value)}
-            onKeyDown={(e) => { if (e.key === "Enter") submit(); if (e.key === "ArrowUp" && hist.length) { e.preventDefault(); setVal(hist[hist.length - 1]!); } if (e.key === "c" && e.ctrlKey) { setVal(""); } }} />
+          <span className="td-ti-wrap">
+            <input aria-label={`Input for ${pane.title} on ${h.name}`} aria-describedby={ghost ? `ghost-${pane.id}` : undefined} value={val} spellCheck={false} autoComplete="off" onChange={(e) => { setVal(e.target.value); setAt(null); }}
+              onKeyDown={(e) => {
+                const el = e.currentTarget; const atEnd = el.selectionStart === val.length && el.selectionEnd === val.length;
+                if (e.key === "Enter") { submit(); return; }
+                if (e.key === "c" && e.ctrlKey) { setVal(""); setAt(null); return; }
+                if (ghost && atEnd && (e.key === "ArrowRight" || e.key === "End" || e.key === "Tab") && !e.ctrlKey) { e.preventDefault(); setVal(val + ghost); return; }
+                if (ghost && atEnd && e.key === "ArrowRight" && e.ctrlKey) { e.preventDefault(); setVal(val + nextWord(ghost)); return; }
+                if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                  if (!hist.length) return; e.preventDefault();
+                  const pre = at === null ? val : prefix; const r = browse(hist, pre, at ?? hist.length, e.key === "ArrowUp" ? -1 : 1);
+                  if (!r) return; if (at === null) setPrefix(val); setAt(r.at === hist.length ? null : r.at); setVal(r.cmd);
+                }
+                if (e.key === "Escape" && at !== null) { e.preventDefault(); setVal(prefix); setAt(null); }
+              }} />
+            {ghost && <span className="td-ghost" aria-hidden><span className="td-ghost-typed">{val}</span>{ghost}</span>}
+            {ghost && <span id={`ghost-${pane.id}`} className="td-sr">Suggestion: {val + ghost}. Press Right arrow to accept.</span>}
+          </span>
         </div>
       </>)}
       <div ref={end} />

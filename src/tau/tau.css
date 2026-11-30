@@ -1934,3 +1934,140 @@
 .tm .td-top .td-palette-btn:hover{border-color:var(--tm-line-strong)!important;color:var(--tm-text)!important}
 .tm .td-top .td-palette-btn kbd{background:none;padding:0 2px;color:var(--tm-dim)}
 .tm .td-primary kbd,.tm .td-danger kbd,.tm .td-dialog-foot button kbd{background:rgb(255 255 255 / .18);color:inherit;opacity:1}
+
+/* ---------- Files: a code-browser tree (VS Code / JetBrains) ---------- */
+.tm{--fi-ts:oklch(0.72 0.12 250);--fi-js:oklch(0.82 0.13 92);--fi-rs:oklch(0.72 0.13 45);--fi-py:oklch(0.74 0.1 230);--fi-json:oklch(0.8 0.11 85);--fi-key:oklch(0.8 0.1 80);--git-m:oklch(0.8 0.11 80);--git-a:oklch(0.76 0.12 150);--git-d:oklch(0.72 0.13 22);--git-new:oklch(0.72 0.11 40)}
+:root[data-theme="light"] .tm{--fi-ts:oklch(0.5 0.15 250);--fi-js:oklch(0.62 0.14 85);--fi-rs:oklch(0.55 0.15 45);--fi-py:oklch(0.5 0.12 230);--fi-json:oklch(0.6 0.13 75);--fi-key:oklch(0.58 0.12 75);--git-m:oklch(0.58 0.13 70);--git-a:oklch(0.52 0.13 150);--git-d:oklch(0.55 0.17 25);--git-new:oklch(0.55 0.13 40)}
+.tm .td-fh{display:grid;gap:2px;padding:10px 12px 8px;border:0}
+.tm .td-fh-top{display:flex;align-items:center;gap:8px;min-width:0}
+.tm .td-fh-top>strong{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--tm-text);min-width:0}
+.tm .td-fh-top .td-tree-branch,.tm .td-ch-head .td-tree-branch{margin-left:auto;display:inline-flex;align-items:center;gap:4px;max-width:60%;padding:1px 6px;border-radius:4px;background:var(--tm-hover);font-family:var(--font-mono);font-size:var(--fs-2xs);color:var(--tm-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm .td-fh-top .td-tree-branch svg,.tm .td-ch-head .td-tree-branch svg{width:11px;height:11px;flex-shrink:0}
+.tm .td-fh-norepo{margin-left:auto;font-size:var(--fs-2xs)}
+.tm .td-fh-path{display:flex;align-items:center;min-width:0;overflow:hidden;font-family:var(--font-mono);font-size:var(--fs-2xs);color:var(--tm-dim);white-space:nowrap}
+.tm .td-fh-path>span{display:inline-flex;align-items:center}
+.tm .td-fh-path svg{width:10px;height:10px;margin:0 1px}
+.tm .td-fh-path .cur{color:var(--tm-muted)}
+.tm .td-fh-listed{font-size:var(--fs-2xs)}
+.tm .td-tree-wrap .td-tree-tools{display:flex;align-items:center;gap:2px;padding:0 8px 8px;border-bottom:1px solid var(--tm-line)}
+.tm .td-tree-wrap .td-tree-tools .td-search{flex:1;height:28px;min-height:0;margin:0 4px 0 0;padding:0 8px;border:1px solid var(--tm-line);border-radius:var(--r-sm);background:var(--tm-pane)}
+.tm .td-tree-wrap .td-tree-tools .td-search:focus-within{border-color:var(--tm-muted)}
+.tm .td-tree-wrap .td-tree-tools .td-search input{border:0;background:none;padding:0;height:26px;font-size:var(--fs-sm)}
+.tm .td-tree-wrap .td-tree-tools .td-search svg{width:13px;height:13px}
+.tm .td-tree-wrap .td-tree-tools>button{width:26px;height:26px;min-height:0;padding:0!important;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--tm-muted)}
+.tm .td-tree-wrap .td-tree-tools>button:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-tree-wrap .td-tree-tools>button svg{width:14px;height:14px}
+.tm .td-tree-wrap .td-tree{padding:4px 6px}
+.tm .td-tree-wrap .td-tree-row{position:relative;display:flex;align-items:center;gap:6px;height:24px;min-height:0;border-radius:4px;font-size:13px;color:var(--tm-text-2);cursor:default}
+.tm .td-tree-wrap .td-tree-row:hover{background:var(--tm-hover)}
+.tm .td-tree-wrap .td-tree-row.selected{background:var(--tm-select);color:var(--tm-text)}
+.tm .td-tree-wrap .td-tree-row.is-open:not(.selected) .td-tree-name{color:var(--tm-text)}
+.tm .td-tree-wrap .td-tree-row.hidden-file{opacity:.6}
+.tm .td-tree-wrap .td-tg{position:absolute;top:0;bottom:0;width:1px;background:var(--tm-line);opacity:0;transition:opacity var(--dur-fast) var(--ease)}
+.tm .td-tree-wrap .td-tree:hover .td-tg{opacity:.8}
+.tm .td-tree-wrap .td-tree-chev{width:14px;display:inline-grid;place-items:center;flex-shrink:0;margin-right:-2px}
+.tm .td-tree-wrap .td-tree-chev svg{width:12px;height:12px;color:var(--tm-dim);transition:transform var(--dur-fast) var(--ease)}
+.tm .td-tree-wrap .td-tree-chev svg.open{transform:rotate(90deg)}
+.tm .td-tree-wrap .td-tree-row>svg{width:15px;height:15px;flex-shrink:0;color:var(--tm-muted)}
+.tm .td-fi.fi-ts{color:var(--fi-ts)!important}.tm .td-fi.fi-js{color:var(--fi-js)!important}.tm .td-fi.fi-rs{color:var(--fi-rs)!important}.tm .td-fi.fi-py{color:var(--fi-py)!important}.tm .td-fi.fi-json{color:var(--fi-json)!important}.tm .td-fi.fi-key{color:var(--fi-key)!important}
+.tm .td-tree-wrap .td-tree-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tm .n-M,.tm .n-R{color:var(--git-m)!important}.tm .n-A{color:var(--git-a)!important}.tm .n-D{color:var(--git-d)!important;text-decoration:line-through;text-decoration-color:color-mix(in oklch,var(--git-d) 60%,transparent)}.tm .n-U{color:var(--git-d)!important}.tm .n-new{color:var(--git-new)!important}
+.tm .td-tree-wrap .n-dir{color:color-mix(in oklch,var(--git-m) 70%,var(--tm-text-2))}
+.tm .td-git{font-style:normal;font-family:var(--font-mono);font-size:var(--fs-2xs);font-weight:var(--fw-semibold);width:14px;text-align:center;flex-shrink:0;background:none!important;border:0!important;padding:0!important}
+.tm .td-git.g-M,.tm .td-git.g-R{color:var(--git-m)}.tm .td-git.g-A{color:var(--git-a)}.tm .td-git.g-D,.tm .td-git.g-U{color:var(--git-d)}.tm .td-git.g-new{color:var(--git-new)}
+.tm .td-tree-wrap .td-git-agg{min-width:0;height:auto;padding:0 2px!important;border:0!important;background:none!important;font-family:var(--font-mono);font-size:var(--fs-2xs);color:color-mix(in oklch,var(--git-m) 75%,var(--tm-muted))}
+.tm .td-tree-wrap .td-tree-more{width:20px;height:20px;min-height:0;padding:0!important;display:grid;place-items:center;border-radius:4px;color:var(--tm-dim);opacity:0}
+.tm .td-tree-wrap .td-tree-row:hover .td-tree-more,.tm .td-tree-wrap .td-tree-row:focus-within .td-tree-more{opacity:1}
+.tm .td-tree-wrap .td-tree-more svg{width:13px;height:13px}
+
+/* ---------- Changes: grouped like JetBrains Commit and VS Code Source Control ---------- */
+.tm .td-ch{display:flex;flex-direction:column;min-height:0;height:100%}
+.tm .td-ch-head{display:flex;align-items:center;gap:8px;padding:10px 8px 2px 12px}
+.tm .td-ch-head>strong{font-size:var(--fs-sm);font-weight:var(--fw-semibold);color:var(--tm-text)}
+.tm .td-ch-head .td-tree-branch{margin-left:0;flex:0 1 auto;min-width:0}
+.tm .td-ch-tools{margin-left:auto;display:flex;gap:2px;flex-shrink:0}
+.tm .td-ch-tools button{width:24px;height:24px;min-height:0;padding:0!important;display:grid;place-items:center;border-radius:var(--r-sm);color:var(--tm-muted)}
+.tm .td-ch-tools button:hover:not(:disabled){background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-ch-tools button:disabled{opacity:.4}
+.tm .td-ch-tools svg{width:14px;height:14px}
+.tm .td-ch-sum{display:flex;align-items:center;padding:2px 12px 8px;font-size:var(--fs-xs);color:var(--tm-muted);border-bottom:1px solid var(--tm-line)}
+.tm .td-ch-n{margin-left:auto;display:inline-flex;gap:6px;font-family:var(--font-mono);font-size:var(--fs-2xs);flex-shrink:0}
+.tm .td-ch-list{flex:1;min-height:0;overflow-y:auto;padding:4px 6px}
+.tm .td-ch-group+.td-ch-group{margin-top:4px}
+.tm .td-ch-ghead{display:flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 2px;border-radius:4px}
+.tm .td-ch-ghead:hover{background:var(--tm-hover)}
+.tm .td-ch-ghead>input{order:-1;margin-left:4px}
+.tm .td-ch-gtoggle{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:28px;min-height:0;padding:0!important;background:none;color:var(--tm-text);font-size:var(--fs-xs);font-weight:var(--fw-semibold);text-align:left}
+.tm .td-ch-gtoggle svg{width:12px;height:12px;color:var(--tm-dim);transition:transform var(--dur-fast) var(--ease)}
+.tm .td-ch-gtoggle svg.open{transform:rotate(90deg)}
+.tm .td-ch-count{padding:0 6px;border-radius:999px;background:var(--tm-hover);font-size:var(--fs-2xs);font-weight:var(--fw-medium);color:var(--tm-muted);line-height:16px}
+.tm .cg-conflicts .td-ch-gtoggle>span:first-of-type{color:var(--git-d)}
+.tm .cg-unversioned .td-ch-gtoggle>span:first-of-type{color:var(--git-new)}
+.tm .td-ch-row{display:flex;align-items:center;gap:6px;height:26px;padding:0 6px 0 24px;border-radius:4px}
+.tm .td-ch-row:hover{background:var(--tm-hover)}
+.tm .td-ch-row.selected{background:var(--tm-select)}
+.tm .td-ch-row>input,.tm .td-ch-row>.td-ch-hint{order:-1}
+.tm .td-ch-row .td-change-open{flex:1;min-width:0;display:flex;align-items:center;gap:6px;height:26px;min-height:0;padding:0!important;background:none;text-align:left;font-size:13px}
+.tm .td-ch-row .td-change-open>svg{width:15px;height:15px;flex-shrink:0;color:var(--tm-muted)}
+.tm .td-ch-name{flex-shrink:0;max-width:60%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--tm-text-2)}
+.tm .td-ch-dir{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:var(--fs-2xs);color:var(--tm-dim)}
+.tm .td-ch-hint{font-size:var(--fs-2xs);color:var(--git-d);width:15px;overflow:hidden;white-space:nowrap}
+.tm .td-ch-commit{border-top:1px solid var(--tm-line);padding:10px 12px 12px;display:grid;gap:8px}
+.tm .td-ch-commit textarea{width:100%;min-height:64px;resize:vertical;padding:8px 10px;border:1px solid var(--tm-line);border-radius:var(--r-sm);background:var(--tm-pane);color:var(--tm-text);font-size:var(--fs-sm);font-family:var(--font-sans)}
+.tm .td-ch-commit textarea:focus{border-color:var(--tm-muted);outline:none}
+.tm .td-ch-commit-row{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:var(--fs-xs)}
+.tm .td-ch-commit-row .td-primary{width:auto;margin:0}
+
+/* Terminal autosuggestion: typed text stays, the rest of the suggestion shows dim behind the caret. */
+.tm .td-ti-wrap{position:relative;flex:1;min-width:0;display:flex}
+.tm .td-ti-wrap>input{position:relative;z-index:1;flex:1;background:transparent}
+.tm .td-ghost{position:absolute;left:0;top:0;bottom:0;display:flex;align-items:center;white-space:pre;pointer-events:none;color:var(--tm-dim);font:inherit;overflow:hidden}
+.tm .td-ghost-typed{visibility:hidden}
+.tm .td-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- Syntax colours (highlight.ts). One palette, each language picks its own token kinds. ---------- */
+.tm{--syn-kw:oklch(0.76 0.12 305);--syn-type:oklch(0.8 0.1 185);--syn-fn:oklch(0.8 0.1 245);--syn-str:oklch(0.8 0.11 145);--syn-num:oklch(0.8 0.11 60);--syn-com:oklch(0.6 0.012 250);--syn-const:oklch(0.78 0.12 40);--syn-prop:oklch(0.82 0.08 220);--syn-dec:oklch(0.84 0.12 95);--syn-op:oklch(0.72 0.03 250);--syn-head:oklch(0.8 0.11 245);--syn-var:oklch(0.8 0.1 25)}
+:root[data-theme="light"] .tm{--syn-kw:oklch(0.48 0.17 305);--syn-type:oklch(0.5 0.1 190);--syn-fn:oklch(0.48 0.15 255);--syn-str:oklch(0.48 0.13 145);--syn-num:oklch(0.55 0.14 55);--syn-com:oklch(0.58 0.012 250);--syn-const:oklch(0.55 0.16 40);--syn-prop:oklch(0.48 0.1 230);--syn-dec:oklch(0.55 0.13 85);--syn-op:oklch(0.48 0.02 250);--syn-head:oklch(0.45 0.16 255);--syn-var:oklch(0.52 0.16 25)}
+.tm .s-kw{color:var(--syn-kw)}.tm .s-type{color:var(--syn-type)}.tm .s-fn{color:var(--syn-fn)}.tm .s-str{color:var(--syn-str)}.tm .s-num{color:var(--syn-num)}
+.tm .s-com{color:var(--syn-com);font-style:italic}.tm .s-const{color:var(--syn-const)}.tm .s-prop{color:var(--syn-prop)}.tm .s-dec{color:var(--syn-dec)}
+.tm .s-op{color:var(--syn-op)}.tm .s-head{color:var(--syn-head);font-weight:var(--fw-semibold)}.tm .s-tag{color:var(--syn-kw)}.tm .s-attr{color:var(--syn-type)}.tm .s-var{color:var(--syn-var)}
+.tm .td-code-hl,.tm .td-code-input,.tm .td-code-gutter{line-height:1.6}
+.tm .td-code-gutter span{color:var(--tm-dim)}
+
+/* ---------- Editor head: state pill, View diff with an icon, Save only when saving by hand ---------- */
+.tm .td-doc-state{display:inline-flex;align-items:center;gap:6px}
+.tm .td-pill{display:inline-flex;align-items:center;gap:5px;height:22px;padding:0 8px;border-radius:999px;font-size:var(--fs-2xs);font-weight:var(--fw-medium);white-space:nowrap;background:var(--tm-hover);color:var(--tm-muted)}
+.tm .td-pill svg{width:12px;height:12px}
+.tm .td-pill.ok{color:var(--git-a);background:color-mix(in oklch,var(--git-a) 14%,transparent)}
+.tm .td-pill.warn{color:var(--git-m);background:color-mix(in oklch,var(--git-m) 14%,transparent)}
+.tm .td-pill.warn .td-unsaved{background:currentColor}
+.tm .td-pill.busy{color:var(--tm-muted)}
+.tm .td-pill.err{color:var(--git-d);background:color-mix(in oklch,var(--git-d) 14%,transparent)}
+.tm .td-pill.prod{color:var(--tm-red);background:color-mix(in oklch,var(--tm-red) 12%,transparent)}
+.tm .td-spin{animation:td-spin 1s linear infinite}
+@keyframes td-spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.tm .td-spin{animation:none}}
+.tm .td-doc-head .td-doc-diff{gap:6px;background:var(--tm-elev)!important;border:1px solid var(--tm-line-strong)!important;color:var(--tm-text)!important;font-weight:var(--fw-medium)}
+.tm .td-doc-head .td-doc-diff:hover{background:var(--tm-select)!important}
+.tm .td-doc-head .td-doc-diff svg{width:14px;height:14px;color:var(--git-m)}
+.tm .td-doc-status{display:flex;align-items:center;gap:14px;height:24px;padding:0 12px;border-top:1px solid var(--tm-line);font-size:var(--fs-2xs);color:var(--tm-dim);flex-shrink:0;white-space:nowrap;overflow:hidden}
+.tm .td-doc-status>span:first-child{color:var(--tm-muted)}
+.tm .td-doc-status-auto{margin-left:auto;color:var(--git-a)}
+
+/* ---------- Files tree, with colour: folders amber, open folders brighter, file types tinted ---------- */
+.tm{--fi-folder:oklch(0.8 0.12 80);--fi-md:oklch(0.74 0.08 230);--fi-cfg:oklch(0.74 0.06 160);--fi-sh:oklch(0.76 0.12 140)}
+:root[data-theme="light"] .tm{--fi-folder:oklch(0.66 0.14 75);--fi-md:oklch(0.5 0.1 230);--fi-cfg:oklch(0.5 0.08 160);--fi-sh:oklch(0.5 0.13 140)}
+.tm .td-tree-wrap .td-tree-row>svg.lucide-folder,.tm .td-tree-wrap .td-tree-row>svg:nth-of-type(1):not(.td-fi){color:var(--fi-folder)}
+.tm .td-fi.fi-md{color:var(--fi-md)!important}.tm .td-fi.fi-cfg{color:var(--fi-cfg)!important}.tm .td-fi.fi-sh{color:var(--fi-sh)!important}
+.tm .td-tree-wrap .td-tree-row[aria-expanded="true"]>.td-tree-name{color:var(--tm-text)}
+.tm .td-tree-wrap .td-tree-row>svg.td-folder{color:var(--fi-folder)}
+/* Mock agent output stays terminal text: monospace, the CLI's own plain colours, nothing drawn by Tauminus. */
+.tm .td-terminal .td-cli-user{color:var(--tm-muted)}
+.tm .td-ch-sum{gap:8px}
+.tm .td-ch-sum .td-tree-branch{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:55%;padding:1px 6px;border-radius:4px;background:var(--tm-hover);font-family:var(--font-mono);font-size:var(--fs-2xs);color:var(--tm-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tm .td-ch-sum .td-tree-branch svg{width:11px;height:11px;flex-shrink:0}
+.tm .td-ch-sum>span:nth-child(2){white-space:nowrap}
+.tm .td-ch-name{flex:0 1 auto;min-width:0;max-width:none}
+.tm .td-ch-dir{flex:1 1 0}
+.tm .td-ch-row .td-change-open{overflow:hidden}
+.tm .td-ch-gtoggle:hover{background:none!important}

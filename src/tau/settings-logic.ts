@@ -66,6 +66,7 @@ export const DEFS: SettingDef[] = [
 
   s({ id: "files.hidden", group: "files", label: "Show hidden files", desc: "Dotfiles and hidden folders in the file tree.", type: "toggle", def: false, apply: "instant", keywords: "dotfiles" }),
   s({ id: "files.open", group: "files", label: "Open files with", desc: "How a click in the tree opens a file.", type: "select", options: [["single", "Single click"], ["double", "Double click"]], def: "single", apply: "instant" }),
+  s({ id: "files.autoSave", group: "files", label: "Auto save", desc: "Saves an edited file shortly after you stop typing. Production hosts and read-only files always save by hand.", type: "select", options: [["after", "After a short delay"], ["off", "Off"]], def: "after", apply: "instant", keywords: "editor save autosave" }),
   s({ id: "files.wrap", group: "files", label: "Editor word wrap", desc: "Wrap long lines in the light editor.", type: "toggle", def: true, apply: "instant", keywords: "editor" }),
   s({ id: "files.tabSize", group: "files", label: "Editor indent", desc: "Spaces per indent level.", type: "select", options: [["2", "2"], ["4", "4"]], def: "2", apply: "instant", keywords: "editor tab" }),
   s({ id: "files.confirmDuplicate", group: "files", label: "Ask on name conflicts", desc: "Replace, Skip or Keep both per file when a transfer target exists.", type: "toggle", def: true, apply: "instant", keywords: "sftp conflict" }),

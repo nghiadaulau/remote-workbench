@@ -132,3 +132,23 @@ export function treeKey(rows: Row[], i: number, key: string): TreeAction {
 }
 /** Breadcrumb segments for a project root as the host writes it: C:\work\x → C:, work, x; ~/NLP → ~, NLP. */
 export const rootCrumbs = (root: string) => root.split(/[\\/]/).filter(Boolean);
+
+/* ---------- Changes view groups, as in JetBrains and VS Code ---------- */
+export type ChangeGroupId = "conflicts" | "staged" | "changes" | "unversioned";
+export interface ChangeLike { path: string; status: GitMark; add: number; del: number }
+export interface ChangeGroup<C extends ChangeLike> { id: ChangeGroupId; label: string; items: C[]; add: number; del: number }
+const GROUP_LABEL: Record<ChangeGroupId, string> = { conflicts: "Merge conflicts", staged: "Staged", changes: "Changes", unversioned: "Unversioned files" };
+
+/**
+ * Splits working-tree changes into Merge conflicts, Staged, Changes (tracked files) and Unversioned files (new files not
+ * staged yet). Empty groups are dropped; each group carries its own +/- totals. Items keep path order. O(n log n).
+ */
+export function changeGroups<C extends ChangeLike>(changes: C[], staged: string[]): ChangeGroup<C>[] {
+  const on = new Set(staged);
+  const pick = (c: C): ChangeGroupId => (c.status === "U" ? "conflicts" : on.has(c.path) ? "staged" : c.status === "A" ? "unversioned" : "changes");
+  const order: ChangeGroupId[] = ["conflicts", "staged", "changes", "unversioned"];
+  return order.map((id) => {
+    const items = changes.filter((c) => pick(c) === id).sort((a, b) => a.path.localeCompare(b.path));
+    return { id, label: GROUP_LABEL[id], items, add: items.reduce((n, c) => n + c.add, 0), del: items.reduce((n, c) => n + c.del, 0) };
+  }).filter((g) => g.items.length);
+}
