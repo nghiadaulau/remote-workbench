@@ -30,3 +30,9 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Agent instruction files stay local
+AGENTS.md
+CLAUDE.md
+.claude/
+.mcp.json
