@@ -1,24 +1,36 @@
 # Remote Workbench
 
-Ê có đọc được link project này không? https://github.com/nghiadaulau/remote-workbench-orbit.git
+The UI and UX reference for [Tauminus](https://github.com/KKloudTarus/tauminus): a clickable
+prototype of the desktop and phone app, with mock hosts, projects, agents and terminals. Tauminus
+implements against what this repository shows; the functional rules live in Tauminus's
+[`docs/spec.md`](https://github.com/KKloudTarus/tauminus/blob/main/docs/spec.md) and ADRs.
 
-This project was built with [Lovable](https://lovable.dev).
+Live: <https://remote-workbench.pages.dev>
 
-## Build with Lovable
+## What is here
 
-Continue developing this project in the [Lovable editor](https://lovable.dev/projects/91878851-cee4-40cf-a02e-f5efdb451bb0).
+- `src/tau/`: the prototype. Pure logic sits in `*-logic.ts` and `agents.ts`, mock data in
+  `data.ts` and `files-data.ts`, components in the `.tsx` files, design tokens in `tokens.css`.
+- `src/test/`: Vitest tests for the logic and the main flows.
+- `public/logos/`: vendor marks for agents, operating systems and forges; sources are listed in
+  `src/tau/brand.ts`.
+- `docs/ui-rules.md`: the rules every screen follows.
 
-- **Ship faster**: describe what you want to build and Lovable handles the code.
-- **Stay in sync**: every change made in Lovable is committed straight to this repository.
-- **Full ownership**: this code is yours. Push to `main` on GitHub and your changes sync back into Lovable, ready for your next prompt.
+## Run it
 
-## Development
-
-Prefer working locally? You need Node.js and npm — [install with nvm](https://github.com/nvm-sh/nvm#installing-and-updating).
+Node 24 and npm:
 
 ```sh
-git clone <this-repository-url>
-cd <repository-name>
-npm i
-npm run dev
+npm install
+npm run dev        # http://localhost:8080
+npm test           # Vitest
+npx tsc --noEmit   # types
+npm run build      # .output/public (assets) and .output/server (Cloudflare Worker)
 ```
+
+## Deploy
+
+The build is a TanStack Start app with SSR, bundled by Nitro as a Cloudflare module Worker. To
+publish it on Cloudflare Pages, put `.output/public` in a folder and `.output/server` in its
+`_worker.js/` directory with an `index.js` that re-exports `index.mjs`, then run
+`wrangler pages deploy` with the `nodejs_compat` flag.
