@@ -1,14 +1,15 @@
 import { plural } from "./copy";
 import { WindowSwitcher } from "./parts";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Columns2, Copy, GitBranch, LayoutTemplate, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Settings2 as SettingsIcon, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
+import { Pin, Columns2, Copy, GitBranch, LayoutTemplate, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Settings2 as SettingsIcon, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { GoneBanner, StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
 import { value as prefValue } from "./settings-logic";
-import { NeedsPopover, TabStatus, TabMenu, Rail, DocumentView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, TabOrigin, Tooltips, cx } from "./parts";
-import { ShareMarks } from "./share";
+import { NeedsPopover, TabStatus, TabMenu, Rail, FileView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, TabName, TabOrigin, Tooltips, cx } from "./parts";
+import { docPath, docSuffixes, hostFilePath, isSessionTab } from "./tabs-logic";
+import { ShareBar, ShareMark, ShareStatus } from "./share";
 import { connectionOf } from "./agents";
 import { HostTools, RunningWork } from "./tools";
 import { Palette } from "./palette";
@@ -21,27 +22,32 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
   // The strip scrolls by itself; the selected tab is kept in view.
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { scroller.current?.querySelector<HTMLElement>(".td-tab-wrap.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [t.tab?.id]);
+  const sfx = docSuffixes(t.projectTabs); const win = t.host.os.toLowerCase().includes("windows");
   return (<>
     <div className="td-tabs">
       <div className="td-tab-scroll" role="tablist" aria-label="Host sessions" ref={scroller} onWheel={(e) => { const el = e.currentTarget; if (Math.abs(e.deltaY) > Math.abs(e.deltaX) && el.scrollWidth > el.clientWidth) el.scrollLeft += e.deltaY; }}>
       {t.projectTabs.map((x) => {
-        const on = t.tab?.id === x.id;
+        const on = t.tab?.id === x.id; const path = docPath(x); const dirty = t.tabDirty(x);
         return (
-          <div key={x.id} className={cx("td-tab-wrap", on && "active")}>
-            <button className={cx("td-tab", on && "active")} role="tab" aria-selected={on} aria-haspopup="menu" onClick={() => t.selectTab(x.id)} onAuxClick={(e) => { if (e.button === 1) t.setOverlay({ kind: "close-tab", tabId: x.id }); }}
+          <div key={x.id} className={cx("td-tab-wrap", on && "active", x.pinned && "pinned", dirty && "dirty")}>
+            <button className={cx("td-tab", on && "active")} role="tab" aria-selected={on} aria-haspopup="menu" data-tip={path ? `${x.type === "diff" ? "Diff of " : ""}${hostFilePath(t.project.path, path, win)}` : undefined}
+              aria-label={path ? `${x.name}${sfx[x.id] ? `, ${sfx[x.id]}` : ""}${x.type === "diff" ? ", diff" : ""}${x.transient ? ", preview" : ""}${dirty ? ", unsaved changes" : ""}` : undefined}
+              onClick={() => t.selectTab(x.id)} onDoubleClick={() => { if (x.transient) t.keepTab(x.id); }} onAuxClick={(e) => { if (e.button === 1 && !x.pinned) t.requestClose(x.id); }}
               onContextMenu={(e) => { e.preventDefault(); openAt(x.id, e.currentTarget, e.clientX, e.clientY); }}
               onKeyDown={(e) => { if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) { e.preventDefault(); openAt(x.id, e.currentTarget); } }}>
-              <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabOrigin tab={x} />{x.panes.map((p) => <ShareMarks key={p.id} paneId={p.id} />)}<TabStatus tab={x} />
+              <TabIcon tab={x} /><TabName tab={x} suffix={sfx[x.id]} /><ShareMark tab={x} /><TabOrigin tab={x} /><TabStatus tab={x} />
+              {x.pinned && dirty && <span className="td-unsaved" role="img" aria-label="Unsaved changes" />}
+              {x.pinned && <span className="td-tab-pin" role="img" aria-label="Pinned" data-tip="Pinned. Close it from the tab menu."><Pin /></span>}
             </button>
             <button className="td-tab-more" aria-label={`Actions for ${x.name}`} aria-haspopup="menu" aria-expanded={menu?.tabId === x.id} onClick={(e) => (menu?.tabId === x.id ? setMenu(null) : openAt(x.id, e.currentTarget))}><DotsVertical /></button>
-            <button className="td-tab-close" aria-label={`Close ${x.name}`} onClick={() => (x.type === "preview" || x.type === "settings" || x.type === "diff" ? t.closeTab(x.id, "end") : t.setOverlay({ kind: "close-tab", tabId: x.id }))}><X /></button>
+            {!x.pinned && <button className="td-tab-close" aria-label={dirty ? `Close ${x.name}, unsaved changes` : `Close ${x.name}`} onClick={() => t.requestClose(x.id)}>{dirty && <span className="td-unsaved" aria-hidden />}<X /></button>}
           </div>
         );
       })}
+        <button ref={plusRef} className="td-tab-new" aria-haspopup="menu" aria-label="New tab" data-kbd={shortcutLabel("newTerminal", t.platform) + " for a local terminal"} aria-expanded={t.launcher} onClick={() => t.setLauncher(!t.launcher)}><Plus /></button>
       </div>
       <div className="td-tab-actions">
-        <button ref={plusRef} aria-haspopup="menu" aria-label="New tab" data-kbd={shortcutLabel("newTerminal", t.platform) + " for a local terminal"} aria-expanded={t.launcher} onClick={() => t.setLauncher(!t.launcher)}><Plus /></button>
-        <button aria-label={t.tab && t.tab.panes.length > 1 ? "Change split layout" : "Split pane"} data-kbd={shortcutLabel("split", t.platform)} disabled={!t.tab || t.tab.type === "preview" || t.tab.type === "settings" || t.tab.type === "diff"} onClick={t.toggleSplit}>{t.tab && t.tab.panes.length > 1 && t.tab.layout === "cols" ? <Rows2 /> : <Columns2 />}</button>
+        <button aria-label={t.tab && t.tab.panes.length > 1 ? "Change split layout" : "Split pane"} data-kbd={shortcutLabel("split", t.platform)} disabled={!t.tab || !isSessionTab(t.tab)} onClick={t.toggleSplit}>{t.tab && t.tab.panes.length > 1 && t.tab.layout === "cols" ? <Rows2 /> : <Columns2 />}</button>
       </div>
     </div>
     {menu && menuTab && <TabMenu tab={menuTab} x={menu.x} y={menu.y} onClose={(refocus) => { const o = menu.opener; setMenu(null); if (refocus) o.focus(); }} />}
@@ -54,13 +60,13 @@ function Work() {
 }
 function WorkInner() {
   const t = useTau(); const tab = t.tab;
-  if (t.doc) return <div className="td-workarea"><DocumentView /></div>;
   if (!tab) return (
     <div className="td-workarea"><div className="td-center-empty"><strong>No open tabs in {t.project.name}</strong><span>{t.project.path} on {t.host.name}</span><span className="td-center-actions"><button className="td-primary" onClick={() => t.newShellTab()}><TerminalIcon /> Open terminal</button><button onClick={() => t.setLauncher(true)}>New tab…</button></span></div></div>
   );
   if (tab.type === "preview") return <div className="td-workarea"><PreviewView /></div>;
   if (tab.type === "settings") return <div className="td-workarea"><HostSettings /></div>;
   if (tab.type === "diff" && tab.diffFile) return <div className="td-workarea"><DiffTab file={tab.diffFile} /></div>;
+  if (tab.type === "file" && tab.filePath) return <div className="td-workarea"><FileView key={`${tab.id}:${tab.filePath}`} tab={tab} /></div>;
   const multi = tab.panes.length > 1;
   const max = t.maximized === tab.id;
   return (
@@ -85,7 +91,8 @@ function SplitPanes() {
   // Reset layout returns this split to 50/50. Maximize is pure CSS so the saved ratio is never touched.
   useEffect(() => { if (t.layoutRev && multi && a && b) g.current?.setLayout({ [a.id]: 50, [b.id]: 50 }); }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
   const pane = (p: typeof a & object) => (
-    <section className={cx("td-pane", t.focusedPaneId === p.id && "focused")} onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
+    <section className={cx("td-pane", t.focusedPaneId === p.id && "focused", t.shares[p.id]?.active && "shared")} onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
+      <ShareBar paneId={p.id} />
       <PaneBody pane={p} />
       <PaneSize />
     </section>
@@ -212,7 +219,7 @@ function Body({ plusRef, sheetNav, setSheetNav, sheetInsp, setSheetInsp, onMode 
             const next = railHysteresis(sz.inPixels, !t.navOpen);
             if (next !== !t.navOpen) { fromDrag.current = true; t.setNavOpen(!next); }
           }} className="td-panel-side">
-          {rail ? <Rail onExpand={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(true))} expandLabel={mode === "narrow" ? "Show hosts" : "Expand sidebar"} />
+          {rail ? <Rail />
             : <nav className="td-sidebar" aria-label="Hosts"><Sidebar /></nav>}
         </Panel>
         <Separator className={cx("td-sep", "v")} disabled={mode === "narrow"} onPointerDown={() => { dragging.current = true; }} onKeyDown={() => { dragging.current = true; }} onKeyUp={() => { dragging.current = false; }} aria-label="Resize sidebar" />
@@ -264,7 +271,7 @@ function AppMenu() {
   };
   return (
     <span className="td-app-menu">
-      <button ref={btn} className="td-brand" aria-haspopup="menu" aria-expanded={open} data-tip="App menu" onClick={() => setOpen((v) => !v)}><span className="td-mark"><TerminalIcon /></span> tauminus</button>
+      <button ref={btn} className="td-brand" aria-haspopup="menu" aria-expanded={open} data-tip="App menu" onClick={() => setOpen((v) => !v)}><img className="td-mark td-app-mark" src="/brand/tauminus-mark.svg" alt="" aria-hidden draggable={false} /> tauminus</button>
       {open && <div ref={menu} className="td-menu td-side-menu down anim-in" role="menu" aria-label="App menu" onKeyDown={keys}>
         <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.setStartOpen(true))}><LayoutTemplate /><span>Open start screen</span></button>
         <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.openSettings())}><SettingsIcon /><span>Settings</span><small>{shortcutLabel("settings", t.platform)}</small></button>
@@ -330,6 +337,7 @@ function AppWindow() {
         <span className={cx("td-footer-state", h.status !== "connected" && "warn")} role="status" data-tip={h.kind === "local" ? undefined : `${h.name} at ${h.user}@${h.addr}`}>{h.status === "connected" ? <Link2 /> : <WifiOff />} {h.kind === "local" ? "Local shell" : <><span>{h.name}</span><span>{connectionOf(h)}</span><span>{h.runtime}</span></>}</span>
         {t.project.branch && <span><GitBranch /> {t.project.branch}</span>}
         <span className="td-footer-right">
+          <ShareStatus />
           <RunningWork />
           {t.connIssues.offline.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.offline.map((x) => x.name).join(", ")}><WifiOff />{plural(t.connIssues.offline.length, "host")} offline</span>}
           {t.connIssues.reconnecting.length > 0 && <span className="td-footer-conn" data-tip={t.connIssues.reconnecting.map((x) => x.name).join(", ")}><RefreshCw />{t.connIssues.reconnecting.length} reconnecting</span>}
@@ -354,14 +362,14 @@ export function Desktop() {
   return (<>
     <div className={cx("td-stage-area", t.frameMax && "maximized")}>
       {t.life !== "quit" && <div style={{ display: open ? "contents" : "none" }}><AppWindow /></div>}
-      {t.life === "minimized" && <div className="td-sys-state anim-in" role="status"><TerminalIcon /><h2>Tauminus is minimized to the taskbar</h2><p>Everything keeps running. Restore it from the taskbar button below.</p><div className="td-sys-actions"><button className="td-primary" onClick={() => t.setLife("open")}>Restore window</button></div></div>}
-      {t.life === "tray" && t.overlay?.kind !== "quit" && <div className="td-sys-state anim-in" role="status"><TerminalIcon /><h2>Tauminus is running in the tray</h2><p>The window is closed. Terminals, agents, transfers and forwards keep running.</p><div className="td-sys-actions"><button className="td-primary" onClick={() => t.setLife("open")}>Restore</button><button onClick={() => t.setOverlay({ kind: "quit" })}><Power /> Quit app…</button></div></div>}
+      {t.life === "minimized" && <div className="td-sys-state anim-in" role="status"><img className="td-mark td-app-mark" src="/brand/tauminus-mark.svg" alt="" aria-hidden draggable={false} /><h2>Tauminus is minimized to the taskbar</h2><p>Everything keeps running. Restore it from the taskbar button below.</p><div className="td-sys-actions"><button className="td-primary" onClick={() => t.setLife("open")}>Restore window</button></div></div>}
+      {t.life === "tray" && t.overlay?.kind !== "quit" && <div className="td-sys-state anim-in" role="status"><img className="td-mark td-app-mark" src="/brand/tauminus-mark.svg" alt="" aria-hidden draggable={false} /><h2>Tauminus is running in the tray</h2><p>The window is closed. Terminals, agents, transfers and forwards keep running.</p><div className="td-sys-actions"><button className="td-primary" onClick={() => t.setLife("open")}>Restore</button><button onClick={() => t.setOverlay({ kind: "quit" })}><Power /> Quit app…</button></div></div>}
       {t.life === "quit" && <div className="td-sys-state anim-in" role="status"><Power /><h2>Tauminus is not running</h2><p>Persistent tmux and Herdr sessions are still on their hosts and reattach on launch.</p><div className="td-sys-actions"><button className="td-primary" onClick={t.launchApp}>Launch tauminus</button></div></div>}
       {!open && <div className="tm"><Overlays /></div>}
     </div>
     {t.life !== "open" && <div className="td-taskbar" role="toolbar" aria-label="Simulated taskbar">
-      {t.life === "minimized" && <button className="td-taskbar-app running" aria-label="Restore tauminus" onClick={() => t.setLife("open")}><TerminalIcon /> tauminus</button>}
-      <span className="td-tray-icons">{t.life !== "quit" && <button aria-label="Open Tauminus from the tray" onClick={() => t.setLife("open")}><TerminalIcon /></button>}</span>
+      {t.life === "minimized" && <button className="td-taskbar-app running" aria-label="Restore tauminus" onClick={() => t.setLife("open")}><img className="td-mark td-app-mark" src="/brand/tauminus-mark.svg" alt="" aria-hidden draggable={false} /> tauminus</button>}
+      <span className="td-tray-icons">{t.life !== "quit" && <button aria-label="Open Tauminus from the tray" onClick={() => t.setLife("open")}><img className="td-mark td-app-mark" src="/brand/tauminus-mark.svg" alt="" aria-hidden draggable={false} /></button>}</span>
     </div>}
     <Tooltips />
   </>);

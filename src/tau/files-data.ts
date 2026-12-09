@@ -13,7 +13,17 @@ export const trees: Record<string, FNode[]> = {
     d("AppData", [], { hidden: true, load: "denied", error: "Access to the path 'C:\\Users\\vinh\\AppData\\Local\\Microsoft\\Credentials' is denied." }),
     f(".gitconfig", { hidden: true }),
   ],
-  "local-tauminus": [d("src", [f("terminal.tsx"), f("App.tsx")]), d("src-tauri", [d("src", [f("pty.rs"), f("session.rs")]), f("Cargo.toml")]), f("package.json"), f("README.md"), f(".gitignore", { hidden: true })],
+  "local-tauminus": [
+    d("docs", [d("drafts", [f("commit-panel.md")]), f("architecture.md")]),
+    d("scripts", [f("bench-pty.sh"), f("release.sh")]),
+    d("src", [
+      d("features", [d("inspector", [f("changes.tsx"), f("changes.test.tsx"), f("files.tsx")]), d("workspace", [f("saved.ts"), f("layout.ts")])]),
+      f("App.tsx"), f("shell.ts"), f("terminal.tsx"),
+    ]),
+    d("src-tauri", [d("src", [f("lib.rs"), f("pty.rs"), f("session.rs"), f("vcs.rs")]), d("target", [d("debug", [f("tauminus.exe")])], { ignored: true }), f("Cargo.toml")]),
+    d("node_modules", [d("@xterm", [])], { ignored: true }),
+    f("package.json"), f("README.md"), f(".gitignore", { hidden: true }), f(".env.local", { hidden: true, ignored: true }),
+  ],
   "local-synapse": [d("src", [f("session.ts")]), f("package.json")],
   "dev-synapse": [
     d("src", [d("auth", [f("session.ts"), f("refresh.ts")]), f("index.ts")]),
@@ -50,7 +60,11 @@ export const trees: Record<string, FNode[]> = {
 
 export const gitMarks: Record<string, Record<string, GitMark>> = {
   "dev-synapse": { "src/auth/session.ts": "M", "src/auth/refresh.ts": "M", "tests/refresh.test.ts": "A", "tests/session.test.ts": "M" },
-  "local-tauminus": { "src-tauri/src/pty.rs": "M" },
+  "local-tauminus": {
+    "src-tauri/src/pty.rs": "M", "src-tauri/src/session.rs": "M", "src/terminal.tsx": "M", "src/features/workspace/saved.ts": "M", "package.json": "M",
+    "src/features/inspector/changes.tsx": "A", "src-tauri/src/vcs.rs": "A", "src/ssh-dialog.tsx": "D", "src/shell.ts": "R",
+    "docs/drafts/commit-panel.md": "?", "scripts/bench-pty.sh": "?", "src/features/inspector/changes.test.tsx": "?",
+  },
   "dev-cloudops": { "src/runbooks/index.ts": "M", "src/runbooks/restart-service.md": "A", "src/runbooks/legacy.ts": "D", "src/runbooks/providers/aws/ec2-instance-restart-with-health-check.ts": "R", "src/runbooks/providers/gcp/compute-engine-rolling-restart.ts": "U" },
   "gpu-nlp": { "configs/distill.yaml": "M" },
   "prod-storefront": { "current/.env.production": "M" },
@@ -85,7 +99,20 @@ export const fileChanges: Record<string, FileChange[]> = {
     { path: "tests/refresh.test.ts", status: "A", add: 3, del: 0, diff: [S("hunk", "@@ -0,0 +1,3 @@ new file"), S("add", "it('retries once after reconnect', async () => {", undefined, 1), S("add", "  expect(await refreshSession()).toBe('t2');", undefined, 2), S("add", "});", undefined, 3)] },
     { path: "tests/session.test.ts", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -18,1 +18,1 @@"), S("del", "  expect(signOut).toHaveBeenCalled();", 18), S("add", "  expect(signOut).not.toHaveBeenCalled();", undefined, 18)] },
   ],
-  "local-tauminus": [{ path: "src-tauri/src/pty.rs", status: "M", add: 1, del: 0, diff: [S("hunk", "@@ -2,2 +2,3 @@ resize"), S("ctx", "    self.master.resize(PtySize { cols, rows, ..Default::default() })?;", 2, 2), S("add", "    self.scrollback.reflow(cols);", undefined, 3), S("ctx", "    Ok(())", 3, 4)] }],
+  "local-tauminus": [
+    { path: "src-tauri/src/pty.rs", status: "M", add: 1, del: 0, diff: [S("hunk", "@@ -2,2 +2,3 @@ resize"), S("ctx", "    self.master.resize(PtySize { cols, rows, ..Default::default() })?;", 2, 2), S("add", "    self.scrollback.reflow(cols);", undefined, 3), S("ctx", "    Ok(())", 3, 4)] },
+    { path: "src-tauri/src/session.rs", status: "M", add: 3, del: 1, diff: [S("hunk", "@@ -14,4 +14,6 @@ restore"), S("ctx", "pub fn restore(&self, id: SessionId) -> Result<Attach> {", 14, 14), S("del", "    let s = self.spawn(id)?;", 15), S("add", "    if let Some(s) = self.live.get(&id) {", undefined, 15), S("add", "        return Ok(s.attach());", undefined, 16), S("add", "    }", undefined, 17), S("ctx", "    Ok(s.attach())", 16, 18)] },
+    { path: "src/terminal.tsx", status: "M", add: 2, del: 2, diff: [S("hunk", "@@ -31,5 +31,5 @@ TerminalView"), S("ctx", "  useLayoutEffect(() => {", 31, 31), S("del", "    const fit = new FitAddon();", 32), S("del", "    term.loadAddon(fit);", 33), S("add", "    const fit = controller.fit;", undefined, 32), S("add", "    controller.attach(host.current!);", undefined, 33), S("ctx", "    return () => controller.detach();", 34, 34)] },
+    { path: "src/features/workspace/saved.ts", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -8,1 +8,1 @@ SAVED_KEY"), S("del", "export const SAVED_KEY = \"tau.workspace.v2\";", 8), S("add", "export const SAVED_KEY = \"tau.workspace.v3\";", undefined, 8)] },
+    { path: "package.json", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -18,1 +18,1 @@ dependencies"), S("del", "    \"@xterm/xterm\": \"^5.5.0\",", 18), S("add", "    \"@xterm/xterm\": \"^5.6.0\",", undefined, 18)] },
+    { path: "src/features/inspector/changes.tsx", status: "A", add: 4, del: 0, diff: [S("hunk", "@@ -0,0 +1,4 @@ new file"), S("add", "export function ChangesPanel() {", undefined, 1), S("add", "  const groups = changeGroups(useChanges());", undefined, 2), S("add", "  return <ChangeTree groups={groups} />;", undefined, 3), S("add", "}", undefined, 4)] },
+    { path: "src-tauri/src/vcs.rs", status: "A", add: 3, del: 0, diff: [S("hunk", "@@ -0,0 +1,3 @@ new file"), S("add", "pub fn status(repo: &Path) -> Result<Vec<Change>> {", undefined, 1), S("add", "    git::porcelain_v2(repo)", undefined, 2), S("add", "}", undefined, 3)] },
+    { path: "src/ssh-dialog.tsx", status: "D", add: 0, del: 2, diff: [S("hunk", "@@ -1,2 +0,0 @@ deleted"), S("del", "// Replaced by Add host.", 1), S("del", "export function SshDialog() { return null; }", 2)] },
+    { path: "src/shell.ts", from: "src/app-shell.ts", status: "R", add: 1, del: 1, diff: [S("hunk", "@@ -1,2 +1,2 @@ renamed from app-shell.ts"), S("del", "export class Shell {", 1), S("add", "export class AppShell {", undefined, 1), S("ctx", "  readonly actions = new Actions();", 2, 2)] },
+    { path: "docs/drafts/commit-panel.md", status: "?", add: 3, del: 0, diff: [S("hunk", "@@ -0,0 +1,3 @@ untracked"), S("add", "# Commit panel", undefined, 1), S("add", "", undefined, 2), S("add", "Change lists with checkboxes, then the message and Commit.", undefined, 3)] },
+    { path: "scripts/bench-pty.sh", status: "?", add: 2, del: 0, diff: [S("hunk", "@@ -0,0 +1,2 @@ untracked"), S("add", "#!/usr/bin/env bash", undefined, 1), S("add", "cargo bench -p tauminus-pty -- resize", undefined, 2)] },
+    { path: "src/features/inspector/changes.test.tsx", status: "?", add: 3, del: 0, diff: [S("hunk", "@@ -0,0 +1,3 @@ untracked"), S("add", "it(\"keeps unversioned files out by default\", () => {", undefined, 1), S("add", "  expect(defaultIncluded(sample)).not.toContain(\"notes.md\");", undefined, 2), S("add", "});", undefined, 3)] },
+  ],
   "dev-cloudops": [
     { path: "src/runbooks/index.ts", status: "M", add: 1, del: 0, diff: [S("hunk", "@@ -2,2 +2,3 @@ findRunbook"), S("ctx", "  const r = runbooks.get(id);", 2, 2), S("add", "  if (!r) throw new Error(`Unknown runbook ${id}`);", undefined, 3), S("ctx", "  return r;", 3, 4)] },
     { path: "src/runbooks/restart-service.md", status: "A", add: 2, del: 0, diff: [S("hunk", "@@ -0,0 +1,2 @@ new file"), S("add", "# Restart a service safely", undefined, 1), S("add", "Drain, restart, wait for health, then undrain.", undefined, 2)] },
@@ -95,6 +122,15 @@ export const fileChanges: Record<string, FileChange[]> = {
   ],
   "gpu-nlp": [{ path: "configs/distill.yaml", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -3,1 +3,1 @@"), S("del", "lr: 3.0e-5", 3), S("add", "lr: 2.0e-5", undefined, 3)] }],
   "prod-storefront": [{ path: "current/.env.production", status: "M", add: 1, del: 1, diff: [S("hunk", "@@ -7,1 +7,1 @@"), S("del", "WORKERS=6", 7), S("add", "WORKERS=8", undefined, 7)] }],
+};
+
+/** Message of the last commit on each repository, offered when Amend is checked. */
+export const lastCommitMessage: Record<string, string> = {
+  "local-tauminus": "fix(pty): keep scrollback when the window resizes",
+  "dev-synapse": "test(auth): cover the refresh race",
+  "dev-cloudops": "feat(runbooks): add the GCP rolling restart",
+  "gpu-nlp": "chore(configs): lower distill epochs",
+  "prod-storefront": "chore(env): raise workers to 6",
 };
 
 /* ---------- Text for every text file, so any source file opens in the editor ---------- */

@@ -21,7 +21,8 @@ behaviour, not the code.
 - Pure logic lives in tested modules: `agents.ts` (status, groups, cancel), `commands.ts`
   (palette), `discovery.ts`, `addhost-logic.ts`, `hosttools-logic.ts` (SFTP, queue, tunnels,
   sharing), `files-logic.ts` (tree, editor guard, diff, changes groups), `projects-logic.ts`
-  (paths, folders, reorder), `settings-logic.ts`, `highlight.ts`, `suggest.ts`.
+  (paths, folders, reorder), `tabs-logic.ts` (pinned strip order, bulk closes, selection after a
+  close, file and diff tabs, copy references, splits and moves, names, launch configs), `settings-logic.ts`, `highlight.ts`, `suggest.ts`.
 
 ## Desktop
 
@@ -32,10 +33,26 @@ behaviour, not the code.
 - Rows open their actions on right-click, Shift+F10 and the Menu key, matching their `…` button.
 - Terminal panes have no header; pane actions live in the tab menu. A split tab is one rounded
   container; panes inside are square and joined by 1px hairlines.
+- A shared pane is the one exception: a 26px share bar on top and a 1px inset outline in
+  `--tm-share`. Its tab and tree row carry one live mark, never share text. Viewers' scope ("From
+  now on" or "Whole session") is chosen before the link exists. Sharing writes nothing into the
+  terminal output.
 - The tab strip scrolls inside itself; the work area never scrolls sideways.
 - Buttons: primary is solid blue, secondary a neutral outline, danger a red outline, disabled
   grey. One height per row. Focus never paints the accent: fields darken their border, keyboard
   focus gets a neutral outline. Switches and checkboxes are blue on, grey off.
+- Opened files are tabs in the project's strip, next to terminals. Opening a path focuses its tab
+  if one exists: one file tab and one diff tab per path. A single click in the tree opens a preview
+  tab in italics that the next single click reuses; a double click, Enter, an edit or Pin keeps it.
+  Why: open files stay visible and one click away, and browsing the tree does not flood the strip.
+- A file tab shows the tree's file icon, the file name and the full path as its tooltip. Two names
+  that collide get a muted folder suffix. Unsaved edits show a dot that turns into the close
+  button on hover; closing asks Save, Don't save or Cancel, and bulk closes leave those tabs open.
+- The editor in a tab has no Back or Close and Escape does not close it. Its header keeps the
+  breadcrumbs (host, project, path), the save state, Reveal in tree, View diff and Save. Closing
+  any tab selects its left neighbour, else its right one.
+- The Files tree tints rows of files open in tabs and marks the selected tab's file more strongly;
+  Locate opened file reveals the selected tab's file.
 - The editor auto saves after a pause except on production hosts and read-only files, and shows
   Saved, Saving, Unsaved or Not saved.
 
@@ -48,6 +65,8 @@ behaviour, not the code.
 - A three-step neutral ladder (page, group, pressed), one radius per role (12 tappable, 16 group,
   24 sheet), inset grouped lists with a fixed icon column, colour only for state.
 - Rows swipe and long-press; every gesture also has a visible way in.
+- Files opens a file as a kept tab and switches to Terminal, which shows it full screen; the tab
+  header opens the project's tab list, as for every other tab.
 - When an agent asks, the key row turns into its answers. Ctrl latches once, then locks.
 
 ## Copy

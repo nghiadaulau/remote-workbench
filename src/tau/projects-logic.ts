@@ -1,4 +1,4 @@
-/** Tab origins (Herdr / tmux / plain), project markers, diff tabs and the Herdr-space-gone restore case. Pure and tested. */
+/** Tab origins (Herdr / tmux / plain), project markers, tab name dedupe and the Herdr-space-gone restore case. Pure and tested. */
 import type { Host, Project, Tab } from "./data";
 
 export type TabOrigin = "herdr" | "tmux" | "plain";
@@ -7,7 +7,7 @@ type TabLike = Pick<Tab, "origin" | "runtime" | "type">;
 /** Explicit origin wins; otherwise the runtime that owns the session decides. Diff/preview/settings tabs are plain. */
 export function tabOrigin(t: TabLike): TabOrigin {
   if (t.origin) return t.origin;
-  if (t.type === "diff" || t.type === "preview" || t.type === "settings") return "plain";
+  if (t.type === "diff" || t.type === "file" || t.type === "preview" || t.type === "settings") return "plain";
   return t.runtime?.kind === "herdr" ? "herdr" : t.runtime?.kind === "tmux" ? "tmux" : "plain";
 }
 
@@ -27,18 +27,6 @@ export function projectMarkers(p: Pick<Project, "source" | "herdrSpace">, tabs: 
   return out;
 }
 
-/** One diff tab per file per project. */
-export const findDiffTab = (tabs: Tab[], file: string) => tabs.find((t) => t.type === "diff" && t.diffFile === file);
-
-/** After closing a tab: the tab it was opened from if it still exists, else the last remaining tab. */
-export function focusAfterClose(tabs: Tab[], closedId: string, current: string | undefined): string {
-  const rest = tabs.filter((t) => t.id !== closedId);
-  if (current && current !== closedId && rest.some((t) => t.id === current)) return current;
-  const closed = tabs.find((t) => t.id === closedId);
-  if (closed?.prevTab && rest.some((t) => t.id === closed.prevTab)) return closed.prevTab;
-  return rest[rest.length - 1]?.id ?? "";
-}
-
 /** A project whose Herdr space no longer exists on its host. Herdr tabs are gone; tmux and plain tabs are what is left. */
 export interface GoneSpace { projectId: string; hostId: string; space: string; lostTabs: string[] }
 export interface RestoreOptions { message: string; fresh: true; tmux: Tab[]; tmuxNote: string }
@@ -50,10 +38,12 @@ export function restoreOptions(g: GoneSpace, hostName: string, tabs: Tab[], live
   return { message: `Herdr space ${g.space} on ${hostName} no longer exists`, fresh: true, tmux: alive, tmuxNote };
 }
 
-/** Duplicate tab names inside one project get " (2)", " (3)" like terminals do; the first keeps its name. Returns the same array when nothing changes. */
-export function dedupeTabNames<T extends { name: string }>(tabs: T[]): T[] {
+/** Duplicate tab names inside one project get " (2)", " (3)" like terminals do; the first keeps its name. File and diff tabs keep the
+ * file name and tell duplicates apart with a folder suffix instead (`docSuffixes`). Returns the same array when nothing changes. */
+export function dedupeTabNames<T extends { name: string; type?: string }>(tabs: T[]): T[] {
   const seen = new Set<string>(); let changed = false;
   const out = tabs.map((t) => {
+    if (t.type === "file" || t.type === "diff") return t;
     if (!seen.has(t.name)) { seen.add(t.name); return t; }
     const base = t.name.replace(/ \(\d+\)$/, ""); let n = 2;
     while (seen.has(`${base} (${n})`)) n++;
@@ -61,7 +51,7 @@ export function dedupeTabNames<T extends { name: string }>(tabs: T[]): T[] {
   });
   return changed ? out : tabs;
 }
-export function dedupeAllTabs<T extends { name: string }>(m: Record<string, T[]>): Record<string, T[]> {
+export function dedupeAllTabs<T extends { name: string; type?: string }>(m: Record<string, T[]>): Record<string, T[]> {
   let changed = false; const out: Record<string, T[]> = {};
   for (const k of Object.keys(m)) { const v = dedupeTabNames(m[k]!); if (v !== m[k]) changed = true; out[k] = v; }
   return changed ? out : m;

@@ -21,23 +21,25 @@
 }
 :root,:root[data-theme="dark"]{
   --tm-scheme:dark;
-  --tm-bg:oklch(0.205 0.008 250);--tm-rail:oklch(0.22 0.008 250);--tm-pane:oklch(0.245 0.009 250);--tm-elev:oklch(0.285 0.01 250);
-  --tm-hover:oklch(1 0 0 / 0.055);--tm-pressed:oklch(1 0 0 / 0.09);--tm-select:oklch(0.315 0.012 250);
-  --tm-line:oklch(0.33 0.01 250);--tm-line-strong:oklch(0.42 0.012 250);--tm-focus-border:oklch(0.62 0.07 250);
-  --tm-text:oklch(0.93 0.006 250);--tm-text-2:oklch(0.82 0.008 250);--tm-muted:oklch(0.72 0.012 250);--tm-dim:oklch(0.6 0.014 250);
+  --tm-bg:oklch(0.145 0 0);--tm-rail:oklch(0.165 0 0);--tm-pane:oklch(0.18 0 0);--tm-elev:oklch(0.225 0 0);
+  --tm-hover:oklch(1 0 0 / 0.055);--tm-pressed:oklch(1 0 0 / 0.09);--tm-select:oklch(0.255 0 0);
+  --tm-line:oklch(0.265 0 0);--tm-line-strong:oklch(0.35 0 0);--tm-focus-border:oklch(0.6 0 0);
+  --tm-text:oklch(0.93 0 0);--tm-text-2:oklch(0.82 0 0);--tm-muted:oklch(0.7 0 0);--tm-dim:oklch(0.58 0 0);
   --tm-accent:oklch(0.77 0.07 250);--tm-accent-soft:oklch(0.32 0.04 250);
   --tm-green:oklch(0.8 0.07 150);--tm-amber:oklch(0.82 0.09 80);--tm-red:oklch(0.77 0.09 22);
-  --tm-primary:oklch(0.56 0.15 258);--tm-primary-hover:oklch(0.61 0.15 258);--tm-on-primary:oklch(0.99 0 0);--tm-off:oklch(0.38 0.012 250);
+  --tm-primary:oklch(0.56 0.15 258);--tm-primary-hover:oklch(0.61 0.15 258);--tm-on-primary:oklch(0.99 0 0);--tm-off:oklch(0.34 0 0);
   --tm-danger-bg:oklch(0.3 0.04 15);--tm-danger-line:oklch(0.45 0.08 18);--tm-close-hover:oklch(0.58 0.2 27);
   --tm-warn-bg:oklch(0.29 0.03 80);--tm-warn-line:oklch(0.5 0.06 80);
   --tm-diff-add-bg:oklch(0.3 0.04 150);--tm-diff-add-fg:oklch(0.86 0.05 150);--tm-diff-del-bg:oklch(0.3 0.04 15);--tm-diff-del-fg:oklch(0.85 0.05 15);
-  --tm-syn-kw:oklch(0.78 0.08 300);--tm-syn-str:oklch(0.8 0.08 150);--tm-syn-com:oklch(0.62 0.01 250);--tm-syn-num:oklch(0.8 0.08 60);--tm-diff-add-sign:oklch(0.72 0.12 150);--tm-diff-del-sign:oklch(0.72 0.13 20);--tm-selection:oklch(0.77 0.07 250 / 0.28);
-  --tm-scrim:oklch(0.12 0.01 250 / 0.66);--tm-tooltip-bg:oklch(0.93 0.006 250);--tm-tooltip-fg:oklch(0.2 0.01 250);
-  --tm-stage:oklch(0.17 0.008 250);
+  --tm-syn-kw:oklch(0.78 0.08 300);--tm-syn-str:oklch(0.8 0.08 150);--tm-syn-com:oklch(0.62 0 0);--tm-syn-num:oklch(0.8 0.08 60);--tm-diff-add-sign:oklch(0.72 0.12 150);--tm-diff-del-sign:oklch(0.72 0.13 20);--tm-selection:oklch(0.77 0.07 250 / 0.28);
+  --tm-scrim:oklch(0 0 0 / 0.7);--tm-tooltip-bg:oklch(0.93 0 0);--tm-tooltip-fg:oklch(0.15 0 0);
+  --tm-stage:oklch(0.11 0 0);
+  /* share: a shared session's own colour (teal), apart from accent blue, green state, amber requests and red danger */
+  --tm-share:oklch(0.79 0.1 185);--tm-share-soft:oklch(0.24 0.03 185);--tm-share-line:oklch(0.45 0.07 185);
   --tm-sky:oklch(0.8 0.08 220);--tm-scroll:oklch(1 0 0 / 0.16);--tm-scroll-hover:oklch(1 0 0 / 0.3);
   --elev-1:0 1px 2px oklch(0 0 0 / .3);--elev-2:0 8px 24px oklch(0 0 0 / .35);--elev-3:0 16px 48px oklch(0 0 0 / .45);
   /* terminal palette (ANSI 0–7) */
-  --ansi-black:#2b3036;--ansi-red:#e6a2a0;--ansi-green:#a4c7ab;--ansi-yellow:#ddbb82;--ansi-blue:#9ab9df;--ansi-magenta:#c0addb;--ansi-cyan:#93c7c9;--ansi-white:#e4e8ed;
+  --ansi-black:#262626;--ansi-red:#e6a2a0;--ansi-green:#a4c7ab;--ansi-yellow:#ddbb82;--ansi-blue:#9ab9df;--ansi-magenta:#c0addb;--ansi-cyan:#93c7c9;--ansi-white:#e4e8ed;
 }
 :root[data-theme="light"]{
   --tm-scheme:light;
@@ -54,6 +56,7 @@
   --tm-syn-kw:oklch(0.48 0.15 300);--tm-syn-str:oklch(0.45 0.1 150);--tm-syn-com:oklch(0.55 0.01 250);--tm-syn-num:oklch(0.5 0.12 55);--tm-diff-add-sign:oklch(0.5 0.13 150);--tm-diff-del-sign:oklch(0.52 0.16 25);--tm-selection:oklch(0.5 0.14 255 / 0.18);
   --tm-scrim:oklch(0.3 0.02 250 / 0.32);--tm-tooltip-bg:oklch(0.25 0.015 250);--tm-tooltip-fg:oklch(0.98 0.003 250);
   --tm-stage:oklch(0.9 0.006 250);
+  --tm-share:oklch(0.5 0.1 185);--tm-share-soft:oklch(0.965 0.02 185);--tm-share-line:oklch(0.8 0.06 185);
   --tm-sky:oklch(0.52 0.1 220);--tm-scroll:oklch(0.3 0.02 250 / 0.18);--tm-scroll-hover:oklch(0.3 0.02 250 / 0.34);
   --elev-1:0 1px 2px oklch(0.3 0.02 250 / .08);--elev-2:0 8px 24px oklch(0.3 0.02 250 / .12);--elev-3:0 16px 48px oklch(0.3 0.02 250 / .18);
   --ansi-black:#3a4048;--ansi-red:#b3403b;--ansi-green:#3f7d4c;--ansi-yellow:#946a12;--ansi-blue:#2f63a8;--ansi-magenta:#7c4aa6;--ansi-cyan:#2b7f86;--ansi-white:#5b636e;

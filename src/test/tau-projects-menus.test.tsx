@@ -216,20 +216,21 @@ describe("changes groups", () => {
   const C = [
     { path: "src/b.ts", status: "M" as const, add: 2, del: 1 },
     { path: "src/a.ts", status: "M" as const, add: 1, del: 0 },
-    { path: "new.md", status: "A" as const, add: 4, del: 0 },
+    { path: "new.md", status: "?" as const, add: 4, del: 0 },
     { path: "x.ts", status: "U" as const, add: 0, del: 0 },
     { path: "old.ts", status: "D" as const, add: 0, del: 9 },
+    { path: "lib.rs", status: "A" as const, add: 3, del: 0 },
   ];
-  it("puts conflicts first, then staged, tracked changes and unversioned files, with totals", () => {
-    const g = changeGroups(C, ["src/b.ts"]);
-    expect(g.map((x) => x.id)).toEqual(["conflicts", "staged", "changes", "unversioned"]);
-    expect(g.find((x) => x.id === "changes")!.items.map((c) => c.path)).toEqual(["old.ts", "src/a.ts"]);
-    expect(g.find((x) => x.id === "changes")).toMatchObject({ add: 1, del: 9 });
-    expect(g.find((x) => x.id === "staged")).toMatchObject({ add: 2, del: 1 });
+  it("puts conflicts first, then tracked changes, then unversioned files, with totals", () => {
+    const g = changeGroups(C);
+    expect(g.map((x) => x.id)).toEqual(["conflicts", "changes", "unversioned"]);
+    expect(g.map((x) => x.label)).toEqual(["Merge Conflicts", "Changes", "Unversioned Files"]);
+    expect(g.find((x) => x.id === "changes")!.items.map((c) => c.path)).toEqual(["lib.rs", "old.ts", "src/a.ts", "src/b.ts"]);
+    expect(g.find((x) => x.id === "changes")).toMatchObject({ add: 6, del: 10 });
   });
-  it("moves a new file to Staged once it is staged and drops empty groups", () => {
-    expect(changeGroups([C[2]!], ["new.md"]).map((x) => x.id)).toEqual(["staged"]);
-    expect(changeGroups([], [])).toEqual([]);
+  it("keeps an added (tracked) file in Changes and drops empty groups", () => {
+    expect(changeGroups([C[5]!]).map((x) => x.id)).toEqual(["changes"]);
+    expect(changeGroups([])).toEqual([]);
   });
 });
 

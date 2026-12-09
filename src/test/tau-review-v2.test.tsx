@@ -62,10 +62,11 @@ describe("Herdr space gone", () => {
 });
 
 describe("diff tabs", () => {
-  it("one tab per file; the working tab stays; closing returns to it", () => {
+  it("one tab per file; the working tab stays; closing selects the tab to its left", () => {
     const { result } = setup();
     act(() => result.current.openProject("dev-synapse"));
     const before = result.current.tabs["dev-synapse"]!.length; const working = result.current.tab!.id;
+    const left = result.current.projectTabs[result.current.projectTabs.length - 1]!.id;
     act(() => { result.current.openDiff("src/auth/session.ts"); });
     expect(result.current.tab!.type).toBe("diff");
     expect(result.current.tab!.name).toBe("session.ts");
@@ -74,7 +75,7 @@ describe("diff tabs", () => {
     expect(result.current.tabs["dev-synapse"]!.length).toBe(before + 1);
     expect(result.current.tabs["dev-synapse"]!.some((t) => t.id === working)).toBe(true);
     act(() => result.current.closeTab(result.current.tab!.id, "end"));
-    expect(result.current.tab!.id).toBe(working);
+    expect(result.current.tab!.id).toBe(left);
   });
 });
 

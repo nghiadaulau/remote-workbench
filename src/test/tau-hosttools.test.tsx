@@ -1,10 +1,11 @@
-import { act, renderHook } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { TauProvider, useTau } from "@/tau/store";
+import { Desktop } from "@/tau/desktop";
 import { buildCommands, groupCommands, type CommandCtx } from "@/tau/commands";
 import { hosts, projects, initialTunnels } from "@/tau/data";
-import { conflictsFor, enqueue, jobAction, keepBothName, planTransfer, queueSummary, releaseTab, shareAct, newShare, startTunnel, tick, addTunnelUser, type FsEntry, type Job } from "@/tau/hosttools-logic";
+import { conflictsFor, endedText, enqueue, jobAction, keepBothName, planTransfer, queueSummary, releaseTab, scrollbackLines, scrollbackText, SHARE_SCOPE, shareAct, shareMark, sharingStatus, newShare, startTunnel, tick, addTunnelUser, type FsEntry, type Job } from "@/tau/hosttools-logic";
 
 const wrap = ({ children }: { children: ReactNode }) => <TauProvider>{children}</TauProvider>;
 beforeEach(() => localStorage.clear());
@@ -93,3 +94,150 @@ describe("session sharing", () => {
     s = shareAct(s, { t: "end" }); expect(s.active).toBe(false); expect(s.participants).toEqual([]);
   });
 });
+
+describe("share invites", () => {
+  const team = [{ name: "Linh", email: "linh@example.com" }, { name: "Minh", email: "minh.tran@example.com" }, { name: "Thảo", email: "thao.nguyen@example.com" }];
+  it("suggests by name or email, ignores accents, skips people already taken", async () => {
+    const { inviteMatches } = await import("@/tau/hosttools-logic");
+    expect(inviteMatches("tran", team, []).map((m) => m.name)).toEqual(["Minh"]);
+    expect(inviteMatches("thao", team, []).map((m) => m.name)).toEqual(["Thảo"]);
+    expect(inviteMatches("", team, ["Linh"]).map((m) => m.name)).toEqual(["Minh", "Thảo"]);
+  });
+  it("resolves a member by name or email and refuses others", async () => {
+    const { resolveInvitee } = await import("@/tau/hosttools-logic");
+    expect(resolveInvitee("  ", team, [])).toBeNull();
+    expect(resolveInvitee("MINH.TRAN@example.com", team, [])).toEqual({ member: team[1] });
+    expect(resolveInvitee("Linh", team, ["Linh"])).toEqual({ error: "Linh is already invited" });
+    expect(resolveInvitee("guest@other.org", team, [])).toEqual({ error: "Not on this team. Send them the link instead." });
+    expect(resolveInvitee("zz", team, [])).toEqual({ error: "No team member matches “zz”" });
+    expect(resolveInvitee("n", team, [])).toMatchObject({ error: expect.stringContaining("More than one member") });
+    expect(resolveInvitee("tha", team, [])).toEqual({ member: team[2] });
+  });
+  it("keeps the link expiry in the share", async () => {
+    const { newShare, shareAct } = await import("@/tau/hosttools-logic");
+    const s = newShare("pane-1"); expect(s.linkExpiry).toBe("1h");
+    expect(shareAct(s, { t: "expiry", value: "7d" }).linkExpiry).toBe("7d");
+  });
+});
+
+describe("share scope and labels", () => {
+  it("starts from now with a 1 hour link unless told otherwise", () => {
+    expect(newShare("pane-1")).toMatchObject({ scope: "now", linkExpiry: "1h" });
+    expect(newShare("pane-1", { scope: "start", linkExpiry: "24h" })).toMatchObject({ scope: "start", linkExpiry: "24h" });
+    expect(SHARE_SCOPE).toEqual({ now: "From now on", start: "Whole session" });
+  });
+  it("counts scrollback rows, not entries", () => {
+    expect(scrollbackLines([{ k: "out", t: "a" }, { k: "out", t: "b\nc" }])).toBe(3);
+    expect(scrollbackText(1)).toBe("Viewers get the whole scrollback, 1 line.");
+    expect(scrollbackText(42)).toBe("Viewers get the whole scrollback, 42 lines.");
+    expect(scrollbackText(0)).toBe("Viewers get the whole scrollback. Nothing has been printed yet.");
+  });
+  it("writes status and end texts with correct plurals", () => {
+    expect(sharingStatus(1)).toBe("Sharing 1 session");
+    expect(sharingStatus(2)).toBe("Sharing 2 sessions");
+    expect(endedText(0)).toBe("Sharing ended. Nobody had joined");
+    expect(endedText(1)).toBe("Sharing ended. 1 participant disconnected");
+    expect(endedText(3)).toBe("Sharing ended. 3 participants disconnected");
+  });
+  it("marks a tab only while a pane is shared, with viewers, requests and the full line", () => {
+    expect(shareMark([undefined, { ...newShare("p1"), active: false }])).toBeNull();
+    expect(shareMark([newShare("p1")])).toEqual({ viewers: 0, pending: false, tip: "Shared. Nobody has joined yet." });
+    let s = shareAct(newShare("p1"), { t: "invite", name: "Linh", role: "view" });
+    s = shareAct(shareAct(s, { t: "invite", name: "Minh", role: "control" }), { t: "request", name: "Minh" });
+    expect(shareMark([s])).toEqual({ viewers: 2, pending: true, tip: "Linh, Minh are viewing. Minh requested control." });
+    expect(shareMark([shareAct(s, { t: "drop", name: "Linh" }), newShare("p2")])).toMatchObject({ viewers: 1, pending: true, tip: "2 panes shared. Minh is viewing. Shared. Nobody has joined yet. Minh requested control." });
+  });
+});
+
+/* ---------- Shared session in the desktop: tab mark, pane bar, start dialog, dividers, status bar ---------- */
+(globalThis as unknown as { ResizeObserver: unknown }).ResizeObserver = class { observe() {} unobserve() {} disconnect() {} };
+Element.prototype.scrollIntoView = function () {};
+(globalThis as unknown as { DOMRect: unknown }).DOMRect = class { constructor(public x = 0, public y = 0, public width = 0, public height = 0) {} get left() { return this.x; } get top() { return this.y; } get right() { return this.x + this.width; } get bottom() { return this.y + this.height; } static fromRect(r: { x?: number; y?: number; width?: number; height?: number } = {}) { return new (globalThis as never as { DOMRect: new (...a: number[]) => unknown }).DOMRect(r.x ?? 0, r.y ?? 0, r.width ?? 0, r.height ?? 0); } };
+HTMLCanvasElement.prototype.getContext = (() => null) as never;
+let tau: ReturnType<typeof useTau>;
+function Probe() { tau = useTau(); return null; }
+const app = () => { render(<TauProvider><Probe /><Desktop /></TauProvider>); act(() => tau.openProject("local-tauminus")); };
+const pwsh = () => tau.tabs["local-tauminus"]!.find((x) => x.name === "pwsh")!;
+const paneId = () => pwsh().panes[0]!.id;
+const stripTab = (name: string) => screen.getAllByRole("tab").find((el) => el.closest(".td-tab-scroll") && el.querySelector(".td-trunc")?.textContent === name)!;
+const lastLine = () => pwsh().panes[0]!.lines.at(-1)!;
+
+describe("shared session in the desktop", () => {
+  it("shows one live mark in the tab and the tree row, never the share sentence", () => {
+    app();
+    expect(within(stripTab("pwsh")).queryByTestId("share-mark")).toBeNull();
+    act(() => tau.startShare(paneId()));
+    const mark = within(stripTab("pwsh")).getByTestId("share-mark");
+    expect(mark).toHaveAttribute("data-tip", "Shared. Nobody has joined yet.");
+    expect(stripTab("pwsh").textContent).not.toMatch(/Shared|Nobody|viewing/);
+    act(() => { tau.share(paneId(), { t: "invite", name: "Minh", role: "control" }); tau.share(paneId(), { t: "invite", name: "Linh", role: "view" }); });
+    act(() => tau.share(paneId(), { t: "request", name: "Minh" }));
+    expect(mark.textContent).toBe("2");
+    expect(mark).toHaveClass("pending");
+    expect(mark).toHaveAttribute("aria-label", "Minh, Linh are viewing. Minh requested control.");
+    act(() => tau.toggleNode("p:local-tauminus"));
+    const row = document.querySelector<HTMLElement>(`[data-tab-id="${pwsh().id}"]`)!;
+    expect(within(row).getByTestId("share-mark")).toBeInTheDocument();
+  });
+  it("puts a bar on the shared pane with Manage and Stop sharing", () => {
+    app();
+    expect(screen.queryByRole("region", { name: "Session sharing" })).toBeNull();
+    act(() => tau.startShare(paneId()));
+    const bar = screen.getByRole("region", { name: "Session sharing" });
+    expect(bar.closest(".td-pane")).toHaveClass("shared");
+    expect(bar).toHaveTextContent("Nobody has joined yet");
+    expect(bar).toHaveTextContent("From now on");
+    fireEvent.click(within(bar).getByRole("button", { name: "Manage…" }));
+    expect(tau.overlay).toEqual({ kind: "share", paneId: paneId() });
+    act(() => tau.setOverlay(null));
+    act(() => { tau.share(paneId(), { t: "invite", name: "Minh", role: "control" }); });
+    act(() => tau.share(paneId(), { t: "request", name: "Minh" }));
+    expect(within(bar).getByRole("alert")).toHaveTextContent("Minh requested control");
+    fireEvent.click(within(bar).getByRole("button", { name: "Allow" }));
+    expect(bar).toHaveTextContent("Minh has control");
+    fireEvent.click(within(bar).getByRole("button", { name: "Take back control" }));
+    expect(tau.shares[paneId()]!.controller).toBe("You");
+    fireEvent.click(within(bar).getByRole("button", { name: "Stop sharing" }));
+    expect(tau.shares[paneId()]!.active).toBe(false);
+    expect(tau.toastMsg).toBe("Sharing ended. 1 participant disconnected");
+    expect(screen.queryByRole("region", { name: "Session sharing" })).toBeNull();
+  });
+  it("asks what viewers see before starting, from now on by default", () => {
+    app();
+    act(() => tau.setOverlay({ kind: "share", paneId: paneId() }));
+    const now = screen.getByRole("radio", { name: /^From now on/ }); const start = screen.getByRole("radio", { name: /^From the start of the session/ });
+    expect(now).toBeChecked(); expect(start).not.toBeChecked();
+    const rows = pwsh().panes[0]!.lines.reduce((n, l) => n + l.t.split("\n").length, 0);
+    expect(screen.getByText(`Viewers get the whole scrollback, ${rows} lines.`)).toBeInTheDocument();
+    expect(screen.getByText(/Earlier output can contain secrets, tokens or prod data/)).toBeInTheDocument();
+    fireEvent.click(start);
+    expect(start).toBeChecked(); expect(now).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Link expires after" }));
+    fireEvent.click(screen.getByRole("option", { name: "24 hours" }));
+    fireEvent.click(screen.getByRole("button", { name: /Start sharing/ }));
+    expect(tau.shares[paneId()]).toMatchObject({ active: true, scope: "start", linkExpiry: "24h" });
+    expect(screen.getByTestId("share-scope")).toHaveTextContent("Viewers see: Whole session");
+  });
+  it("writes nothing into the pane output when sharing starts and ends", () => {
+    app();
+    const before = pwsh().panes[0]!.lines.length;
+    act(() => tau.startShare(paneId()));
+    expect(pwsh().panes[0]!.lines.length).toBe(before);
+    act(() => tau.share(paneId(), { t: "end" }));
+    expect(pwsh().panes[0]!.lines.length).toBe(before);
+    expect(tau.toastMsg).toBe("Sharing ended. Nobody had joined");
+  });
+  it("counts shared sessions in the status bar and opens the first one", () => {
+    app();
+    expect(screen.queryByRole("button", { name: /^Sharing \d/ })).toBeNull();
+    act(() => tau.startShare(paneId()));
+    const oc = tau.tabs["local-tauminus"]!.find((x) => x.name === "OpenCode")!.panes[0]!.id;
+    act(() => tau.startShare(oc));
+    const item = screen.getByRole("button", { name: "Sharing 2 sessions" });
+    act(() => tau.selectTab(tau.tabs["local-tauminus"]!.find((x) => x.name === "OpenCode")!.id));
+    fireEvent.click(item);
+    expect(tau.overlay).toEqual({ kind: "share", paneId: paneId() });
+    expect(tau.tab?.id).toBe(pwsh().id);
+  });
+});
+

@@ -346,7 +346,7 @@ function DepRow({ d, h }: { d: Dep; h: Host }) {
     </div>
     <div className="td-dep-act">
       <button disabled={d.phase === "checking" || d.phase === "updating"} aria-label={`Check ${d.name} on ${h.name}`} onClick={() => t.checkDep(h.id, d.name)}>Check</button>
-      {can.ok ? <button className="td-primary" onClick={() => (im.mustChoose ? setImpact(true) : start())}>{can.verb} on {h.name}</button>
+      {can.ok ? <button className="td-primary" aria-label={`${can.verb} ${d.name} on ${h.name}`} onClick={() => (im.mustChoose ? setImpact(true) : start())}>{can.verb}</button>
         : can.instructions ? <button onClick={() => setHow(!how)} aria-expanded={how}>Open instructions</button>
         : <button disabled data-tip={can.reason}>{d.state === "not-installed" ? "Install" : "Update"}</button>}
     </div>

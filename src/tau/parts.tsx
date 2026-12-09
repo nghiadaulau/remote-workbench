@@ -6,20 +6,24 @@ import { forgeMark, osMark } from "./brand";
 import { browse, loadHistory, nextWord, remember, saveHistory, suggestion } from "./suggest";
 import { ProjectDialog, RemoveProjectDialog, RowMenu, hostMenuItems, projectMenuItems, useRowMenu } from "./tree-menu";
 import { originTip, projectMarkers, tabOrigin } from "./projects-logic";
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
-import { ChevronsDownUp, ChevronsUpDown, LocateFixed, PanelLeftOpen, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Search, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "./icons";
-import { AGENTS, AGENT_CMD, LOCAL_ID, promptFor, shellLabel, type Host, type Pane, type Tab } from "./data";
+import { ChevronsDownUp, ChevronsUpDown, LocateFixed, Pin, Wrench, LayoutTemplate, MoreHorizontal, ArrowLeft, MessageSquareDot, Power, CircleCheck, CircleSlash, ArrowRight, ArrowUpRight, Bot, Check, ChevronRight, Database, FileCode2, FileText, Folder, FolderOpen, GitBranch, GitPullRequest, Globe, Laptop, Layers, LockKeyhole, Maximize2, Minimize2, Plus, RefreshCw, RotateCw, Server, Settings2, Share2, Sparkles, SquareTerminal, Terminal as TerminalIcon, WifiOff, X } from "./icons";
+import { AGENTS, AGENT_CMD, LOCAL_ID, promptFor, shellLabel, type Host, type Line, type Pane, type Tab } from "./data";
 import { nodeKey, shortcutLabel, useTau, type InspectorTab, type Startup } from "./store";
 import { Dialog } from "./dialog";
-import { ShareDialog, ShareMarks } from "./share";
-import { ChangesPanel, DiffView, DocumentView, FileTree } from "./files-ui";
+import { TabDialog, TabMenu } from "./tab-menu";
+import { configReason, docSuffixes, isDocTab, stripOrder } from "./tabs-logic";
+import { continues, highlightShell, inputRows, isLongCommand, lineCount, normalizePaste, onFirstLine, onLastLine, promptPlace, runTime } from "./term-input";
+import { ShareDialog, ShareMark } from "./share";
+import { ChangesPanel, CloseFileDialog, DiffView, FileIcon, FileTree, FileView } from "./files-ui";
 import { AddHostDialog } from "./addhost";
 import { SettingsDialog } from "./settings";
 import { value as prefValue } from "./settings-logic";
 import { AgentIcon, AgentsList, StatusMark } from "./agents-ui";
 import { SOURCE_LABEL, runtimeLabel, survivalText, matchProject } from "./discovery";
 import { Boxes, Info, Radar, ScanSearch, ShieldAlert } from "./icons";
+import { AlertTriangle as WarnIcon, Copy, ScrollText as CopyOut } from "./icons";
 import { STATUS, STATUS_SOURCE_LABEL, allowedModes, hostAxes, layers, offlineText, paneSession } from "./agents";
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(" ");
@@ -100,7 +104,7 @@ function ProjectAvatar({ projectId }: { projectId: string }) {
 /** Project → tabs rows. Shared by the tree and the rail flyout so both look the same. */
 export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { projectId: string; onPick?: () => void; forceOpen?: boolean; onOpenView?: (v: "Files" | "Changes") => void }) {
   const t = useTau(); const p = t.projects.find((x) => x.id === projectId)!;
-  const ts = t.tabs[p.id] ?? []; const sel = t.project.id === p.id;
+  const ts = stripOrder(t.tabs[p.id] ?? []); const sel = t.project.id === p.id; const sfx = docSuffixes(ts);
   const k = nodeKey("p", p.id); const open = forceOpen || t.isOpen(k);
   const pm = useRowMenu(); const tm = useRowMenu(); const [tabMenu, setTabMenu] = useState<string | null>(null);
   const r = useReorder("project", p.id, p.hostId, t.projects.filter((x) => x.hostId === p.hostId).map((x) => x.id), t.moveProject, !!forceOpen);
@@ -108,11 +112,11 @@ export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { proj
   return (
     <div className={cx("td-project-card", sel && "selected", open && "open")} role="treeitem" aria-expanded={open} aria-selected={sel}>
       <div className={cx("td-project-row", r.dropClass)} onContextMenu={pm.rowProps.onContextMenu} {...r.props} {...r.target}>
-        {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
         <button className="td-project" aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown" onKeyDown={(e) => { pm.rowProps.onKeyDown(e); r.keys(e); }} onClick={() => { t.openProject(p.id); onPick?.(); }} aria-current={sel ? "true" : undefined}>
           <ProjectAvatar projectId={p.id} /><span className="td-project-title td-trunc" data-full={`${p.name} in ${p.path}`}>{p.name}</span>
         </button>
         {!open && <ProjectMarks projectId={p.id} />}
+        {!forceOpen && <button className={cx("td-card-chev", open && "open")} aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} tabs in ${p.name}`} onClick={() => t.toggleNode(k)}><ChevronRight /></button>}
         <span className="td-region-menu td-card-menu">
           <button aria-label={`More actions for ${p.name}`} aria-haspopup="menu" aria-expanded={!!pm.at} onClick={(e) => (pm.at ? pm.close(false) : pm.openAt(e.currentTarget))}><MoreHorizontal /></button>
         </span>
@@ -126,7 +130,7 @@ export function ProjectRows({ projectId, onPick, forceOpen, onOpenView }: { proj
             <div key={x.id} className="td-tree-tab-row">
               <button data-tab-id={x.id} className={cx("td-tree-tab", active && "active")} aria-current={active ? "page" : undefined} onClick={() => { t.openProject(p.id, x.id); onPick?.(); }}
                 onContextMenu={(e) => { setTabMenu(x.id); tm.rowProps.onContextMenu(e); }} onKeyDown={(e) => { if (e.key === "ContextMenu" || (e.key === "F10" && e.shiftKey)) setTabMenu(x.id); tm.rowProps.onKeyDown(e); }}>
-                <TabIcon tab={x} /><span className="td-trunc" data-full={x.name}>{x.name}</span><TabOrigin tab={x} />
+                <TabIcon tab={x} /><TabName tab={x} suffix={sfx[x.id]} /><ShareMark tab={x} /><TabOrigin tab={x} />
               </button>
             </div>
           );
@@ -183,12 +187,25 @@ function ProjectMarks({ projectId }: { projectId: string }) {
   return <span className="td-card-marks">{m.herdr && <span className="td-src" role="img" aria-label={m.herdr} data-tip={m.herdr}><RuntimeIcon kind="herdr" /></span>}{m.tmux && <span className="td-src" role="img" aria-label={m.tmux} data-tip={m.tmux}><RuntimeIcon kind="tmux" /></span>}</span>;
 }
 
+/** Split a discovery error into a short title and the cause after the last ": ". */
+export function discoveryError(error: string, runtime?: string): { title: string; detail: string } {
+  const cut = error.lastIndexOf(": ");
+  const cause = (cut >= 0 ? error.slice(cut + 2) : error).trim();
+  return { title: "Can't list sessions", detail: cause ? `${cause[0]!.toUpperCase()}${cause.slice(1)}${runtime ? ` (${runtime})` : ""}` : "" };
+}
+
 /** Discovery state under a host: scan progress and read errors with Retry. */
 function HostDiscovery({ hostId }: { hostId: string }) {
   const t = useTau(); const inv = t.inventory[hostId];
   return (<>
     {t.scanning[hostId] && <div className="td-tree-note" role="status"><ScanSearch />Scanning sessions…</div>}
-    {!t.scanning[hostId] && inv?.error && <div className="td-tree-note td-err" role="alert"><span className="td-trunc" data-full={inv.error}>{inv.error}</span><button className="td-host-action" onClick={() => t.rescan(hostId)}>Retry</button></div>}
+    {!t.scanning[hostId] && inv?.error && (() => {
+      const { title, detail } = discoveryError(inv.error, inv.runtimes[0]?.name);
+      return (<div className="td-tree-note td-err-row" role="alert" data-full={detail ? `${title}. ${detail}` : title}>
+        <WarnIcon className="td-err-icon" aria-hidden /><span className="td-err-msg">{title}</span>
+        <button className="td-err-retry" onClick={() => t.rescan(hostId)}>Retry</button>
+      </div>);
+    })()}
   </>);
 }
 
@@ -211,7 +228,7 @@ function HostRow({ h, open, onToggle }: { h: Host; open: boolean; onToggle: () =
   return (
     <div className={cx("td-host-row", r.dropClass)} onContextMenu={m.rowProps.onContextMenu} {...r.props} {...r.target}>
       <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} aria-keyshortcuts={local ? undefined : "Alt+ArrowUp Alt+ArrowDown"} data-full={local ? h.name : `${h.name} at ${h.user}@${h.addr}`} onClick={onToggle} onKeyDown={(e) => { m.rowProps.onKeyDown(e); r.keys(e); }}>
-        <ChevronRight className={cx("td-tree-chev", open && "open")} aria-hidden /><HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>{h.env === "production" && <span className="td-env-tag" data-tip="Production host: the prod guard checks commands and agent tool calls">prod</span>}
+        <HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>{h.env === "production" && <span className="td-env-tag" data-tip="Production host: the prod guard checks commands and agent tool calls">prod</span>}
       </button>
       <HostStatus h={h} />
       <HostRowMenu hostId={h.id} />
@@ -321,7 +338,7 @@ export function Sidebar({ onPick }: { onPick?: () => void }) {
 }
 
 /** Collapsed sidebar: icon rail. The host list scrolls; the bottom group is pinned. */
-export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLabel: string }) {
+export function Rail() {
   const t = useTau();
   const [fly, setFly] = useState<{ hostId: string; top: number } | null>(null);
   const [agentsFly, setAgentsFly] = useState<number | null>(null);
@@ -336,9 +353,6 @@ export function Rail({ onExpand, expandLabel }: { onExpand: () => void; expandLa
   };
   return (<>
     <div className={cx("td-rail", !prefValue<boolean>(t.prefs, "workspace.railLabels") && "no-labels")} role="navigation" aria-label="Hosts (collapsed)">
-      <button aria-label={expandLabel} data-kbd={shortcutLabel("nav", t.platform)} onClick={onExpand}><PanelLeftOpen /></button>
-      <button aria-label="Find host, project or tab" onClick={() => t.openPalette("projects")}><Search /></button>
-      <div className="td-rail-sep" />
       <div className="td-rail-hosts">
         {hs.map((h) => {
           const on = t.host.id === h.id;
@@ -421,6 +435,7 @@ export function TabStatus({ tab }: { tab: Tab }) {
 }
 
 export function TabIcon({ tab }: { tab: Tab }) {
+  if (tab.type === "file") return <FileIcon name={tab.name} />;
   if (tab.type === "diff") return <FileDiff />;
   if (tab.type === "preview") return <Globe />;
   if (tab.type === "settings") return <Settings2 />;
@@ -428,6 +443,12 @@ export function TabIcon({ tab }: { tab: Tab }) {
   if (a?.agent) return <AgentIcon agent={a.agent} />;
   if (tab.type === "agent") return <Bot />;
   return <SquareTerminal />;
+}
+
+/** A tab's name. File and diff tabs show the file name, a muted folder suffix when two names collide, and italics while a preview tab. */
+export function TabName({ tab, suffix }: { tab: Tab; suffix?: string | undefined }) {
+  const doc = isDocTab(tab);
+  return <><span className={cx("td-trunc", tab.transient && "td-tab-transient")} {...(doc ? {} : { "data-full": tab.name })}>{tab.name}</span>{suffix ? <span className="td-tab-suffix">{suffix}</span> : null}</>;
 }
 
 /** Where a tab's session lives (tmux or Herdr), shown after the name so the tab keeps its own icon. */
@@ -446,6 +467,7 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
   const down = h.status !== "connected";
   const missing = AGENTS.filter((a) => !h.agents.includes(a));
   const [showMissing, setShowMissing] = useState(false);
+  const configs = t.configs.filter((c) => c.projectId === t.project.id);
   const menuKeys = (e: React.KeyboardEvent<HTMLDivElement>) => {
     const items = Array.from(e.currentTarget.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])'));
     const i = items.indexOf(document.activeElement as HTMLElement);
@@ -467,6 +489,12 @@ export function LaunchContent({ onDone }: { onDone?: () => void }) {
       ))}
       {missing.length > 0 && <button role="menuitem" className="td-launch-item td-launch-more" aria-expanded={showMissing} onClick={() => setShowMissing((v) => !v)}><ChevronRight className={showMissing ? "rot" : undefined} /><span>{plural(missing.length, "more agent")} not installed on {h.name}</span></button>}
       {showMissing && missing.map((a) => <div key={a} className="td-launch-item is-missing"><AgentIcon agent={a} /><span>{a}</span><small>Not installed</small><button role="menuitem" className="td-link" onClick={() => { t.openRouteTab("settings"); done(); }} aria-label={`Setup instructions for ${a} on ${h.name}`}>Setup</button></div>)}
+      {configs.length > 0 && <>
+        <div className="td-launch-label" role="presentation">Saved configs</div>
+        {configs.map((c) => { const why = configReason(c, h); return (
+          <button key={c.id} role="menuitem" className="td-launch-item" disabled={!!why} data-reason={why} onClick={() => { if (t.openConfig(c.id)) done(); }}><LayoutTemplate /><span className="td-trunc" data-full={c.name}>{c.name}</span><small>{why ?? plural(c.panes.length, "pane")}</small></button>
+        ); })}
+      </>}
       <div className="td-launch-label" role="presentation">Preview &amp; settings</div>
       <button role="menuitem" className="td-launch-item" onClick={() => { t.openRouteTab("preview"); done(); }}><Globe /><span>Web preview</span><small>{t.project.name}</small></button>
       <button role="menuitem" className="td-launch-item" onClick={() => { done(); t.openSettings("terminal", h.id); }}><Settings2 /><span>Host settings</span><small>{h.name}</small></button>
@@ -493,7 +521,8 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
   // Shell history per host, saved on this device; agent prompts keep their own short list.
   const [hist, setHist] = useState<string[]>(() => (pane.kind === "shell" ? loadHistory(h.id, SEED_HISTORY[h.id] ?? []) : []));
   const [at, setAt] = useState<number | null>(null); const [prefix, setPrefix] = useState("");
-  const ghost = pane.kind === "shell" && at === null ? suggestion(val, hist) : "";
+  const hl = useRef<HTMLPreElement>(null);
+  const ghost = pane.kind === "shell" && at === null && !val.includes("\n") ? suggestion(val, hist) : "";
   const down = h.status !== "connected";
   useEffect(() => { end.current?.scrollIntoView({ block: "end" }); }, [pane.lines.length, pane.question]);
   const draft = t.drafts[pane.id];
@@ -503,18 +532,20 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
     const r = t.runCommand(pane.id, val);
     if (r === "ok") { if (val.trim()) setHist((x) => { const n = remember(x, val); saveHistory(h.id, n); return n; }); setVal(""); setAt(null); }
   };
-  return (<>
-    {down && <div className="td-pane-cached" role="status"><LockKeyhole aria-hidden /><span>Cached{h.lastSeen ? ` at ${h.lastSeen}` : ""}. Input is locked until {h.name} reconnects and sends a fresh screen.</span></div>}
-    <div className="td-terminal" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; (e.currentTarget.querySelector("input") as HTMLInputElement | null)?.focus(); }}>
-      {pane.lines.map((l, i) => {
+  const renderLine = (l: Line, i: number) => {
         if (l.k === "rule") return <div key={i} className="td-rule" />;
         if (l.k === "title") return <div key={i} className="td-cli-title">{l.t}</div>;
         if (l.k === "user") return <span key={i} className="td-line td-cli-user">{l.t}</span>;
-        if (l.k === "prompt") { const ls = l.t.split("\n"); const [pr, rest] = splitPrompt(ls.pop() ?? ""); return <span key={i} className="td-line">{ls.map((x, j) => <span key={j} className="td-terminal-muted" style={{ display: "block" }}>{x}</span>)}<span className="td-green">{pr}</span>{rest}</span>; }
         if (l.k === "out" && l.t.includes("\n")) return <span key={i} className="td-line" style={{ whiteSpace: "pre-wrap" }}>{l.t}</span>;
         if (l.k === "ok") return <span key={i} className="td-line"><span className="td-green">{l.t.slice(0, 1)}</span>{l.t.slice(1)}</span>;
         return <span key={i} className={cx("td-line", l.k)}>{l.t}</span>;
-      })}
+  };
+  return (<>
+    {down && <div className="td-pane-cached" role="status"><LockKeyhole aria-hidden /><span>Cached{h.lastSeen ? ` at ${h.lastSeen}` : ""}. Input is locked until {h.name} reconnects and sends a fresh screen.</span></div>}
+    <div className="td-terminal" onClick={(e) => { if ((e.target as HTMLElement).closest("button")) return; (e.currentTarget.querySelector("textarea") as HTMLTextAreaElement | null)?.focus(); }}>
+      {lineGroups(pane.lines).map((g, gi) => g.cmd === null
+        ? <Fragment key={gi}>{g.lines.map((x) => renderLine(x.l, x.i))}</Fragment>
+        : <CommandBlock key={gi} place={g.place} cmd={g.cmd} ms={g.ms} out={g.lines.map((x) => x.l.t).join("\n")}>{g.lines.map((x) => renderLine(x.l, x.i))}</CommandBlock>)}
       {pane.question && (<>
         <div className="td-cli-question">{pane.question.text}</div>
         {pane.question.options.map((o, i) => <button key={o} className="td-command-option" onClick={() => t.answer(pane.id, i)}>{i === 0 ? "❯ " : "  "}{i + 1}. {o}</button>)}
@@ -522,27 +553,36 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
       {down ? null : !pane.question && mobile ? (
         pane.kind === "shell" ? <div className="td-mobile-prompt">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").map((x, i) => <span key={i} className="td-line"><span className="td-green">{x}</span></span>)}</div> : null
       ) : !pane.question && (<>
-        {pane.kind === "shell" && promptFor(h.id, p.path, pane.shell ?? "bash", h).includes("\n") && <div className="td-terminal-muted">{promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n")[0]}</div>}
-        <div className="td-terminal-input">
-          <span className="td-prompt">{pane.kind === "agent" ? "❯ " : <span className="td-green">{(promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").pop() ?? "") + " "}</span>}</span>
-          <span className="td-ti-wrap">
-            <input aria-label={`Input for ${pane.title} on ${h.name}`} aria-describedby={ghost ? `ghost-${pane.id}` : undefined} value={val} spellCheck={false} autoComplete="off" onChange={(e) => { setVal(e.target.value); setAt(null); }}
+        <div className={cx("td-ti-area", pane.kind === "agent" && "agent")}>
+          {pane.kind === "shell" && <div className="td-ti-chips" aria-label="Session context">
+            <span className="td-ti-chip"><TerminalIcon aria-hidden />{shellLabel(pane.shell ?? "bash")}</span>
+            <span className="td-ti-chip" data-tip={p.path}><Folder aria-hidden />{promptPlace(splitPrompt(promptFor(h.id, p.path, pane.shell ?? "bash", h).split("\n").pop() ?? "")[0]) || p.path}</span>
+            {p.branch && <span className="td-ti-chip"><GitBranch aria-hidden />{p.branch}</span>}
+          </div>}
+          <div className="td-terminal-input">
+            {pane.kind === "agent" && <span className="td-prompt">❯ </span>}
+            <span className="td-ti-wrap">
+              <pre ref={hl} className="td-ti-hl" aria-hidden>{(pane.kind === "shell" ? highlightShell(val) : [{ t: val }]).map((x, k) => <span key={k} className={x.c ? `sh-${x.c}` : undefined}>{x.t}</span>)}{ghost && <span className="td-ghost-tail">{ghost}</span>}{"\n"}</pre>
+              <textarea aria-label={`Input for ${pane.title} on ${h.name}`} aria-describedby={ghost ? `ghost-${pane.id}` : undefined} value={val} rows={inputRows(val)} wrap="off" placeholder={pane.kind === "shell" ? `Run a command on ${h.kind === "local" ? "This computer" : h.name}` : undefined}
+                onScroll={(e) => { if (hl.current) { hl.current.scrollTop = e.currentTarget.scrollTop; hl.current.scrollLeft = e.currentTarget.scrollLeft; } }}
+              onPaste={(e) => { const txt = e.clipboardData.getData("text/plain"); if (!txt.includes("\r")) return; e.preventDefault(); const el = e.currentTarget; const a = el.selectionStart, b = el.selectionEnd; const n = normalizePaste(txt); setVal(val.slice(0, a) + n + val.slice(b)); setAt(null); requestAnimationFrame(() => el.setSelectionRange(a + n.length, a + n.length)); }} spellCheck={false} autoComplete="off" onChange={(e) => { setVal(e.target.value); setAt(null); }}
               onKeyDown={(e) => {
                 const el = e.currentTarget; const atEnd = el.selectionStart === val.length && el.selectionEnd === val.length;
-                if (e.key === "Enter") { submit(); return; }
+                if (e.key === "Enter") { if (e.shiftKey || e.altKey || continues(val, el.selectionStart)) return; e.preventDefault(); submit(); return; }
                 if (e.key === "c" && e.ctrlKey) { setVal(""); setAt(null); return; }
                 if (ghost && atEnd && (e.key === "ArrowRight" || e.key === "End") && !e.ctrlKey) { e.preventDefault(); setVal(val + ghost); return; }
                 if (ghost && atEnd && e.key === "ArrowRight" && e.ctrlKey) { e.preventDefault(); setVal(val + nextWord(ghost)); return; }
-                if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+                if ((e.key === "ArrowUp" && onFirstLine(val, el.selectionStart)) || (e.key === "ArrowDown" && onLastLine(val, el.selectionEnd))) {
                   if (!hist.length) return; e.preventDefault();
                   const pre = at === null ? val : prefix; const r = browse(hist, pre, at ?? hist.length, e.key === "ArrowUp" ? -1 : 1);
                   if (!r) return; if (at === null) setPrefix(val); setAt(r.at === hist.length ? null : r.at); setVal(r.cmd);
                 }
                 if (e.key === "Escape" && at !== null) { e.preventDefault(); setVal(prefix); setAt(null); }
               }} />
-            {ghost && <span className="td-ghost" aria-hidden><span className="td-ghost-typed">{val}</span>{ghost}</span>}
-            {ghost && <span id={`ghost-${pane.id}`} className="td-sr">Suggestion: {val + ghost}. Press Right arrow to accept.</span>}
-          </span>
+              {ghost && <span id={`ghost-${pane.id}`} className="td-sr">Suggestion: {val + ghost}. Press Right arrow to accept.</span>}
+            </span>
+          </div>
+          {val.includes("\n") && <div className="td-ti-hint">Enter runs all {lineCount(val)} lines. Shift+Enter adds a line.</div>}
         </div>
       </>)}
       <div ref={end} />
@@ -551,6 +591,38 @@ export function PaneBody({ pane, mobile }: { pane: Pane; mobile?: boolean }) {
 }
 
 /** Split a history line into the prompt exactly as the shell printed it and the typed command. */
+/** The folder and the command of a prompt line, for lines written by runCommand (`cmd` set) and for seeded lines (`prompt command`). */
+function ranCommand(l: Line): { place: string; cmd: string } {
+  const ls = l.t.split("\n"); const [pr, rest] = splitPrompt(ls.pop() ?? "");
+  const place = ls.length ? ls[0]!.replace(/^\S+@\S+ \S+ /, "") : promptPlace(pr);
+  return { place, cmd: l.cmd ?? rest.trim() };
+}
+
+/** Output lines grouped by the command that printed them. Lines before the first command, and bare prompts, stay outside any block. O(n). */
+function lineGroups(lines: Line[]): { place: string; cmd: string | null; ms?: number | undefined; lines: { l: Line; i: number }[] }[] {
+  const out: { place: string; cmd: string | null; ms?: number | undefined; lines: { l: Line; i: number }[] }[] = [];
+  lines.forEach((l, i) => {
+    if (l.k === "prompt") { const r = ranCommand(l); if (r.cmd.trim()) { out.push({ place: r.place, cmd: r.cmd, ms: l.ms, lines: [] }); return; } out.push({ place: "", cmd: null, lines: [] }); return; }
+    const last = out[out.length - 1];
+    if (last) last.lines.push({ l, i }); else out.push({ place: "", cmd: null, lines: [{ l, i }] });
+  });
+  return out;
+}
+
+/** One command and its output: a quiet header (folder, run time), the command in bold with shell colours, then the output.
+ * A long command scrolls inside past 8 lines and long output past 16. Copy actions show on hover. */
+function CommandBlock({ place, cmd, ms, out, children }: { place: string; cmd: string; ms?: number | undefined; out: string; children: ReactNode }) {
+  const n = lineCount(cmd); const t = useTau();
+  const copy = (text: string, what: string) => (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => t.toast(`Copied ${what}`), () => t.toast("Copy blocked by the browser"));
+  return (<section className="td-blk" aria-label={`Command in ${place || "shell"}${ms !== undefined ? `, ran in ${runTime(ms)}` : ""}`}>
+    <div className="td-blk-head"><span>{place}{ms !== undefined && <span className="td-blk-time"> ({runTime(ms)})</span>}</span>
+      <span className="td-blk-acts"><button aria-label="Copy command" data-tip="Copy command" onClick={() => copy(cmd, "command")}><Copy /></button>{out && <button aria-label="Copy output" data-tip="Copy output" onClick={() => copy(out, "output")}><CopyOut /></button>}</span></div>
+    <div className={cx("td-blk-cmd", isLongCommand(cmd) && "long")} tabIndex={isLongCommand(cmd) ? 0 : undefined} aria-label={n > 1 ? `Command, ${n} lines` : undefined}>
+      <pre>{highlightShell(cmd).map((x, k) => <span key={k} className={x.c ? `sh-${x.c}` : undefined}>{x.t}</span>)}</pre>
+    </div>
+    {out && <div className="td-blk-out" tabIndex={0} aria-label="Output">{children}</div>}
+  </section>);
+}
 export function splitPrompt(line: string): [string, string] {
   const m = /^(PS [^>]*>|[A-Za-z]:\\[^>]*>|\S+@\S+:[^$#]*[$#]|[$#])(.*)$/.exec(line);
   return m ? [m[1]!, m[2]!] : ["", line];
@@ -570,44 +642,7 @@ export function paneStatus(p: Pane): { text: string; cls: string } {
   }
 }
 
-/** Tab actions that used to sit in pane headers. Opened by right click, the tab's menu button, Shift+F10 or the Menu key. */
-export function TabMenu({ tab, x, y, onClose }: { tab: Tab; x: number; y: number; onClose: (refocus: boolean) => void }) {
-  const t = useTau(); const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState({ left: x, top: y });
-  useLayoutEffect(() => {
-    const el = ref.current; if (!el) return;
-    setPos({ left: Math.max(8, Math.min(x, window.innerWidth - el.offsetWidth - 8)), top: Math.max(8, Math.min(y, window.innerHeight - el.offsetHeight - 8)) });
-    el.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus();
-  }, [x, y]);
-  useEffect(() => {
-    const d = (e: PointerEvent) => { if (!ref.current?.contains(e.target as Node)) onClose(false); };
-    document.addEventListener("pointerdown", d); return () => document.removeEventListener("pointerdown", d);
-  }); // eslint-disable-line react-hooks/exhaustive-deps
-  const focused = tab.panes.find((p) => p.id === (t.tab?.id === tab.id ? t.focusedPaneId : undefined)) ?? tab.panes[0];
-  const multi = tab.panes.length > 1; const isMax = t.maximized === tab.id; const terminal = tab.type === "terminal" || tab.type === "agent";
-  const s = focused?.kind === "agent" ? t.sessions.find((x) => x.paneId === focused.id) : undefined;
-  const why = s ? (s.status === "cancelling" ? "Cancel already requested" : `Nothing to cancel: ${STATUS[s.status].label}`) : "";
-  const run = (fn: () => void) => { onClose(false); t.selectTab(tab.id); fn(); };
-  const keys = (e: React.KeyboardEvent) => {
-    const items = Array.from(ref.current?.querySelectorAll<HTMLElement>('[role="menuitem"]:not([disabled])') ?? []); const i = items.indexOf(document.activeElement as HTMLElement);
-    if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); onClose(true); }
-    else if (e.key === "ArrowDown") { e.preventDefault(); items[(i + 1) % items.length]?.focus(); }
-    else if (e.key === "ArrowUp") { e.preventDefault(); items[(i - 1 + items.length) % items.length]?.focus(); }
-    else if (e.key === "Tab") onClose(false);
-  };
-  return createPortal(
-    <div className="tm"><div ref={ref} className="td-menu td-tab-menu anim-in" role="menu" aria-label={`${tab.name} actions`} style={{ left: pos.left, top: pos.top }} onKeyDown={keys}>
-      {terminal && focused && <>
-        <button role="menuitem" className="td-launch-item" disabled={!multi} data-reason="Only one pane in this tab" data-kbd={shortcutLabel("maximizePane", t.platform)} onClick={() => run(() => { t.focusPane(tab.id, focused.id); t.setMaximized(isMax ? null : tab.id); })}>{isMax ? <Minimize2 /> : <Maximize2 />}<span>{isMax ? "Restore panes" : "Maximize pane"}</span><small>{shortcutLabel("maximizePane", t.platform)}</small></button>
-        <button role="menuitem" className="td-launch-item" disabled={!multi} data-reason="Only one pane; close the tab instead" onClick={() => run(() => t.closePane(focused.id))}><X /><span>Close pane</span><small>{shortcutLabel("closePane", t.platform)}</small></button>
-        <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.setOverlay({ kind: "share", paneId: focused.id }))}><Share2 /><span>Share session…</span></button>
-        {s && <button role="menuitem" className="td-launch-item" onClick={() => run(() => t.setOverlay({ kind: "session-info", sessionId: s.id }))}><Info /><span>Session info</span></button>}
-        {s && <button role="menuitem" className="td-launch-item" disabled={!canCancel(s.status)} data-reason={why} onClick={() => run(() => t.cancelSession(s.id))}><CircleStop /><span>Cancel agent task</span>{!canCancel(s.status) && <small>{why}</small>}</button>}
-        <div className="td-menu-sep" role="separator" />
-      </>}
-      <button role="menuitem" className="td-launch-item" onClick={() => { onClose(false); if (tab.type === "preview" || tab.type === "settings" || tab.type === "diff") t.closeTab(tab.id, "end"); else t.setOverlay({ kind: "close-tab", tabId: tab.id }); }}><X /><span>Close tab…</span></button>
-    </div></div>, document.body);
-}
+export { TabMenu };
 
 /** tmux sessions with more windows than fit as panes: pick the window shown in this tab. */
 export function WindowSwitcher({ tab }: { tab: Tab }) {
@@ -642,11 +677,12 @@ export function PortsList({ onPreview }: { onPreview: () => void }) {
 export function InspectorBody({ kind, mobile }: { kind: InspectorTab; mobile?: boolean }) {
   const t = useTau();
   const preview = () => { t.openRouteTab("preview"); if (mobile) t.setMobileView("Preview"); };
-  if (kind === "Files") return <FileTree onOpen={(f) => { t.setDoc({ mode: "file", file: f }); if (mobile) t.setMobileView("Changes"); }} />;
+  // The phone has no hover or double click, so a file opens as a kept tab and the Terminal view shows it.
+  if (kind === "Files") return <FileTree onOpen={(f, keep) => { t.openFile(f, { keep: !!keep || !!mobile }); if (mobile) t.setMobileView("Terminal"); }} />;
   if (kind === "Changes") return <ChangesPanel onOpen={(f) => { t.openDiff(f); if (mobile) t.setMobileView("Terminal"); }} />;
   return <PortsList onPreview={preview} />;
 }
-export { DiffView, DocumentView };
+export { DiffView, FileView };
 
 /* ---------- Preview ---------- */
 export function PreviewView() {
@@ -759,6 +795,7 @@ export function Overlays() {
       </Dialog>
     );
   }
+  if (o.kind === "close-file") return <CloseFileDialog tabId={o.tabId} onClose={close} />;
   if (o.kind === "close-tab") {
     const tab = Object.values(t.tabs).flat().find((x) => x.id === o.tabId);
     if (!tab) return null;
@@ -772,6 +809,7 @@ export function Overlays() {
     );
   }
   if (o.kind === "share") return <ShareDialog paneId={o.paneId} onClose={close} />;
+  if (o.kind === "rename-tab" || o.kind === "rename-pane" || o.kind === "save-config") return <TabDialog overlay={o} onClose={close} />;
   if (o.kind === "project") return <ProjectDialog mode={o.mode} hostId={o.mode === "add" ? o.hostId : undefined} projectId={o.mode === "add" ? undefined : o.projectId} onClose={close} />;
   if (o.kind === "remove-project") return <RemoveProjectDialog projectId={o.projectId} onClose={close} />;
   if (o.kind === "session-info") return <SessionInfo sessionId={o.sessionId} onClose={close} />;

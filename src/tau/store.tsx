@@ -1,12 +1,13 @@
 import { STATUS, allowedModes, canBeUnseen, sortAttention, canCancel, resolveCancel, connectionOf, needsInputCount, onTabClosed, paneSession, sessionsFrom, sortSessions, type AgentSession, type AgentStatus } from "./agents";
 import { mergeSessions, placeSession, scanSummary, sessionKey, type DiscoveredSession, type HostInventory } from "./discovery";
-import { enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type Queue, type Share, type Tunnel } from "./hosttools-logic";
-import { baseName, type Edit, type FNode } from "./files-logic";
-import { dedupeAllTabs, findDiffTab, focusAfterClose, type GoneSpace, applyOrder, reorder } from "./projects-logic";
-import { trees as fileTreesData } from "./files-data";
+import { endedText, enqueue, newShare, releaseTab, shareAct, startTunnel, stopTunnel, tick, addTunnelUser, type LinkExpiry, type Queue, type Share, type ShareScope, type Tunnel } from "./hosttools-logic";
+import { isDirty, trySave, type Edit, type FNode } from "./files-logic";
+import { dedupeAllTabs, type GoneSpace, applyOrder, reorder } from "./projects-logic";
+import { saveDenied, textOf, trees as fileTreesData } from "./files-data";
 import { EMPTY_PREFS, applyCheck, bindingOf, comboFromEvent, finishUpdate, readPrefs, resetGroup as resetPrefGroup, setValue, clearOverride, override as overridePref, value as prefValue, type AppUpdate, type Dep, type GroupId, type Prefs, type Val } from "./settings-logic";
 import { initialDeps, DEP_SCENARIOS, type DepScenario } from "./settings-data";
 import { plural } from "./copy";
+import { bulkMessage, bulkTargets, configReason, fileName, isSessionTab, mergeInto, moveReason, planOpen, readConfigs, selectAfterBulk, selectAfterClose, splitReason, splitWith, stripOrder, toConfig, type BulkKind, type DocKind, type LaunchConfig, type SplitDir } from "./tabs-logic";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialJobs, initialTunnels, initialVaults, initialIdentities, initialHostIdentity, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
@@ -18,10 +19,11 @@ export type ToolSection = "Hosts" | "SFTP" | "Keys & vaults" | "Tunnels" | "Term
 export type MobileView = "Terminal" | "Files" | "Changes" | "Ports" | "More" | "New tab" | "Hosts" | "Panes" | "Compose" | "Preview" | "Host settings" | "Transfers" | "Keychain" | "Sharing" | "Needs you" | "Agents";
 export type Overlay =
   | { kind: "attention" } | { kind: "addhost" } | { kind: "quit" } | { kind: "share"; paneId: string }
-  | { kind: "confirm"; paneId: string; cmd: string; byAgent?: string } | { kind: "close-tab"; tabId: string }
+  | { kind: "confirm"; paneId: string; cmd: string; byAgent?: string } | { kind: "close-tab"; tabId: string } | { kind: "close-file"; tabId: string }
   | { kind: "delete-host"; hostId: string } | { kind: "session-info"; sessionId: string }
   | { kind: "project"; mode: "add"; hostId?: string } | { kind: "project"; mode: "rename" | "path"; projectId: string } | { kind: "remove-project"; projectId: string }
-  | { kind: "settings"; group?: GroupId; hostId?: string } | null;
+  | { kind: "settings"; group?: GroupId; hostId?: string }
+  | { kind: "rename-tab"; tabId: string } | { kind: "rename-pane"; tabId: string; paneId: string } | { kind: "save-config"; tabId: string } | null;
 
 export type ThemePref = "system" | "dark" | "light";
 export type Platform = "windows" | "mac";
@@ -77,6 +79,8 @@ export function deletionImpact(hostId: string, d: { projects: Project[]; tabs: R
 }
 export const LAYOUT_KEY = "tau.v2.layout";
 export const FILES_KEY = "tau.v2.files";
+/** Launch configs saved from the tab menu (Save as New Config). */
+export const CONFIGS_KEY = "tau.v2.configs";
 export const TREE_KEY = "tau.v2.tree";
 /** Rail width and drag thresholds. Collapse once a drag goes below RAIL_COLLAPSE_AT; expand only past RAIL_EXPAND_AT. */
 export const RAIL_W = 60;
@@ -121,6 +125,7 @@ function simulate(cmd: string, host: Host, project: Project, shell: string): Lin
   const out = (t: string, k: Line["k"] = "out"): Line => ({ k, t });
   if (!c) return [];
   if (c === "clear" || c === "cls") return "clear";
+  if (c.includes("\n")) return [out(`Ran a ${c.split("\n").length}-line script (simulated)`, "muted")];
   if (c === "help") return [out("Simulated shell. Try: ls, pwd, git status, pnpm test, whoami, date, echo …", "muted")];
   if (c === "pwd") return [out(shell === "bash" && host.kind === "local" ? msysPath(project.path, host.home).replace(/^~/, msysPath(host.home, "")) : shell === "pwsh" ? `Path\n----\n${project.path}` : project.path)];
   if (c === "whoami") return [out(host.user)];
@@ -148,7 +153,6 @@ function useTauState() {
   const [projectId, setProjectId] = useState<string>(HOME_PROJECT);
   const [focused, setFocused] = useState<Record<string, string>>({});
   const [maximized, setMaximized] = useState<string | null>(null);
-  const [doc, setDoc] = useState<{ mode: "file" | "diff"; file: string } | null>(null);
   const [launcher, setLauncher] = useState(false);
   /** Projects whose Herdr space was removed on the host, and projects the user removed from Recent. */
   const [goneSpaces, setGoneSpaces] = useState<GoneSpace[]>([]);
@@ -180,8 +184,7 @@ function useTauState() {
   const [identities, setIdentities] = useState(initialIdentities);
   const [hostIdentity, setHostIdentity] = useState<Record<string, string>>(initialHostIdentity);
   const [shares, setShares] = useState<Record<string, Share>>({});
-  const startShare = useCallback((paneId: string) => setShares((m) => ({ ...m, [paneId]: m[paneId]?.active ? m[paneId]! : newShare(paneId) })), []);
-  const share = useCallback((paneId: string, a: Parameters<typeof shareAct>[1]) => setShares((m) => (m[paneId] ? { ...m, [paneId]: shareAct(m[paneId]!, a) } : m)), []);
+  const sharesRef = useRef(shares); sharesRef.current = shares;
   const [toolsHost, setToolsHost] = useState("dev-box");
   // Files: tree open state per project (persisted), hidden toggle, slow/denied folder state, editor edits, staging.
   const [treeOpen, setTreeOpen] = useState<Record<string, string[]>>({});
@@ -193,6 +196,10 @@ function useTauState() {
   const [savedText, setSavedText] = useState<Record<string, string>>({});
   const [staged, setStaged] = useState<Record<string, string[]>>({});
   const [committed, setCommitted] = useState<Record<string, string[]>>({});
+  // Commit panel: paths rolled back to HEAD, local commits not pushed yet, and the last message per project (for Amend).
+  const [reverted, setReverted] = useState<Record<string, string[]>>({});
+  const [ahead, setAhead] = useState<Record<string, number>>({});
+  const [lastCommit, setLastCommit] = useState<Record<string, string>>({});
   const [projTrees, setProjTrees] = useState<Record<string, FNode[]>>(() => ({ ...fileTreesData }));
   const updateHost = useCallback((id: string, patch: Partial<Host>) => setHosts((hs) => hs.map((h) => (h.id === id ? { ...h, ...patch } : h))), []);
   const [recent, setRecent] = useState<string[]>([]);
@@ -243,7 +250,7 @@ function useTauState() {
 
   const project = projects.find((p) => p.id === projectId) ?? projects[0]!;
   const host = hosts.find((h) => h.id === project.hostId) ?? hosts[0]!;
-  const projectTabs = tabs[project.id] ?? [];
+  const projectTabs = useMemo(() => stripOrder(tabs[project.id] ?? []), [tabs, project.id]);
   const tab = projectTabs.find((t) => t.id === selected[project.id]) ?? projectTabs[0];
   const focusedPaneId = tab ? (focused[tab.id] ?? tab.panes[0]?.id) : undefined;
 
@@ -297,7 +304,7 @@ function useTauState() {
     setReveal((r) => ({ tabId, n: (r?.n ?? 0) + 1 }));
   }, [projects]);
   const openProject = useCallback((pid: string, tabId?: string, paneId?: string, reveal = true) => {
-    setProjectId(pid); setDoc(null); setLauncher(false); setMaximized(null); setTools(null); setStartOpen(false);
+    setProjectId(pid); setLauncher(false); setMaximized(null); setTools(null); setStartOpen(false);
     noteRecent(tabId ? `nav.tab.${tabId}` : `nav.project.${pid}`);
     if (tabId && reveal) revealPath(pid, tabId);
     if (!projects.find((x) => x.id === pid)?.branch) setInspector((i) => (i === "Changes" ? "Files" : i));
@@ -305,7 +312,7 @@ function useTauState() {
     if (tabId && paneId) setFocused((f) => ({ ...f, [tabId]: paneId }));
   }, [projects, noteRecent, revealPath]);
 
-  const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setDoc(null); setLauncher(false); noteRecent(`nav.tab.${id}`); }, [projectId, noteRecent]);
+  const selectTab = useCallback((id: string) => { setSelected((s) => ({ ...s, [projectId]: id })); setLauncher(false); noteRecent(`nav.tab.${id}`); }, [projectId, noteRecent]);
 
   useEffect(() => { try { const v = JSON.parse(localStorage.getItem(TREE_KEY) ?? "{}"); if (v && typeof v === "object") setClosed(Object.fromEntries(Object.entries(v).filter(([k, x]) => /^[hpr]:/.test(k) && typeof x === "boolean")) as Record<string, boolean>); } catch { /* ignore */ } treeLoaded.current = true; }, []);
   useEffect(() => { if (!treeLoaded.current) return; try { localStorage.setItem(TREE_KEY, JSON.stringify(closed)); } catch { /* ignore */ } }, [closed]);
@@ -343,7 +350,7 @@ function useTauState() {
     const nt: Tab = { ...t, id: uid("t"), projectId: pid };
     setTabs((m) => ({ ...m, [pid]: [...(m[pid] ?? []), nt] }));
     setSelected((s) => ({ ...s, [pid]: nt.id }));
-    setLauncher(false); setDoc(null);
+    setLauncher(false);
     return nt.id;
   }, []);
 
@@ -367,7 +374,7 @@ function useTauState() {
     if (pid !== projectId) { setProjectId(pid); setTools(null); }
     const existing = (tabs[pid] ?? []).find((t) => t.type === type);
     const id = existing ? existing.id : addTab(pid, { type, name: type === "preview" ? "Web preview" : "Host settings", layout: "rows", panes: [] });
-    if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setDoc(null); setLauncher(false); }
+    if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setLauncher(false); }
     if (type === "preview") { const pt = ports.find((x) => x.projectId === pid && x.preview); if (pt) setTunnels((ts) => { const tn = ts.find((x) => x.portId === pt.id); return tn ? addTunnelUser(ts, tn.id, id) : ts; }); }
     return id;
   }, [tabs, projectId, addTab, ports, projects, openSettings]);
@@ -384,22 +391,57 @@ function useTauState() {
     const p = projects.find((x) => x.id === t.projectId);
     if (mode === "detach" && p) { const kept = t.panes.filter((x) => x.kind === "agent").map((x) => onTabClosed(paneSession(x, t, p))); if (kept.length) setDetached((d) => [...d.filter((y) => !kept.some((k) => k.id === y.id)), ...kept]); }
     setTabs((m) => ({ ...m, [t.projectId]: (m[t.projectId] ?? []).filter((x) => x.id !== tabId) }));
-    setSelected((s) => ({ ...s, [t.projectId]: focusAfterClose(tabs[t.projectId] ?? [], tabId, s[t.projectId]) }));
+    setSelected((s) => ({ ...s, [t.projectId]: selectAfterClose(stripOrder(tabs[t.projectId] ?? []), tabId, s[t.projectId]) }));
     setOverlay(null);
     if (t.type === "preview") setTunnels((ts) => releaseTab(ts, tabId));
+    if (t.type === "file") return;
     toast(t.type === "diff" ? `Diff of ${t.name} closed` : t.type === "preview" ? "Preview closed. Dev server and tunnel keep running." : mode === "detach" ? `${t.name} detached. Session keeps running on the host.` : `${t.name} ended`);
   }, [tabs, toast, projects]);
 
-  /** Diff of a file opens as its own tab in the project; the same file focuses the existing diff tab. */
-  const openDiff = useCallback((file: string, pid: string = projectId) => {
+  /** Opens a project file as a file or diff tab, or focuses the tab that already shows it (one per path per kind).
+   * A preview open (single click in the tree) reuses the preview file tab instead of adding one. */
+  const openDoc = useCallback((kind: DocKind, file: string, mode: "preview" | "keep", pid: string = projectId) => {
     if (pid !== projectId) { setProjectId(pid); setTools(null); }
-    const existing = findDiffTab(tabs[pid] ?? [], file);
-    if (existing) { setSelected((s) => ({ ...s, [pid]: existing.id })); setDoc(null); setLauncher(false); setMaximized(null); return existing.id; }
-    const cur = selected[pid] ?? (tabs[pid] ?? [])[0]?.id;
-    const prev = cur && (tabs[pid] ?? []).some((x) => x.id === cur) ? cur : undefined;
-    setMaximized(null);
-    return addTab(pid, { type: "diff", name: baseName(file), layout: "rows", panes: [], diffFile: file, ...(prev ? { prevTab: prev } : {}) });
-  }, [projectId, tabs, selected, addTab]);
+    const list = tabs[pid] ?? []; const plan = planOpen(list, kind, file, mode);
+    setLauncher(false); setMaximized(null);
+    if (plan.kind === "add") return addTab(pid, { type: kind, name: fileName(file), layout: "rows", panes: [], ...(kind === "file" ? { filePath: file } : { diffFile: file }), ...(plan.transient ? { transient: true } : {}) });
+    setTabs((m) => ({ ...m, [pid]: (m[pid] ?? []).map((x) => {
+      if (x.id !== plan.id) return x;
+      if (plan.kind === "replace") return { ...x, filePath: file, name: fileName(file) };
+      if (!plan.keep) return x;
+      const { transient: _t, ...rest } = x; return rest;
+    }) }));
+    setSelected((s) => ({ ...s, [pid]: plan.id }));
+    return plan.id;
+  }, [projectId, tabs, addTab]);
+  const openFile = useCallback((file: string, opts: { keep?: boolean; pid?: string } = {}) => openDoc("file", file, opts.keep ? "keep" : "preview", opts.pid), [openDoc]);
+  const openDiff = useCallback((file: string, pid?: string) => openDoc("diff", file, "keep", pid), [openDoc]);
+  /** A preview file tab becomes a normal tab: on edit, pin or double click. */
+  const keepTab = useCallback((tabId: string) => setTabs((m) => {
+    const pid = Object.keys(m).find((k) => m[k]!.some((x) => x.id === tabId && x.transient)); if (!pid) return m;
+    return { ...m, [pid]: m[pid]!.map((x) => { if (x.id !== tabId) return x; const { transient: _t, ...rest } = x; return rest; }) };
+  }), []);
+  /** Save as: the file tab now shows the new file. */
+  const retargetFile = useCallback((tabId: string, file: string) => setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, ts.map((x) => (x.id === tabId ? { ...x, filePath: file, name: fileName(file) } : x))]))), []);
+  /** A file tab with text that differs from the saved file. */
+  const tabDirty = useCallback((x: Tab) => { if (x.type !== "file" || !x.filePath) return false; const k = `${x.projectId}:${x.filePath}`; return isDirty(edits[k], savedText[k] ?? textOf(x.filePath) ?? ""); }, [edits, savedText]);
+  /** With auto save on, closing a file tab saves its pending edits first, the way the pause would have. False when it cannot. */
+  const flushSave = useCallback((x: Tab) => {
+    const p = projects.find((y) => y.id === x.projectId); const h = p && hosts.find((y) => y.id === p.hostId);
+    const k = `${x.projectId}:${x.filePath ?? ""}`; const e = edits[k];
+    if (!e || e.error || !h || h.env === "production" || prefValue<string>(prefs, "files.autoSave") === "off") return false;
+    const r = trySave(e, saveDenied[k]);
+    if (r.saved === undefined) { setEdits((m) => ({ ...m, [k]: r.edit })); return false; }
+    setSavedText((m) => ({ ...m, [k]: r.saved! })); setEdits((m) => { const { [k]: _x, ...rest } = m; return rest; });
+    return true;
+  }, [projects, hosts, edits, prefs]);
+  /** Close from the strip, the menu or a middle click: sessions ask Detach or End, a file with unsaved edits asks to save, the rest close. */
+  const requestClose = useCallback((tabId: string) => {
+    const x = Object.values(tabs).flat().find((y) => y.id === tabId); if (!x) return;
+    if (isSessionTab(x)) setOverlay({ kind: "close-tab", tabId });
+    else if (tabDirty(x) && !flushSave(x)) setOverlay({ kind: "close-file", tabId });
+    else closeTab(tabId, "end");
+  }, [tabs, tabDirty, flushSave, closeTab]);
 
   /** Restore session for a project whose Herdr space is gone. Every path says what happened; none recreates the space. */
   const resolveGone = useCallback((pid: string, action: "fresh" | "tmux" | "remove", tmuxTabId?: string) => {
@@ -412,10 +454,20 @@ function useTauState() {
   }, [openProject, newShellTab, toast]);
 
   const mapPane = useCallback((paneId: string, fn: (p: Pane) => Pane) => setTabs((m) => Object.fromEntries(Object.entries(m).map(([k, ts]) => [k, ts.map((t) => ({ ...t, panes: t.panes.map((p) => (p.id === paneId ? fn(p) : p)) }))]))), []);
+  const startShare = useCallback((paneId: string, opts: { scope?: ShareScope; linkExpiry?: LinkExpiry } = {}) => {
+    if (sharesRef.current[paneId]?.active) return;
+    const s = newShare(paneId, opts);
+    setShares((m) => ({ ...m, [paneId]: s }));
+  }, []);
+  const share = useCallback((paneId: string, a: Parameters<typeof shareAct>[1]) => {
+    const cur = sharesRef.current[paneId];
+    if (a.t === "end" && cur?.active) toast(endedText(cur.participants.length));
+    setShares((m) => (m[paneId] ? { ...m, [paneId]: shareAct(m[paneId]!, a) } : m));
+  }, [toast]);
   const findPane = useCallback((paneId: string) => { for (const ts of Object.values(tabs)) for (const t of ts) { const p = t.panes.find((x) => x.id === paneId); if (p) return { tab: t, pane: p }; } return null; }, [tabs]);
 
   const toggleSplit = useCallback(() => {
-    if (!tab || tab.type === "preview" || tab.type === "settings" || tab.type === "diff") { toast("Split is available in terminal and agent tabs"); return; }
+    if (!tab || !isSessionTab(tab)) { toast("Split is available in terminal and agent tabs"); return; }
     if (tab.panes.length === 1) {
       const np = shellPane(host.id, project.path, shells[host.id] ?? "bash", []);
       setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: "cols", panes: [...t.panes, np] } : t)) }));
@@ -433,6 +485,76 @@ function useTauState() {
 
   const focusPane = useCallback((tabId: string, paneId: string) => setFocused((f) => ({ ...f, [tabId]: paneId })), []);
 
+  /* ---------- Tab menu: bulk close, pin, rename, split, move, launch configs ---------- */
+  const tabById = useCallback((id: string) => Object.values(tabs).flat().find((x) => x.id === id), [tabs]);
+  /** Close the unpinned tabs a bulk action covers: previews close, terminal and agent tabs detach. One toast. */
+  const closeTabs = useCallback((anchorId: string, kind: BulkKind) => {
+    const anchor = tabById(anchorId); if (!anchor) return;
+    const pid = anchor.projectId; const strip = stripOrder(tabs[pid] ?? []);
+    const targets = bulkTargets(strip, anchorId, kind); if (!targets.length) return;
+    // Files with unsaved edits stay open; the toast says how many.
+    const gone = targets.filter((x) => !tabDirty(x)); const kept = targets.length - gone.length;
+    const ids = gone.map((x) => x.id); const p = projects.find((x) => x.id === pid);
+    if (p) { const kept = gone.flatMap((x) => x.panes.filter((y) => y.kind === "agent").map((y) => onTabClosed(paneSession(y, x, p)))); if (kept.length) setDetached((d) => [...d.filter((y) => !kept.some((k) => k.id === y.id)), ...kept]); }
+    setTabs((m) => ({ ...m, [pid]: (m[pid] ?? []).filter((x) => !ids.includes(x.id)) }));
+    setSelected((s) => ({ ...s, [pid]: selectAfterBulk(strip, ids, s[pid] ?? strip[0]?.id, anchorId) }));
+    for (const x of gone) if (x.type === "preview") setTunnels((ts) => releaseTab(ts, x.id));
+    if (maximized && ids.includes(maximized)) setMaximized(null);
+    toast(bulkMessage(gone, kept));
+  }, [tabById, tabs, projects, maximized, toast, tabDirty]);
+  const togglePin = useCallback((tabId: string) => {
+    const x = tabById(tabId); if (!x) return;
+    setTabs((m) => ({ ...m, [x.projectId]: (m[x.projectId] ?? []).map((y) => { if (y.id !== tabId) return y; if (y.pinned) { const { pinned: _p, ...rest } = y; return rest; } const { transient: _t, ...rest } = y; return { ...rest, pinned: true }; }) }));
+  }, [tabById]);
+  const renameTab = useCallback((tabId: string, name: string) => {
+    const x = tabById(tabId); if (!x || !name.trim()) return;
+    setTabs((m) => ({ ...m, [x.projectId]: (m[x.projectId] ?? []).map((y) => (y.id === tabId ? { ...y, name: name.trim() } : y)) }));
+  }, [tabById]);
+  const renamePane = useCallback((paneId: string, title: string) => { if (title.trim()) mapPane(paneId, (p) => ({ ...p, title: title.trim() })); }, [mapPane]);
+  /** Split Right / Split Down: a new shell pane on the tab's host, in the project folder, with the host's shell. */
+  const splitTab = useCallback((tabId: string, d: SplitDir) => {
+    const x = tabById(tabId); if (!x || splitReason(x)) return;
+    const p = projects.find((y) => y.id === x.projectId); const hid = p?.hostId ?? host.id;
+    const np = shellPane(hid, p?.path ?? project.path, shells[hid] ?? "bash", []);
+    setTabs((m) => ({ ...m, [x.projectId]: (m[x.projectId] ?? []).map((y) => (y.id === tabId ? splitWith(y, np, d) : y)) }));
+    setSelected((s) => ({ ...s, [x.projectId]: tabId })); setFocused((f) => ({ ...f, [tabId]: np.id })); setMaximized(null);
+  }, [tabById, projects, host.id, project.path, shells]);
+  /** Split and Move: the source tab's panes join the target tab, and the source tab goes away. No session ends. */
+  const moveTabInto = useCallback((sourceId: string, targetId: string, d: SplitDir) => {
+    const src = tabById(sourceId); const dst = tabById(targetId);
+    if (!src || !dst || src.projectId !== dst.projectId || moveReason(src, dst)) return;
+    const pid = dst.projectId; const first = (focused[src.id] && src.panes.some((y) => y.id === focused[src.id]) ? focused[src.id] : src.panes[0]?.id) ?? "";
+    setTabs((m) => ({ ...m, [pid]: (m[pid] ?? []).filter((y) => y.id !== sourceId).map((y) => (y.id === targetId ? mergeInto(y, src, d) : y)) }));
+    setSelected((s) => ({ ...s, [pid]: targetId })); if (first) setFocused((f) => ({ ...f, [targetId]: first })); setMaximized(null);
+    toast(`Moved ${src.name} into ${dst.name}`);
+  }, [tabById, focused, toast]);
+  const [configs, setConfigs] = useState<LaunchConfig[]>([]);
+  const configsLoaded = useRef(false);
+  useEffect(() => { try { setConfigs(readConfigs(localStorage.getItem(CONFIGS_KEY))); } catch { /* ignore */ } configsLoaded.current = true; }, []);
+  useEffect(() => { if (configsLoaded.current) try { localStorage.setItem(CONFIGS_KEY, JSON.stringify(configs)); } catch { /* ignore */ } }, [configs]);
+  const saveConfig = useCallback((tabId: string, name: string) => {
+    const x = tabById(tabId); if (!x || (x.type !== "terminal" && x.type !== "agent")) return;
+    const p = projects.find((y) => y.id === x.projectId); if (!p) return;
+    const c = toConfig(x, name, p.path, shells[p.hostId] ?? "bash", uid("cfg"));
+    setConfigs((cs) => [...cs, c]); toast(`Saved config ${c.name}`);
+  }, [tabById, projects, shells, toast]);
+  /** Open a saved config as a new tab with fresh panes in the same layout. */
+  const openConfig = useCallback((configId: string) => {
+    const c = configs.find((x) => x.id === configId); if (!c) return null;
+    const p = projects.find((x) => x.id === c.projectId); const h = p && hosts.find((x) => x.id === p.hostId);
+    if (!p || !h || configReason(c, h)) return null;
+    const agents: string[] = [];
+    const panes = c.panes.map((cp): Pane => {
+      if (cp.kind === "agent" && cp.agent) { const ap = { ...agentPane(cp.agent, cp.cwd, undefined, undefined, "starting", { task: cp.agent, since: hhmm(), started: Date.now() }), title: cp.title, cwd: cp.cwd }; agents.push(ap.id); return ap; }
+      const sh = cp.shell ?? c.shell;
+      return { ...shellPane(h.id, cp.cwd, sh, sh === "pwsh" ? [{ k: "muted", t: "PowerShell 7.4.6" }] : []), title: cp.title, cwd: cp.cwd };
+    });
+    if (p.id !== projectId) { setProjectId(p.id); setTools(null); }
+    const id = addTab(p.id, { type: c.type, name: c.name, layout: c.layout, panes });
+    for (const a of agents) setTimeout(() => mapPane(a, (x) => (x.agentStatus === "starting" ? { ...x, agentStatus: "idle", since: hhmm(), lines: [...x.lines, { k: "out", t: `${x.agent} ready, waiting for a task` }] } : x)), 900);
+    return id;
+  }, [configs, projects, hosts, projectId, addTab, mapPane]);
+
   /** Returns "confirm" when a destructive command targets a production host. */
   const runCommand = useCallback((paneId: string, cmd: string, confirmed = false): "ok" | "confirm" => {
     const found = findPane(paneId); if (!found) return "ok";
@@ -441,7 +563,7 @@ function useTauState() {
     if (needsTypedConfirm(h, cmd) && !confirmed) { setOverlay({ kind: "confirm", paneId, cmd }); return "confirm"; }
     const sh = found.pane.shell ?? "bash";
     const res = simulate(cmd, h, p, sh);
-    const pr: Line = { k: "prompt", t: `${promptFor(h.id, p.path, sh)} ${cmd}` };
+    const pr: Line = { k: "prompt", t: promptFor(h.id, p.path, sh), cmd, ms: 20 + ((cmd.length * 37) % 900) };
     mapPane(paneId, (x) => ({ ...x, lines: res === "clear" ? [] : [...x.lines, pr, ...res] }));
     if (confirmed) setOverlay(null);
     return "ok";
@@ -783,14 +905,15 @@ function useTauState() {
 
   return {
     hosts, projects, tabs, project, host, projectTabs, tab, focusedPaneId, attention, selected, sessions, needsInput, connIssues, regionPct, setRegionPct, scenario, setScenario, startOpen, setStartOpen, goSession, attaching, inventory, discovered, confirmed, scanning, rescan, attachDiscovered, createProjectFrom, placements,
-    maximized, setMaximized, doc, setDoc, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
+    maximized, setMaximized, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
     layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
-    shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
-    openDiff, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, markUnseen, deleteHost, hostImpact, addProject, updateProject, removeProject, moveHost, moveProject, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
+    shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, reverted, setReverted, ahead, setAhead, lastCommit, setLastCommit, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
+    openDiff, openFile, keepTab, retargetFile, tabDirty, requestClose, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, markUnseen, deleteHost, hostImpact, addProject, updateProject, removeProject, moveHost, moveProject, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
     switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
+    closeTabs, togglePin, renameTab, renamePane, splitTab, moveTabInto, configs, saveConfig, openConfig,
     openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };
 }

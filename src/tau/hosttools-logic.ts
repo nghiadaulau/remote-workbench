@@ -139,9 +139,55 @@ export const usedBy = (id: string, map: Record<string, string>) => Object.entrie
 
 export type Role = "view" | "control";
 export interface Participant { name: string; role: Role; conn: "connected" | "lost" }
-export interface Share { active: boolean; link: string; participants: Participant[]; controller: string; requests: string[]; ended?: string }
-export const newShare = (paneId: string): Share => ({ active: true, link: `https://share.tauminus.dev/s/${paneId.slice(-6)}-k7q2`, participants: [], controller: "You", requests: [] });
-export function shareAct(s: Share, a: { t: "invite"; name: string; role: Role } | { t: "role"; name: string; role: Role } | { t: "request"; name: string } | { t: "allow"; name: string } | { t: "deny"; name: string } | { t: "revoke"; name: string } | { t: "take-back" } | { t: "drop"; name: string } | { t: "rejoin"; name: string } | { t: "end" }): Share {
+export type LinkExpiry = "1h" | "24h" | "7d";
+export const LINK_EXPIRY: Record<LinkExpiry, string> = { "1h": "1 hour", "24h": "24 hours", "7d": "7 days" };
+/** What viewers see: output from the moment sharing starts, or the whole scrollback. Decided before the link exists. */
+export type ShareScope = "now" | "start";
+export const SHARE_SCOPE: Record<ShareScope, string> = { now: "From now on", start: "Whole session" };
+export interface Share { active: boolean; link: string; linkExpiry: LinkExpiry; scope: ShareScope; participants: Participant[]; controller: string; requests: string[]; ended?: string }
+export const newShare = (paneId: string, opts: { scope?: ShareScope; linkExpiry?: LinkExpiry } = {}): Share => ({ active: true, link: `https://share.tauminus.dev/s/${paneId.slice(-6)}-k7q2`, linkExpiry: opts.linkExpiry ?? "1h", scope: opts.scope ?? "now", participants: [], controller: "You", requests: [] });
+/** Terminal rows in a pane's output: multi-line entries count each row, sharing dividers count none. */
+export const scrollbackLines = (lines: readonly { k: string; t: string }[]) => lines.reduce((n, l) => n + l.t.split("\n").length, 0);
+/** The scrollback a "From the start of the session" share hands over, counted in terminal lines. */
+export const scrollbackText = (lines: number) => (lines ? `Viewers get the whole scrollback, ${plural(lines, "line")}.` : "Viewers get the whole scrollback. Nothing has been printed yet.");
+/** Status bar item while at least one session is shared. */
+export const sharingStatus = (sessions: number) => `Sharing ${plural(sessions, "session")}`;
+/** Toast after a share ends, counting everyone who was still in it. */
+export const endedText = (participants: number) => (participants ? `Sharing ended. ${plural(participants, "participant")} disconnected` : "Sharing ended. Nobody had joined");
+const names = (xs: string[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}` : xs[0] ?? "");
+/**
+ * The tab and tree mark for a tab's panes: null when none is shared. `viewers` counts connected people across the
+ * tab's shared panes, `pending` is true while a control request waits, `tip` is the full sentence for the tooltip.
+ */
+export function shareMark(list: readonly (Share | undefined)[]): { viewers: number; pending: boolean; tip: string } | null {
+  const on = list.filter((s): s is Share => !!s?.active);
+  if (!on.length) return null;
+  const viewers = on.reduce((n, s) => n + s.participants.filter((p) => p.conn === "connected").length, 0);
+  const asks = [...new Set(on.flatMap((s) => s.requests))];
+  const parts = [...(on.length > 1 ? [`${plural(on.length, "pane")} shared`] : []), ...on.map((s) => shareLine(s)!.replace(/\.$/, "")), ...(asks.length ? [`${names(asks)} requested control`] : [])];
+  return { viewers, pending: asks.length > 0, tip: `${parts.join(". ")}.` };
+}
+
+export interface Member { name: string; email: string }
+const fold = (x: string) => x.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim();
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** Team members whose name or email contains the query (accents ignored), minus names already taken. At most 6. */
+export function inviteMatches(query: string, team: readonly Member[], taken: readonly string[]): Member[] {
+  const k = fold(query);
+  return team.filter((m) => !taken.includes(m.name) && (!k || fold(m.name).includes(k) || fold(m.email).includes(k))).slice(0, 6);
+}
+/** Typed text to one team member. Emails outside the team are refused: they join by link. Null for blank text. */
+export function resolveInvitee(text: string, team: readonly Member[], taken: readonly string[]): { member: Member } | { error: string } | null {
+  const k = fold(text);
+  if (!k) return null;
+  const exact = team.find((m) => fold(m.name) === k || fold(m.email) === k);
+  if (exact) return taken.includes(exact.name) ? { error: `${exact.name} is already invited` } : { member: exact };
+  if (EMAIL.test(text.trim())) return { error: "Not on this team. Send them the link instead." };
+  const some = inviteMatches(text, team, taken);
+  if (some.length === 1) return { member: some[0]! };
+  return { error: some.length ? `More than one member matches “${text.trim()}”. Pick one from the list.` : `No team member matches “${text.trim()}”` };
+}
+export function shareAct(s: Share, a: { t: "invite"; name: string; role: Role } | { t: "role"; name: string; role: Role } | { t: "request"; name: string } | { t: "allow"; name: string } | { t: "deny"; name: string } | { t: "revoke"; name: string } | { t: "take-back" } | { t: "drop"; name: string } | { t: "rejoin"; name: string } | { t: "end" } | { t: "expiry"; value: LinkExpiry }): Share {
   const set = (name: string, p: Partial<Participant>) => s.participants.map((x) => (x.name === name ? { ...x, ...p } : x));
   switch (a.t) {
     case "invite": return s.participants.some((p) => p.name === a.name) ? s : { ...s, participants: [...s.participants, { name: a.name, role: a.role, conn: "connected" }] };
@@ -153,7 +199,8 @@ export function shareAct(s: Share, a: { t: "invite"; name: string; role: Role } 
     case "take-back": return { ...s, controller: "You" };
     case "drop": return { ...s, participants: set(a.name, { conn: "lost" }), controller: s.controller === a.name ? "You" : s.controller, requests: s.requests.filter((r) => r !== a.name) };
     case "rejoin": return { ...s, participants: set(a.name, { conn: "connected" }) };
-    case "end": return { ...s, active: false, participants: [], requests: [], controller: "You", ended: `Sharing ended. ${plural(s.participants.length, "participant")} disconnected` };
+    case "expiry": return { ...s, linkExpiry: a.value };
+    case "end": return { ...s, active: false, participants: [], requests: [], controller: "You", ended: endedText(s.participants.length) };
   }
 }
 export function shareLine(s: Share | undefined): string | null {

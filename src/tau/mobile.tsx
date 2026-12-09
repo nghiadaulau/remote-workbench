@@ -6,15 +6,17 @@ import { useTau, type MobileView } from "./store";
 import { initialKeys, shellLabel } from "./data";
 import { GoneBanner, StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
-import { HostIcon, HostStatus, ProjectRows, TabIcon, AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
+import { HostIcon, HostStatus, ProjectRows, TabIcon, TabName, AttentionItems, DiffView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, cx, paneStatus } from "./parts";
 import { HostTools, TransferQueue } from "./tools";
-import { DocumentView } from "./files-ui";
+import { FileView } from "./files-ui";
 import { AgentsList } from "./agents-ui";
 import { GROUPS, groupSessions } from "./agents";
 import { ActionSheet, useLongPress } from "./mobile-gestures";
 import { hostMenuItems } from "./tree-menu";
 import type { Host } from "./data";
 import { WindowSwitcher } from "./parts";
+import { ShareBar } from "./share";
+import { docSuffixes } from "./tabs-logic";
 import { Bot, Signal, BatteryMedium, Home, Laptop, X, ChevronDown, ChevronRight } from "./icons";
 
 export const MOBILE_NAV: [MobileView, typeof TerminalIcon][] = [["Terminal", TerminalIcon], ["Agents", Bot], ["Hosts", Server], ["More", Ellipsis]];
@@ -97,11 +99,12 @@ export function Mobile() {
       : tab.type === "preview" ? <div className="td-mobile-content"><PreviewView /></div>
       : tab.type === "settings" ? <div className="td-mobile-content"><HostSettings /></div>
       : tab.type === "diff" && tab.diffFile ? <div className="td-mobile-doc"><DiffTab file={tab.diffFile} /></div>
-      : pane ? <><WindowSwitcher tab={tab} /><PaneBody pane={pane} mobile /></> : null;
+      : tab.type === "file" && tab.filePath ? <div className="td-mobile-doc"><FileView key={`${tab.id}:${tab.filePath}`} tab={tab} /></div>
+      : pane ? <><WindowSwitcher tab={tab} /><ShareBar paneId={pane.id} /><PaneBody pane={pane} mobile /></> : null;
   } else if (v === "Files" || v === "Ports") body = <div className="td-mobile-content"><InspectorBody kind={v} mobile /></div>;
-  else if (v === "Changes") body = t.doc ? <div className="td-mobile-doc"><DocumentView /></div> : <div className="td-mobile-content"><InspectorBody kind="Changes" mobile /></div>;
+  else if (v === "Changes") body = <div className="td-mobile-content"><InspectorBody kind="Changes" mobile /></div>;
   else if (v === "New tab") body = <div className="td-mobile-content td-mobile-launch"><LaunchContent onDone={() => go("Terminal")} /></div>;
-  else if (v === "Hosts") body = <div className="td-mobile-content"><MobileHosts onPick={() => go("Terminal")} onView={(x) => { if (x === "Changes") t.setDoc(null); go(x); }} /></div>;
+  else if (v === "Hosts") body = <div className="td-mobile-content"><MobileHosts onPick={() => go("Terminal")} onView={go} /></div>;
   else if (v === "Host settings") body = <div className="td-mobile-content"><HostSettings /></div>;
   else if (v === "Preview") body = <div className="td-mobile-content"><PreviewView /></div>;
   else if (v === "Agents") body = <div className="td-mobile-content"><AgentsList touch onPick={() => go("Terminal")} /></div>;
@@ -109,7 +112,7 @@ export function Mobile() {
   else if (v === "Panes") body = (
     <div className="td-mobile-content">
       <div className="td-mobile-grid">{t.projectTabs.flatMap((x) => x.panes.map((p) => { const s = paneStatus(p); return <button key={p.id} className={cx("td-mini-pane", p.id === pane?.id && "selected")} onClick={() => { t.selectTab(x.id); t.focusPane(x.id, p.id); go("Terminal"); }}><TerminalIcon /> {p.title}<span className={s.cls}>{s.text}</span></button>; }))}</div>
-      <button className="td-agent-result" onClick={() => { t.setDoc(null); go("Changes"); }}><GitPullRequest /> Review changes</button>
+      <button className="td-agent-result" onClick={() => go("Changes")}><GitPullRequest /> Review changes</button>
       <button className="td-agent-result" onClick={() => go("Preview")}><Globe /> Preview</button>
       <button className="td-agent-result" onClick={() => go("New tab")}><Plus /> New tab</button></div>
   );
@@ -123,7 +126,7 @@ export function Mobile() {
   else if (v === "Sharing") body = <div className="td-mobile-content"><div className="td-port"><div>{pane?.title ?? "Terminal"} in {t.project.name}</div><div className="td-muted td-small" style={{ marginTop: 8 }}>You have input control.</div></div><button className="td-primary" onClick={() => t.toast("Demo invite copied. View only, expires in 1 hour.")}>Create view-only invite</button></div>;
   else {
     const act: Record<(typeof MORE_ITEMS)[number], [typeof TerminalIcon, () => void]> = {
-      Files: [Folder, () => go("Files")], Changes: [GitPullRequest, () => { t.setDoc(null); go("Changes"); }], Ports: [Plug, () => go("Ports")],
+      Files: [Folder, () => go("Files")], Changes: [GitPullRequest, () => go("Changes")], Ports: [Plug, () => go("Ports")],
       "Host tools": [Wrench, () => t.setTools("Hosts")], Settings: [Settings2, () => t.openSettings()], "Start screen": [Home, () => t.setStartOpen(true)],
     };
     body = (
@@ -171,7 +174,7 @@ export function Mobile() {
         <nav className="td-phone-nav" aria-label="Workspace views">{MOBILE_NAV.map(([id, I]) => <button key={id} className={v === id && !t.startOpen ? "active" : undefined} aria-current={v === id && !t.startOpen ? "page" : undefined} aria-label={id === "Agents" && t.needsInput ? `Agents, ${t.needsInput} need input` : id} onClick={() => go(id)}><span className="td-nav-ico"><I />{id === "Agents" && t.needsInput > 0 && <span className="td-nav-badge" data-testid="agents-badge">{t.needsInput}</span>}</span>{id}</button>)}</nav>
         {tabSheet && tab && <div className="td-tab-sheet-wrap" onClick={() => setTabSheet(false)}><div className="td-tab-sheet" role="dialog" aria-label={`Tabs in ${t.project.name}`} onClick={(e) => e.stopPropagation()}>
           <div className="td-tab-sheet-head"><strong>Tabs in {t.project.name}</strong><button aria-label="Close" onClick={() => setTabSheet(false)}><X /></button></div>
-          {t.projectTabs.map((x) => <button key={x.id} className={cx("td-agent-result", x.id === tab.id && "selected")} aria-current={x.id === tab.id ? "page" : undefined} onClick={() => { t.selectTab(x.id); setTabSheet(false); }}><TabIcon tab={x} /><span className="td-trunc">{x.name}</span></button>)}
+          {t.projectTabs.map((x) => <button key={x.id} className={cx("td-agent-result", x.id === tab.id && "selected")} aria-current={x.id === tab.id ? "page" : undefined} onClick={() => { t.selectTab(x.id); setTabSheet(false); }}><TabIcon tab={x} /><TabName tab={x} suffix={docSuffixes(t.projectTabs)[x.id]} /></button>)}
         </div></div>}
         <div className="td-phone-home" />
         {t.toastMsg && <div className="td-toast" role="status">{t.toastMsg}</div>}

@@ -18,21 +18,27 @@ export interface Project { id: string; hostId: string; name: string; path: strin
   /** Herdr space this project was loaded from (source "herdr"). */
   herdrSpace?: string }
 
+/** `share` is the divider Tauminus writes into a pane's output when sharing starts or ends. */
 export type LineKind = "out" | "ok" | "err" | "muted" | "prompt" | "user" | "title" | "rule";
-export interface Line { k: LineKind; t: string }
+/** `cmd` is set on the prompt line of a command that ran: `t` holds the prompt, `cmd` the command as typed or pasted. */
+export interface Line { k: LineKind; t: string; cmd?: string; ms?: number }
 export interface Question { text: string; options: string[]; /** Tool call the first option would run (agent permission requests). */ command?: string }
 export type PaneStatus = "needs-input" | "working" | "done" | "passed" | "failed" | "connected" | "running";
 export interface Pane { id: string; title: string; kind: "shell" | "agent"; shell?: string; agent?: string; status: PaneStatus; lines: Line[]; question?: Question;
   /** Agent panes only: reported task status and session metadata. */
   cwd?: string; agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string; inputKind?: InputKind; result?: Result; source?: StatusSource; mode?: "supervised" | "full" }
-export type TabType = "terminal" | "agent" | "preview" | "settings" | "diff";
+export type TabType = "terminal" | "agent" | "preview" | "settings" | "diff" | "file";
 export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string;
   /** Where the tab came from: loaded from Herdr, a tmux session opened in the project, or a plain Tauminus terminal. */
   origin?: "herdr" | "tmux" | "plain";
-  /** Diff tabs: the project-relative file, and the tab the user was in when it opened. */
-  diffFile?: string; prevTab?: string;
+  /** Diff tabs: the project-relative file. File tabs: the project-relative file open in the editor. */
+  diffFile?: string; filePath?: string;
+  /** Preview file tab: a single click in the tree opened it and the next single click reuses it. Editing, pinning or a double click keeps it. */
+  transient?: boolean;
   /** tmux windows when there are more than fit as panes; the tab shows one at a time with a switcher. */
-  windows?: { index: number; name: string; cwd?: string }[]; activeWindow?: number }
+  windows?: { index: number; name: string; cwd?: string }[]; activeWindow?: number;
+  /** Pinned tabs sit first in the strip, hide their close button and are skipped by bulk closes. */
+  pinned?: boolean }
 
 export const AGENTS = ["Claude Code", "Codex", "OpenCode", "Hermes", "oh-my-pi", "Pi", "Cursor"] as const;
 export const AGENT_CMD: Record<string, string> = { "Claude Code": "claude", Codex: "codex", OpenCode: "opencode", Hermes: "hermes", "oh-my-pi": "omp", Pi: "pi", Cursor: "agent" };
@@ -216,7 +222,14 @@ export const initialIdentities: Identity[] = [
 export const initialHostIdentity: Record<string, string> = { "dev-box": "work", "gpu-lab": "work", "ci-runner-02": "work", "prod-web": "prodcert", staging: "deploy" };
 export const initialSnippets = [{ name: "Restart service", cmd: "systemctl restart app" }, { name: "Tail application logs", cmd: "journalctl -u app -f" }, { name: "Disk usage", cmd: "df -h" }, { name: "Git status", cmd: "git status --short" }];
 export const sessionLogs = [{ name: "Synapse on dev-box", sub: "Today 10:42, 12 min", body: "10:42 $ pnpm test\n✓ session.test.ts (12 tests)\n✓ refresh.test.ts (8 tests)\n\n10:44 $ git diff --stat\n4 files changed, 48 insertions(+)" }, { name: "NLP on gpu-lab", sub: "Today 09:18, 34 min", body: "09:18 $ python train.py --config distill.yaml\nepoch 1/8 step 16000 loss 1.512\n09:52 [detached (from session nlp-sweep)]" }, { name: "deployment on dev-box", sub: "Yesterday, bookmarked", body: "17:03 $ ./deploy.sh staging\n✓ migrations 3/3\n✓ health check passed" }];
-export const TEAMMATES = ["Linh", "Minh", "Quang", "Thảo"];
+/** Members of the team on the hub. Only members can be invited by name or email; anyone else gets the link. */
+export const TEAM = [
+  { name: "Linh", email: "linh@example.com" },
+  { name: "Minh", email: "minh.tran@example.com" },
+  { name: "Quang", email: "quang@example.com" },
+  { name: "Thảo", email: "thao.nguyen@example.com" },
+];
+export const TEAMMATES = TEAM.map((m) => m.name);
 
 /** Agent sessions found on hosts but not attached in a tab. Staging rows are last-known (host offline). */
 export const initialDetached = (): AgentSession[] => [
