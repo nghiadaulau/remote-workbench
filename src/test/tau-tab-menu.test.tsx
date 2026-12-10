@@ -243,7 +243,8 @@ describe("tab menu", () => {
     fireEvent.click(item(openMenu("OpenCode"), "Split and Move Down"));
     expect(tabsOf().map((x) => x.name)).toEqual(["pwsh", "Web preview"]);
     t = tabsOf()[0]!;
-    expect(t.layout).toBe("rows"); expect(t.panes).toHaveLength(4);
+    // Two panes side by side, then two more moved in below: the split goes across the row, so the tab becomes a Grid.
+    expect(t.layout).toBe("grid"); expect(t.panes).toHaveLength(4);
     expect(tau.tab?.id).toBe(t.id); expect(tau.focusedPaneId).toBe(split.panes[1]!.id);
     expect(tau.sessions.find((s) => s.paneId === oc.panes[0]!.id)?.tabId).toBe(t.id);
     expect(item(openMenu("pwsh"), "Split Down")).toHaveAttribute("data-reason", "A tab holds up to 4 panes");

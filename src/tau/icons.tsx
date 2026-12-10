@@ -27,6 +27,7 @@ import {
   ArrowLineLeft as ArrowLeftToLine,
   ArrowLineRight as ArrowRightToLine,
   ColumnsPlusRight,
+  Equals,
   FloppyDisk as Save,
   PushPinSlash as PinOff,
   RowsPlusBottom,
@@ -167,7 +168,7 @@ export {
   Rows2, Scan, ScanSearch, ScrollText, Search, Server, Settings2, Share2, ShieldAlert, Signal, Smartphone,
   Sparkles, Square, SquareTerminal, Sun, Terminal, TerminalIcon, TextCursorInput, Trash2, Undo2,
   UserMinus, Users, WifiOff, Wrench, X, DotsVertical,
-  ArrowLeftToLine, ArrowRightToLine, ColumnsPlusRight, PinOff, RowsPlusBottom, Save, SelectionInverse, SquareSplitHorizontal, SquareSplitVertical, SquareX, Tag, Textbox,
+  ArrowLeftToLine, ArrowRightToLine, ColumnsPlusRight, Equals, PinOff, RowsPlusBottom, Save, SelectionInverse, SquareSplitHorizontal, SquareSplitVertical, SquareX, Tag, Textbox,
 };
 export type { LucideIcon };
 

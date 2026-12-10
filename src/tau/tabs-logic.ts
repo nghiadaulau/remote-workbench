@@ -1,7 +1,7 @@
 /** Tab logic: strip order with pinned tabs, bulk closes, selection after a close, file and diff tabs (open or focus, preview reuse,
  * name suffixes), copy references, splits and moves, names and launch configs. Pure. */
 import { plural } from "./copy";
-import type { Host, Pane, Tab } from "./data";
+import type { Host, Pane, PaneLayout, Tab } from "./data";
 
 /** Terminal and agent tabs hold sessions; preview, settings, diff and file tabs close at once (a file with unsaved edits asks first). */
 export const isSessionTab = (t: Pick<Tab, "type">) => t.type === "terminal" || t.type === "agent";
@@ -129,7 +129,7 @@ export function runtimeSession(tab: Pick<Tab, "runtime">): string | undefined {
 
 export const MAX_PANES = 4;
 export type SplitDir = "right" | "down";
-export const layoutFor = (d: SplitDir): Tab["layout"] => (d === "right" ? "cols" : "rows");
+export const layoutFor = (d: SplitDir): PaneLayout => (d === "right" ? "cols" : "rows");
 
 /** Why a tab cannot take a new pane, or undefined. */
 export function splitReason(tab: Pick<Tab, "type" | "panes">): string | undefined {
@@ -139,9 +139,9 @@ export function splitReason(tab: Pick<Tab, "type" | "panes">): string | undefine
   return undefined;
 }
 
-/** Adds a pane to a tab and sets the layout from the direction. */
+/** Adds a pane to a tab; the layout follows `layoutAfterAdd`. */
 export function splitWith<T extends Pick<Tab, "panes" | "layout">>(tab: T, pane: Pane, d: SplitDir): T {
-  return { ...tab, layout: layoutFor(d), panes: [...tab.panes, pane] };
+  return { ...tab, layout: layoutAfterAdd(tab.layout, d, tab.panes.length), panes: [...tab.panes, pane] };
 }
 
 /** Why a tab's panes cannot move into the active tab, or undefined. */
@@ -158,7 +158,73 @@ export function moveReason(source: Pick<Tab, "id" | "type" | "panes" | "windows"
 
 /** The active tab with the source tab's panes appended after its own. */
 export function mergeInto<T extends Pick<Tab, "panes" | "layout">>(target: T, source: Pick<Tab, "panes">, d: SplitDir): T {
-  return { ...target, layout: layoutFor(d), panes: [...target.panes, ...source.panes] };
+  return { ...target, layout: layoutAfterAdd(target.layout, d, target.panes.length), panes: [...target.panes, ...source.panes] };
+}
+
+/* ---------- Pane layouts ---------- */
+
+/** A choice in the layout menu: a stored layout, or Single, which maximizes the focused pane and keeps the others running. */
+export type LayoutChoice = "single" | PaneLayout;
+export const LAYOUT_CHOICES: readonly { id: LayoutChoice; label: string }[] = [
+  { id: "single", label: "Single" }, { id: "cols", label: "Side by Side" }, { id: "rows", label: "Stacked" }, { id: "grid", label: "Grid" }, { id: "main", label: "Main and Side" },
+];
+const MIN_PANES: Record<LayoutChoice, number> = { single: 1, cols: 2, rows: 2, grid: 3, main: 3 };
+const ORDER: PaneLayout[] = ["cols", "rows", "grid", "main"];
+export const isPaneLayout = (v: unknown): v is PaneLayout => typeof v === "string" && (ORDER as string[]).includes(v);
+export const layoutLabel = (c: LayoutChoice) => LAYOUT_CHOICES.find((x) => x.id === c)?.label ?? c;
+
+/** Why a layout does not fit a tab with `n` panes, or undefined. */
+export function layoutReason(c: LayoutChoice, n: number): string | undefined {
+  const min = MIN_PANES[c];
+  return n >= min ? undefined : `Needs ${min} or more panes`;
+}
+export const fitsLayout = (c: LayoutChoice, n: number) => !layoutReason(c, n);
+/** Side by Side for two panes, Grid from three on. One pane keeps the stored default. */
+export const defaultLayout = (n: number): PaneLayout => (n >= 3 ? "grid" : n === 2 ? "cols" : "rows");
+/** The layout a tab shows: its own when it fits the pane count, else the default for that count. One pane shows alone whatever is stored. */
+export const fitLayout = (l: PaneLayout, n: number): PaneLayout => (n < 2 || (isPaneLayout(l) && fitsLayout(l, n)) ? l : defaultLayout(n));
+/** The choice the menu marks: Single with one pane or while maximized, else the layout shown. */
+export const currentChoice = (l: PaneLayout, n: number, maximized: boolean): LayoutChoice => (n < 2 || maximized ? "single" : fitLayout(l, n));
+
+/** The next layout that fits, for the split shortcut and the palette: Side by Side, Stacked, Grid, Main and Side, then around. */
+export function nextLayout(l: PaneLayout, n: number): PaneLayout {
+  const fit = ORDER.filter((x) => fitsLayout(x, n));
+  if (!fit.length) return l;
+  return fit[(fit.indexOf(fitLayout(l, n)) + 1) % fit.length]!;
+}
+
+/** The layout after a split or a move adds panes to a tab that had `before`. From one pane, the direction decides.
+ * A split along the current row or column grows it; Grid and Main and Side stay; a split across the other way becomes Grid. */
+export function layoutAfterAdd(l: PaneLayout, d: SplitDir, before: number): PaneLayout {
+  const want = layoutFor(d);
+  if (before < 2) return want;
+  const cur = fitLayout(l, before);
+  return cur === want || cur === "grid" || cur === "main" ? cur : "grid";
+}
+
+/** A pane id, or a group of nodes laid out horizontally ("h", side by side) or vertically ("v", stacked). */
+export type LayoutNode = string | { dir: "h" | "v"; kids: LayoutNode[] };
+/** The nested groups a layout renders as. Grid: two rows of two; a third pane fills the bottom row.
+ * Main and Side: the first pane on the left, the rest stacked on the right. */
+export function layoutTree(l: PaneLayout, ids: string[]): LayoutNode | undefined {
+  if (ids.length <= 1) return ids[0];
+  const k = fitLayout(l, ids.length);
+  const group = (dir: "h" | "v", kids: string[]): LayoutNode => (kids.length === 1 ? kids[0]! : { dir, kids });
+  if (k === "cols") return { dir: "h", kids: ids };
+  if (k === "rows") return { dir: "v", kids: ids };
+  if (k === "grid") return { dir: "v", kids: [group("h", ids.slice(0, 2)), group("h", ids.slice(2))] };
+  return { dir: "h", kids: [ids[0]!, group("v", ids.slice(1))] };
+}
+
+/** Equal sizes in percent for `n` panels. */
+export const equalSizes = (n: number) => Array.from({ length: n }, () => 100 / n);
+/** Sizes a split group starts with and returns to on Equalize Sizes: equal, except that Main and Side gives the main pane 60%. */
+export const initialSizes = (l: PaneLayout, root: boolean, n: number) => (l === "main" && root && n === 2 ? [60, 40] : equalSizes(n));
+/** Saved panel sizes when they still describe `n` panels (each at least 5%, summing to 100), else undefined. */
+export function readSizes(v: unknown, n: number): number[] | undefined {
+  if (!Array.isArray(v) || v.length !== n || !v.every((x) => typeof x === "number" && Number.isFinite(x) && x >= 5)) return undefined;
+  const sum = (v as number[]).reduce((a, b) => a + b, 0);
+  return Math.abs(sum - 100) <= 0.5 ? (v as number[]) : undefined;
 }
 
 /* ---------- Names ---------- */
@@ -205,6 +271,7 @@ export function readConfigs(raw: string | null): LaunchConfig[] {
   try {
     const v = JSON.parse(raw ?? "[]") as unknown;
     if (!Array.isArray(v)) return [];
-    return v.filter((c): c is LaunchConfig => !!c && typeof c === "object" && typeof (c as LaunchConfig).id === "string" && typeof (c as LaunchConfig).name === "string" && typeof (c as LaunchConfig).projectId === "string" && Array.isArray((c as LaunchConfig).panes) && (c as LaunchConfig).panes.length > 0);
+    return v.filter((c): c is LaunchConfig => !!c && typeof c === "object" && typeof (c as LaunchConfig).id === "string" && typeof (c as LaunchConfig).name === "string" && typeof (c as LaunchConfig).projectId === "string" && Array.isArray((c as LaunchConfig).panes) && (c as LaunchConfig).panes.length > 0)
+      .map((c) => (isPaneLayout(c.layout) ? c : { ...c, layout: "rows" as const }));
   } catch { return []; }
 }

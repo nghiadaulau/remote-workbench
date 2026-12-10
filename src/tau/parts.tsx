@@ -15,6 +15,7 @@ import { Dialog } from "./dialog";
 import { TabDialog, TabMenu } from "./tab-menu";
 import { configReason, docSuffixes, isDocTab, stripOrder } from "./tabs-logic";
 import { continues, highlightShell, inputRows, isLongCommand, lineCount, normalizePaste, onFirstLine, onLastLine, promptPlace, runTime } from "./term-input";
+import { hostTag } from "./host-tag";
 import { ShareDialog, ShareMark } from "./share";
 import { ChangesPanel, CloseFileDialog, DiffView, FileIcon, FileTree, FileView } from "./files-ui";
 import { AddHostDialog } from "./addhost";
@@ -228,7 +229,7 @@ function HostRow({ h, open, onToggle }: { h: Host; open: boolean; onToggle: () =
   return (
     <div className={cx("td-host-row", r.dropClass)} onContextMenu={m.rowProps.onContextMenu} {...r.props} {...r.target}>
       <button className="td-host-toggle" aria-expanded={open} aria-label={`${open ? "Hide" : "Show"} projects on ${h.name}`} aria-keyshortcuts={local ? undefined : "Alt+ArrowUp Alt+ArrowDown"} data-full={local ? h.name : `${h.name} at ${h.user}@${h.addr}`} onClick={onToggle} onKeyDown={(e) => { m.rowProps.onKeyDown(e); r.keys(e); }}>
-        <HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>{h.env === "production" && <span className="td-env-tag" data-tip="Production host: the prod guard checks commands and agent tool calls">prod</span>}
+        <HostIcon h={h} /><span className="td-host-name td-trunc">{h.name}</span>{(() => { const tg = hostTag(h); return tg && <span className={cx("td-env-tag", `tag-${tg.color}`)} data-tip={h.env === "production" ? "Production host: the prod guard checks commands and agent tool calls" : "Host tag"}>{tg.label}</span>; })()}
       </button>
       <HostStatus h={h} />
       <HostRowMenu hostId={h.id} />

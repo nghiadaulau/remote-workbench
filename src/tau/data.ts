@@ -9,6 +9,8 @@ export interface Host {
   id: string; name: string; kind: "local" | "ssh"; os: string; user: string; addr: string;
   shells: string[]; defaultShell: string; agents: string[]; runtime: Runtime;
   status: HostStatus; env?: "production"; home: string; group?: string;
+  /** Label shown after the host name. Production hosts show "prod" in a quiet colour until the user sets their own. */
+  tag?: HostTag | null | undefined;
   /** Last time seen connected and the persistent session it had, for honest offline copy. */
   lastSeen?: string; lastSession?: string;
   /** Reconnecting: attempt count and next try. Needs attention / Unreachable: why. */
@@ -21,6 +23,8 @@ export interface Project { id: string; hostId: string; name: string; path: strin
 /** `share` is the divider Tauminus writes into a pane's output when sharing starts or ends. */
 export type LineKind = "out" | "ok" | "err" | "muted" | "prompt" | "user" | "title" | "rule";
 /** `cmd` is set on the prompt line of a command that ran: `t` holds the prompt, `cmd` the command as typed or pasted. */
+export type TagColor = "neutral" | "red" | "amber" | "green" | "blue" | "purple";
+export interface HostTag { label: string; color: TagColor }
 export interface Line { k: LineKind; t: string; cmd?: string; ms?: number }
 export interface Question { text: string; options: string[]; /** Tool call the first option would run (agent permission requests). */ command?: string }
 export type PaneStatus = "needs-input" | "working" | "done" | "passed" | "failed" | "connected" | "running";
@@ -28,7 +32,10 @@ export interface Pane { id: string; title: string; kind: "shell" | "agent"; shel
   /** Agent panes only: reported task status and session metadata. */
   cwd?: string; agentStatus?: AgentStatus; sessionId?: string; task?: string; since?: string; started?: number; cause?: string; inputKind?: InputKind; result?: Result; source?: StatusSource; mode?: "supervised" | "full" }
 export type TabType = "terminal" | "agent" | "preview" | "settings" | "diff" | "file";
-export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: "rows" | "cols"; runtime?: SessionRuntime; discoveredKey?: string;
+/** How a tab arranges its panes. "rows" (Stacked) and "cols" (Side by Side) are the original values; "grid" is 2 by 2 and
+ * "main" is one large pane on the left with the rest stacked on the right. */
+export type PaneLayout = "rows" | "cols" | "grid" | "main";
+export interface Tab { id: string; projectId: string; type: TabType; name: string; panes: Pane[]; layout: PaneLayout; runtime?: SessionRuntime; discoveredKey?: string;
   /** Where the tab came from: loaded from Herdr, a tmux session opened in the project, or a plain Tauminus terminal. */
   origin?: "herdr" | "tmux" | "plain";
   /** Diff tabs: the project-relative file. File tabs: the project-relative file open in the editor. */
@@ -128,7 +135,7 @@ export function initialTabs(): Record<string, Tab[]> {
 }
 function baseTabs(): Record<string, Tab[]> {
   const h = (id: string) => hosts.find((x) => x.id === id)!;
-  const T = (projectId: string, type: TabType, name: string, panes: Pane[], layout: "rows" | "cols" = "rows"): Tab => ({ id: uid("t"), projectId, type, name, panes, layout });
+  const T = (projectId: string, type: TabType, name: string, panes: Pane[], layout: PaneLayout = "rows"): Tab => ({ id: uid("t"), projectId, type, name, panes, layout });
   return {
     [HOME_PROJECT]: [T(HOME_PROJECT, "terminal", "pwsh", [shellPane(LOCAL_ID, "C:\\Users\\vinh", "pwsh", [L("muted", "PowerShell 7.4.6")])])],
     "local-tauminus": [

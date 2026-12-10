@@ -1,14 +1,16 @@
 import { plural } from "./copy";
 import { WindowSwitcher } from "./parts";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { Pin, Columns2, Copy, GitBranch, LayoutTemplate, Link2, Minus, PanelLeft, PanelRight, Plus, Power, Settings2 as SettingsIcon, Rows2, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
+import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Pin, Copy, GitBranch, LayoutTemplate, Link2, Maximize2, Minimize2, Minus, PanelLeft, PanelRight, Plus, Power, Settings2 as SettingsIcon, Search, Square, Terminal as TerminalIcon, X, Grip, DotsVertical, WifiOff, RefreshCw } from "./icons";
 import { Group, Panel, Separator, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { PANEL_LIMITS, RAIL_W, railHysteresis, matchShortcut, shortcutLabel, useTau } from "./store";
 import { GoneBanner, StartScreen } from "./start";
 import { DiffTab } from "./files-ui";
 import { value as prefValue } from "./settings-logic";
 import { NeedsPopover, TabStatus, TabMenu, Rail, FileView, HostSettings, InspectorBody, LaunchContent, Overlays, PaneBody, PreviewView, Sidebar, TabIcon, TabName, TabOrigin, Tooltips, cx } from "./parts";
-import { docPath, docSuffixes, hostFilePath, isSessionTab } from "./tabs-logic";
+import { docPath, docSuffixes, fitLayout, hostFilePath, initialSizes, isSessionTab, layoutTree, readSizes, type LayoutNode } from "./tabs-logic";
+import { LayoutMenu } from "./layout-menu";
+import type { Pane, Tab } from "./data";
 import { ShareBar, ShareMark, ShareStatus } from "./share";
 import { connectionOf } from "./agents";
 import { HostTools, RunningWork } from "./tools";
@@ -19,6 +21,9 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
   const [menu, setMenu] = useState<{ tabId: string; x: number; y: number; opener: HTMLElement } | null>(null);
   const openAt = (tabId: string, el: HTMLElement, x?: number, y?: number) => { const r = el.getBoundingClientRect(); setMenu({ tabId, x: x ?? r.left, y: y ?? r.bottom + 4, opener: el }); };
   const menuTab = menu && t.projectTabs.find((x) => x.id === menu.tabId);
+  const layoutBtn = useRef<HTMLButtonElement>(null); const [layoutOpen, setLayoutOpen] = useState(false);
+  const canLayout = !!t.tab && isSessionTab(t.tab);
+  useEffect(() => { if (!canLayout) setLayoutOpen(false); }, [canLayout]);
   // The strip scrolls by itself; the selected tab is kept in view.
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => { scroller.current?.querySelector<HTMLElement>(".td-tab-wrap.active")?.scrollIntoView?.({ block: "nearest", inline: "nearest" }); }, [t.tab?.id]);
@@ -47,10 +52,11 @@ function Tabs({ plusRef }: { plusRef: React.RefObject<HTMLButtonElement | null> 
         <button ref={plusRef} className="td-tab-new" aria-haspopup="menu" aria-label="New tab" data-kbd={shortcutLabel("newTerminal", t.platform) + " for a local terminal"} aria-expanded={t.launcher} onClick={() => t.setLauncher(!t.launcher)}><Plus /></button>
       </div>
       <div className="td-tab-actions">
-        <button aria-label={t.tab && t.tab.panes.length > 1 ? "Change split layout" : "Split pane"} data-kbd={shortcutLabel("split", t.platform)} disabled={!t.tab || !isSessionTab(t.tab)} onClick={t.toggleSplit}>{t.tab && t.tab.panes.length > 1 && t.tab.layout === "cols" ? <Rows2 /> : <Columns2 />}</button>
+        <button ref={layoutBtn} aria-label="Pane layout" aria-haspopup="menu" aria-expanded={layoutOpen} data-kbd={`${shortcutLabel("split", t.platform)} for the next layout`} disabled={!canLayout} onClick={() => setLayoutOpen((o) => !o)}><LayoutTemplate /></button>
       </div>
     </div>
     {menu && menuTab && <TabMenu tab={menuTab} x={menu.x} y={menu.y} onClose={(refocus) => { const o = menu.opener; setMenu(null); if (refocus) o.focus(); }} />}
+    {layoutOpen && canLayout && t.tab && layoutBtn.current && <LayoutMenu tab={t.tab} anchor={layoutBtn.current} onClose={(refocus) => { setLayoutOpen(false); if (refocus) layoutBtn.current?.focus(); }} />}
   </>);
 }
 
@@ -82,32 +88,65 @@ function WorkInner() {
   );
 }
 
-/** Split panes in a resizable group. Maximize collapses the other pane instead of unmounting it, so content,
- * input and focus survive; restore puts back the saved ratio for this tab. */
+/** Panes in nested resizable groups (`layoutTree`). Maximize hides every panel that does not hold the maximized pane
+ * instead of unmounting it, so content, input and focus survive; restore shows the saved sizes again. */
 function SplitPanes() {
-  const t = useTau(); const tab = t.tab!; const multi = tab.panes.length > 1; const max = t.maximized === tab.id;
-  const g = useGroupRef(); const cols = tab.layout === "cols";
-  const ratio = t.layout.panes[tab.id] ?? 50; const [a, b] = tab.panes;
-  // Reset layout returns this split to 50/50. Maximize is pure CSS so the saved ratio is never touched.
-  useEffect(() => { if (t.layoutRev && multi && a && b) g.current?.setLayout({ [a.id]: 50, [b.id]: 50 }); }, [t.layoutRev]); // eslint-disable-line react-hooks/exhaustive-deps
-  const pane = (p: typeof a & object) => (
-    <section className={cx("td-pane", t.focusedPaneId === p.id && "focused", t.shares[p.id]?.active && "shared")} onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
-      <ShareBar paneId={p.id} />
-      <PaneBody pane={p} />
-      <PaneSize />
-    </section>
-  );
-  if (!multi || !a || !b) return <div className="td-split single">{a && pane(a)}</div>;
-  // 3–4 panes: an even grid (2×2 or 3 across); maximize still shows only the focused pane.
-  if (tab.panes.length > 2) return <div className={cx("td-split-grid", `n${tab.panes.length}`, max && "max")}>{tab.panes.map((p) => <div key={p.id} className={cx("td-split-cell", max && t.focusedPaneId !== p.id && "is-hidden")} {...(max && t.focusedPaneId !== p.id ? { inert: true } : {})}>{pane(p)}</div>)}</div>;
-  const min = cols ? 260 : 120;
+  const t = useTau(); const tab = t.tab!; const n = tab.panes.length; const max = n > 1 && t.maximized === tab.id;
+  const layout = fitLayout(tab.layout, n); const tree = layoutTree(layout, tab.panes.map((p) => p.id));
+  const rev = t.layoutRev + (t.paneRev[tab.id] ?? 0);
+  const pane = (p: Pane) => {
+    const hidden = max && t.focusedPaneId !== p.id;
+    return (
+      <section className={cx("td-pane", t.focusedPaneId === p.id && "focused", t.shares[p.id]?.active && "shared", max && !hidden && "is-max")} {...(hidden ? { inert: true } : {})}
+        onMouseDown={() => t.focusPane(tab.id, p.id)} onFocus={() => t.focusPane(tab.id, p.id)}>
+        <ShareBar paneId={p.id} />
+        <PaneBody pane={p} />
+        <PaneSize />
+        {n > 1 && <PaneControls tabId={tab.id} paneId={p.id} max={max} />}
+      </section>
+    );
+  };
+  if (typeof tree !== "object") return <div className="td-split single">{tab.panes[0] && pane(tab.panes[0])}</div>;
+  const byId = new Map(tab.panes.map((p) => [p.id, p]));
+  const render = (node: LayoutNode, path: string): ReactNode => (typeof node === "string"
+    ? (byId.get(node) ? pane(byId.get(node)!) : null)
+    : <SplitGroup key={`${layout}${n}-${path}`} tab={tab} layout={layout} node={node} path={path} max={max} rev={rev} render={render} />);
+  return <div className={cx("td-split-root", max && "max")}>{render(tree, "g0")}</div>;
+}
+
+/** One resizable group of a layout. A two-pane tab keeps its first-pane ratio per tab; larger layouts save sizes per group. */
+function SplitGroup({ tab, layout, node, path, max, rev, render }: { tab: Tab; layout: Tab["layout"]; node: Exclude<LayoutNode, string>; path: string; max: boolean; rev: number; render: (node: LayoutNode, path: string) => ReactNode }) {
+  const t = useTau(); const g = useGroupRef();
+  const ids = node.kids.map((k, i) => (typeof k === "string" ? k : `${path}-${i}`));
+  const two = tab.panes.length === 2; const key = `${tab.id}:${layout}:${path}`;
+  const base = initialSizes(layout, path === "g0", ids.length);
+  const ratio = t.layout.panes[tab.id];
+  // Panel defaultSize is fixed at mount; later changes go through setLayout.
+  const [init] = useState(() => (two ? (ratio !== undefined ? [ratio, 100 - ratio] : base) : readSizes(t.layout.splits?.[key], ids.length) ?? base));
+  const seen = useRef(rev);
+  useEffect(() => { if (seen.current === rev) return; seen.current = rev; g.current?.setLayout(Object.fromEntries(ids.map((id, i) => [id, base[i]!]))); }, [rev]); // eslint-disable-line react-hooks/exhaustive-deps
+  const h = node.dir === "h"; const min = h ? (ids.length > 2 ? 180 : 260) : (ids.length > 2 ? 90 : 120);
   return (
-    <Group groupRef={g} orientation={cols ? "horizontal" : "vertical"} className={cx("td-split-group", max && "max")}
-      onLayoutChanged={(l, m) => { if (m.isUserInteraction && !max && l[a.id] !== undefined) t.setPaneRatio(tab.id, l[a.id]!); }}>
-      <Panel id={a.id} defaultSize={`${ratio}%`} minSize={min} className={cx("td-split-panel", max && t.focusedPaneId === b.id && "is-hidden")} {...(max && t.focusedPaneId === b.id ? { inert: true } : {})}>{pane(a)}</Panel>
-      <Separator className={cx("td-sep", cols ? "v" : "h")} disabled={max} aria-label={cols ? "Resize panes side by side" : "Resize panes top and bottom"} />
-      <Panel id={b.id} defaultSize={`${100 - ratio}%`} minSize={min} className={cx("td-split-panel", max && t.focusedPaneId !== b.id && "is-hidden")} {...(max && t.focusedPaneId !== b.id ? { inert: true } : {})}>{pane(b)}</Panel>
+    <Group groupRef={g} orientation={h ? "horizontal" : "vertical"} className="td-split-group"
+      onLayoutChanged={(l, m) => { if (!m.isUserInteraction || max) return; const sizes = ids.map((id) => l[id] ?? 0); if (two) t.setPaneRatio(tab.id, sizes[0]!); else t.setSplitSizes(key, sizes); }}>
+      {node.kids.map((k, i) => (
+        <Fragment key={ids[i]}>
+          {i > 0 && <Separator className={cx("td-sep", h ? "v" : "h")} disabled={max} aria-label={h ? "Resize panes side by side" : "Resize panes top and bottom"} />}
+          <Panel id={ids[i]!} defaultSize={`${init[i]}%`} minSize={min} className="td-split-panel">{render(k, ids[i]!)}</Panel>
+        </Fragment>
+      ))}
     </Group>
+  );
+}
+
+/** Maximize or restore, and close, in the pane's top right corner. Shown on hover and focus, always on touch screens. */
+function PaneControls({ tabId, paneId, max }: { tabId: string; paneId: string; max: boolean }) {
+  const t = useTau();
+  return (
+    <div className="td-pane-ctl">
+      <button aria-label={max ? "Restore panes" : "Maximize pane"} data-kbd={shortcutLabel("maximizePane", t.platform)} onClick={() => { t.focusPane(tabId, paneId); t.setMaximized(max ? null : tabId); }}>{max ? <Minimize2 /> : <Maximize2 />}</button>
+      <button aria-label="Close pane" data-kbd={shortcutLabel("closePane", t.platform)} onClick={() => t.closePane(paneId)}><X /></button>
+    </div>
   );
 }
 
@@ -245,6 +284,15 @@ function Body({ plusRef, sheetNav, setSheetNav, sheetInsp, setSheetInsp, onMode 
 function WindowControls() {
   const t = useTau(); const mac = t.platform === "mac";
   const toTray = prefValue(t.prefs, "workspace.minimize") === "tray"; const quit = prefValue(t.prefs, "workspace.closeButton") === "quit";
+  const close = () => (quit ? t.setOverlay({ kind: "quit" }) : t.setLife("tray"));
+  // macOS: the three traffic lights sit at the left edge; their glyphs show on hover of the group.
+  if (mac) return (
+    <div className="td-wc mac" role="group" aria-label="Window">
+      <button className="td-tl close" aria-label={quit ? "Quit Tauminus" : "Close to tray"} onClick={close}><X aria-hidden /></button>
+      <button className="td-tl min" aria-label={toTray ? "Minimize to tray" : "Minimize"} onClick={() => t.setLife(toTray ? "tray" : "minimized")}><Minus aria-hidden /></button>
+      <button className="td-tl zoom" aria-label={t.frameMax ? "Exit full screen" : "Enter full screen"} onClick={() => t.setFrameMax(!t.frameMax)}><Plus aria-hidden /></button>
+    </div>
+  );
   return (
     <div className={cx("td-wc", mac ? "mac" : "win")} role="group" aria-label="Window">
       <button aria-label={toTray ? "Minimize to tray" : "Minimize"} onClick={() => t.setLife(toTray ? "tray" : "minimized")}><Minus /></button>
@@ -323,13 +371,14 @@ function AppWindow() {
   };
   return (
     <div ref={root} style={!t.frameMax && frame ? { maxWidth: frame.w, maxHeight: frame.h } : undefined} className={cx("tm td-app", mode === "narrow" && "narrow-top", !t.navOpen && "no-nav", !t.inspectorOpen && "no-inspector", prod && "td-prod")}>
-      <header className="td-top">
+      <header className={cx("td-top", t.platform === "mac" && "mac")}>
+        {t.platform === "mac" && <WindowControls />}
         <button aria-label={(mode === "narrow" ? sheetNav : t.navOpen) ? "Hide sidebar" : "Show sidebar"} data-kbd={shortcutLabel("nav", t.platform)} aria-pressed={mode === "narrow" ? sheetNav : t.navOpen} onClick={() => (mode === "narrow" ? setSheetNav(!sheetNav) : t.setNavOpen(!t.navOpen))}><PanelLeft /></button>
         <AppMenu />
         <div className="td-top-spacer" aria-hidden />
         <button onClick={() => t.openPalette("all")} aria-label={`Search commands (${shortcutLabel("palette", t.platform)})`} data-tip="Search commands" className="td-palette-btn"><Search /><span className="td-palette-text">Search commands</span> <kbd>{shortcutLabel("palette", t.platform)}</kbd></button>
         <button aria-label={inspShown ? "Hide files and changes" : "Show files and changes"} aria-pressed={inspShown} onClick={() => (mode === "wide" ? t.setInspectorOpen(!t.inspectorOpen) : setSheetInsp(!sheetInsp))}><PanelRight /></button>
-        <WindowControls />
+        {t.platform !== "mac" && <WindowControls />}
       </header>
       {t.startOpen && <StartScreen />}
       <div style={{ display: t.startOpen ? "none" : "contents" }}><Body plusRef={plusRef} sheetNav={sheetNav} setSheetNav={setSheetNav} sheetInsp={sheetInsp} setSheetInsp={setSheetInsp} onMode={setMode} /></div>

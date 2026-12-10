@@ -73,6 +73,7 @@ export function hostMenuItems(t: ReturnType<typeof useTau>, h: Host): MenuEntry[
     items.push({ label: "Copy address", icon: <Copy />, run: () => copy(t, `${h.user}@${h.addr}`, `${h.user}@${h.addr}`) });
   }
   items.push("sep");
+  items.push({ label: "Edit Tag…", icon: <Pencil />, run: () => t.openSettings("connections", h.id) });
   items.push({ label: local ? "Settings for This computer" : "Host settings", icon: <Settings2 />, run: () => t.openSettings("terminal", h.id) });
   if (!local) items.push({ label: "Delete host…", icon: <Trash2 />, danger: true, run: () => t.setOverlay({ kind: "delete-host", hostId: h.id }) });
   return items;

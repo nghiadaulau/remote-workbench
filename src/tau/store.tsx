@@ -7,7 +7,7 @@ import { saveDenied, textOf, trees as fileTreesData } from "./files-data";
 import { EMPTY_PREFS, applyCheck, bindingOf, comboFromEvent, finishUpdate, readPrefs, resetGroup as resetPrefGroup, setValue, clearOverride, override as overridePref, value as prefValue, type AppUpdate, type Dep, type GroupId, type Prefs, type Val } from "./settings-logic";
 import { initialDeps, DEP_SCENARIOS, type DepScenario } from "./settings-data";
 import { plural } from "./copy";
-import { bulkMessage, bulkTargets, configReason, fileName, isSessionTab, mergeInto, moveReason, planOpen, readConfigs, selectAfterBulk, selectAfterClose, splitReason, splitWith, stripOrder, toConfig, type BulkKind, type DocKind, type LaunchConfig, type SplitDir } from "./tabs-logic";
+import { bulkMessage, bulkTargets, configReason, defaultLayout, fileName, fitLayout, fitsLayout, isSessionTab, mergeInto, moveReason, nextLayout, planOpen, readConfigs, readSizes, selectAfterBulk, selectAfterClose, splitReason, splitWith, stripOrder, toConfig, type BulkKind, type DocKind, type LaunchConfig, type LayoutChoice, type SplitDir } from "./tabs-logic";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type SetStateAction } from "react";
 import { initialInventory, initialDiscovered, scanResult, initialDetached, msysPath, AGENT_CMD, initialJobs, initialTunnels, initialVaults, initialIdentities, initialHostIdentity, HOME_PROJECT, LOCAL_ID, agentPane, changes, hosts as baseHosts, initialTabs, ports as basePorts, projects as baseProjects, promptFor, shellLabel, shellPane, uid, type Host, type Line, type Pane, type Port, type Project, type Tab } from "./data";
 
@@ -27,6 +27,8 @@ export type Overlay =
 
 export type ThemePref = "system" | "dark" | "light";
 export type Platform = "windows" | "mac";
+/** macOS, iPadOS and iOS read as "mac"; everything else as "windows". */
+export const detectPlatform = (ua: string): Platform => (/Mac|iPhone|iPad|iPod/i.test(ua) ? "mac" : "windows");
 export type WindowLife = "open" | "minimized" | "tray" | "quit";
 export const resolveTheme = (pref: ThemePref, osDark: boolean): "dark" | "light" => (pref === "system" ? (osDark ? "dark" : "light") : pref);
 
@@ -90,9 +92,10 @@ export const railHysteresis = (width: number, isRail: boolean) => (isRail ? widt
 /** Tree node keys: `h:<hostId>` and `p:<projectId>`. Only explicitly closed nodes are stored, so new hosts start open. */
 export const nodeKey = (kind: "h" | "p", id: string) => `${kind}:${id}`;
 
-/** Panel widths in px per device (mobile never inherits desktop sizes) and first-pane ratio (%) per tab. */
+/** Panel widths in px per device (mobile never inherits desktop sizes), first-pane ratio (%) per two-pane tab, and panel sizes (%)
+ * per split group of larger layouts, keyed `tabId:layout:path`. */
 export interface PanelWidths { sidebar: number; inspector: number }
-export interface LayoutPrefs { desktop: PanelWidths; mobile: PanelWidths; panes: Record<string, number> }
+export interface LayoutPrefs { desktop: PanelWidths; mobile: PanelWidths; panes: Record<string, number>; splits?: Record<string, number[]> }
 export const LAYOUT_DEFAULTS: LayoutPrefs = { desktop: { sidebar: 232, inspector: 248 }, mobile: { sidebar: 300, inspector: 320 }, panes: {} };
 export const PANEL_LIMITS = { sidebar: { min: 184, max: 420 }, inspector: { min: 200, max: 460 }, pane: { min: 15, max: 85 } } as const;
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v));
@@ -100,7 +103,8 @@ export function readLayout(raw: string | null): LayoutPrefs {
   try {
     const j = JSON.parse(raw ?? "null") as Partial<LayoutPrefs> | null; if (!j) return LAYOUT_DEFAULTS;
     const w = (d: PanelWidths, x?: Partial<PanelWidths>): PanelWidths => ({ sidebar: clamp(Number(x?.sidebar) || d.sidebar, PANEL_LIMITS.sidebar.min, PANEL_LIMITS.sidebar.max), inspector: clamp(Number(x?.inspector) || d.inspector, PANEL_LIMITS.inspector.min, PANEL_LIMITS.inspector.max) });
-    return { desktop: w(LAYOUT_DEFAULTS.desktop, j.desktop), mobile: w(LAYOUT_DEFAULTS.mobile, j.mobile), panes: Object.fromEntries(Object.entries(j.panes ?? {}).filter(([, v]) => typeof v === "number").map(([k, v]) => [k, clamp(v, PANEL_LIMITS.pane.min, PANEL_LIMITS.pane.max)])) };
+    const splits = Object.fromEntries(Object.entries(j.splits ?? {}).filter(([, v]) => Array.isArray(v) && readSizes(v, v.length)));
+    return { desktop: w(LAYOUT_DEFAULTS.desktop, j.desktop), mobile: w(LAYOUT_DEFAULTS.mobile, j.mobile), panes: Object.fromEntries(Object.entries(j.panes ?? {}).filter(([, v]) => typeof v === "number").map(([k, v]) => [k, clamp(v, PANEL_LIMITS.pane.min, PANEL_LIMITS.pane.max)])), ...(Object.keys(splits).length ? { splits } : {}) };
   } catch { return LAYOUT_DEFAULTS; }
 }
 
@@ -168,6 +172,8 @@ function useTauState() {
   const theme = prefValue<ThemePref>(prefs, "appearance.theme");
   const [osDark, setOsDark] = useState(true);
   const [platform, setPlatform] = useState<Platform>("windows");
+  // Start in the visitor's own platform; the prototype bar still switches it. Runs after mount so server and client render the same first frame.
+  useEffect(() => { if (detectPlatform(typeof navigator === "undefined" ? "" : `${navigator.platform} ${navigator.userAgent}`) === "mac") setPlatform("mac"); }, []);
   const [tools, setTools] = useState<ToolSection | null>(null);
   const [palette, setPalette] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -206,6 +212,8 @@ function useTauState() {
   const noteRecent = useCallback((id: string) => setRecent((r) => [id, ...r.filter((x) => x !== id)].slice(0, 5)), []);
   const [layout, setLayout] = useState<LayoutPrefs>(LAYOUT_DEFAULTS);
   const [layoutRev, setLayoutRev] = useState(0);
+  /** Bumped per tab by Equalize Sizes so mounted split groups set equal sizes. */
+  const [paneRev, setPaneRev] = useState<Record<string, number>>({});
   const layoutLoaded = useRef(false);
   const [closed, setClosed] = useState<Record<string, boolean>>({});
   const treeLoaded = useRef(false);
@@ -339,9 +347,19 @@ function useTauState() {
     const v = Math.round(clamp(pct, PANEL_LIMITS.pane.min, PANEL_LIMITS.pane.max) * 10) / 10;
     setLayout((l) => (l.panes[tabId] === v ? l : { ...l, panes: { ...l.panes, [tabId]: v } }));
   }, []);
+  /** Sizes of one split group in a Grid, Main and Side, or a row or column of three or more panes. */
+  const setSplitSizes = useCallback((key: string, sizes: number[]) => {
+    const v = sizes.map((x) => Math.round(x * 10) / 10); if (!readSizes(v, v.length)) return;
+    setLayout((l) => (l.splits?.[key]?.join() === v.join() ? l : { ...l, splits: { ...l.splits, [key]: v } }));
+  }, []);
+  /** Equalize Sizes: every split group of this tab back to equal sizes. Panes and sessions stay as they are. */
+  const equalizePanes = useCallback((tabId: string) => {
+    setLayout((l) => { const { [tabId]: _r, ...panes } = l.panes; const splits = Object.fromEntries(Object.entries(l.splits ?? {}).filter(([k]) => !k.startsWith(`${tabId}:`))); return { ...l, panes, splits }; });
+    setPaneRev((r) => ({ ...r, [tabId]: (r[tabId] ?? 0) + 1 }));
+  }, []);
   /** Sizes back to defaults on this device and for every split. Never closes tabs or sessions. */
   const resetLayout = useCallback(() => {
-    setLayout((l) => ({ ...l, [device]: LAYOUT_DEFAULTS[device], panes: {} }));
+    setLayout((l) => ({ ...l, [device]: LAYOUT_DEFAULTS[device], panes: {}, splits: {} }));
     setLayoutRev((r) => r + 1); setNavOpen(true); setMaximized(null);
     toast(`Layout reset. Sidebar, inspector and split sizes back to defaults on ${device}`);
   }, [device, toast]);
@@ -472,13 +490,20 @@ function useTauState() {
       const np = shellPane(host.id, project.path, shells[host.id] ?? "bash", []);
       setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: "cols", panes: [...t.panes, np] } : t)) }));
       setFocused((f) => ({ ...f, [tab.id]: np.id }));
-    } else setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: t.layout === "rows" ? "cols" : "rows" } : t)) }));
+    } else setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, layout: nextLayout(t.layout, t.panes.length) } : t)) }));
     setMaximized(null);
   }, [tab, host, project, shells, toast]);
+  /** The layout menu: Single maximizes the focused pane and keeps the others running; any other choice shows every pane in that layout. */
+  const setTabLayout = useCallback((tabId: string, c: LayoutChoice) => {
+    const x = Object.values(tabs).flat().find((y) => y.id === tabId); if (!x || !isSessionTab(x) || !fitsLayout(c, x.panes.length)) return;
+    if (c === "single") { if (x.panes.length > 1) setMaximized(tabId); return; }
+    setTabs((m) => ({ ...m, [x.projectId]: (m[x.projectId] ?? []).map((y) => (y.id === tabId ? { ...y, layout: c } : y)) }));
+    setMaximized((mx) => (mx === tabId ? null : mx));
+  }, [tabs]);
 
   const closePane = useCallback((paneId: string) => {
     if (!tab) return;
-    setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => (t.id === tab.id ? { ...t, panes: t.panes.filter((p) => p.id !== paneId) } : t)) }));
+    setTabs((m) => ({ ...m, [project.id]: (m[project.id] ?? []).map((t) => { if (t.id !== tab.id) return t; const panes = t.panes.filter((p) => p.id !== paneId); return { ...t, panes, layout: fitLayout(t.layout, panes.length) }; }) }));
     setFocused((f) => ({ ...f, [tab.id]: tab.panes.find((p) => p.id !== paneId)?.id ?? "" }));
     setMaximized(null);
   }, [tab, project.id]);
@@ -699,7 +724,7 @@ function useTauState() {
     const inv = inventory[s.hostId]; const ver = inv?.runtimes.find((r) => r.name.toLowerCase().includes(s.runtime))?.version;
     const many = s.windows.length > 4;
     const panes = (many ? s.windows.slice(0, 1) : s.windows).map((w) => ({ ...shellPane(s.hostId, w.cwd ?? p.path, "bash", [{ k: "muted" as const, t: `${s.runtime} ${s.name}:${w.index} ${w.name}, attached, output preserved` }], `${w.index}: ${w.name}`), ...(w.cwd ? { cwd: w.cwd } : {}) }));
-    const t: Tab = { id: uid("t"), projectId, type: "terminal", name: `${s.name}`, layout: panes.length > 2 ? "rows" : "cols", panes, runtime: { kind: s.runtime, ...(ver ? { version: ver } : {}), session: s.name, sessionId: s.id, ...(s.windows.length === 1 ? { window: String(s.windows[0]!.index) } : {}) }, discoveredKey: key, ...(many ? { windows: s.windows, activeWindow: s.windows[0]!.index } : {}) };
+    const t: Tab = { id: uid("t"), projectId, type: "terminal", name: `${s.name}`, layout: defaultLayout(panes.length), panes, runtime: { kind: s.runtime, ...(ver ? { version: ver } : {}), session: s.name, sessionId: s.id, ...(s.windows.length === 1 ? { window: String(s.windows[0]!.index) } : {}) }, discoveredKey: key, ...(many ? { windows: s.windows, activeWindow: s.windows[0]!.index } : {}) };
     setTabs((m) => ({ ...m, [projectId]: [...(m[projectId] ?? []), t] }));
     openProject(projectId, t.id);
     toast(`Attached ${s.runtime} session ${s.name} on ${hosts.find((h) => h.id === s.hostId)?.name} to ${p.name}`);
@@ -810,7 +835,7 @@ function useTauState() {
       const p = projects.find((x) => x.id === projectId); if (!p) return;
       const cmds = ["cargo watch -x check", "tail -f logs/app.log", "git log --oneline -3", "htop"];
       const panes = cmds.map((c, i) => shellPane(p.hostId, p.path, "bash", [{ k: "prompt" as const, t: `${promptFor(p.hostId, p.path, "bash")} ${c}` }], `${i + 1}: ${c.split(" ")[0]}`));
-      const tab: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: "4 panes", panes, layout: "cols" };
+      const tab: Tab = { id: uid("t"), projectId: p.id, type: "terminal", name: "4 panes", panes, layout: "grid" };
       setTabs((m) => ({ ...m, [p.id]: [...(m[p.id] ?? []), tab] })); openProject(p.id, tab.id); toast(`Demo: 4 panes in ${p.name} on ${p.hostId === LOCAL_ID ? "This computer" : p.hostId}`); return;
     }
     if (k === "rail") { setNavOpen(false); return; }
@@ -908,13 +933,13 @@ function useTauState() {
     maximized, setMaximized, launcher, setLauncher, overlay, setOverlay, onboarding, setOnboarding, life, setLife, frameMax, setFrameMax, quitApp, launchApp, theme, setTheme, resolvedTheme, osDark, platform, setPlatform, tools, setTools, palette, setPalette,
     toastMsg, toast, device, setDevice, mobileView, setMobileView, inspector, setInspector, inspectorOpen, setInspectorOpen, navOpen, setNavOpen, ports, togglePort,
     closed, isOpen, toggleNode, collapseAll, expandAll, revealActive, openPalette, reveal, paletteScope, setPaletteScope,
-    layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, resetLayout,
+    layout, widths: layout[device], layoutRev, setPanelWidth, setPaneRatio, setSplitSizes, equalizePanes, paneRev, resetLayout,
     shells, setShell, transfers, queue, setQueue, addJobs, tunnels, setTunnels, setTunnelOn, vaults, setVaults, identities, setIdentities, hostIdentity, setHostIdentity, shares, startShare, share, toolsHost, setToolsHost, updateHost, treeOpen, setTreeOpen, showHidden, setShowHidden, folderState, setFolderState, edits, setEdits, savedText, setSavedText, staged, setStaged, committed, setCommitted, reverted, setReverted, ahead, setAhead, lastCommit, setLastCommit, projTrees, setProjTrees, recent, noteRecent, settings, setSettings, hintDismissed, setHintDismissed, firstLaunch, booted, setBooted, drafts, setDrafts,
     openDiff, openFile, keepTab, retargetFile, tabDirty, requestClose, goneSpaces, hiddenRecent, resolveGone, goneDismissed, dismissGone: (pid: string) => setGoneDismissed((d) => [...new Set([...d, pid])]), markSeen, markUnseen, deleteHost, hostImpact, addProject, updateProject, removeProject, moveHost, moveProject, setPaneMode: (paneId: string, mode: "supervised" | "full") => { const f = findPane(paneId); const h = f && hosts.find((x) => x.id === projects.find((p) => p.id === f.tab.projectId)?.hostId); if (mode === "full" && h && !allowedModes(h).full) return; mapPane(paneId, (x) => ({ ...x, mode })); },
     switchWindow, cancelSession, cancelScenario, setCancelScenario, applyDemo,
     prefs, setPref, setPrefs, resetPrefGroup: resetPrefGroupIn, overridePref: overrideIn, clearOverride: clearOverrideIn, openSettings, deps, checkDep, updateDep, runtimeSessions, depScenario, setDepScenario, appUpdate, setAppUpdate, checkApp, downloadApp, restartApp,
     closeTabs, togglePin, renameTab, renamePane, splitTab, moveTabInto, configs, saveConfig, openConfig,
-    openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
+    openProject, selectTab, newShellTab, newAgentTab, openRouteTab, newLocalTerminal, closeTab, toggleSplit, setTabLayout, closePane, focusPane, runCommand, answer, sendToAgent, reconnect, disconnect, addHost, boot, findPane,
   };
 }
 

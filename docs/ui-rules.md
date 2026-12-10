@@ -22,7 +22,7 @@ behaviour, not the code.
   (palette), `discovery.ts`, `addhost-logic.ts`, `hosttools-logic.ts` (SFTP, queue, tunnels,
   sharing), `files-logic.ts` (tree, editor guard, diff, changes groups), `projects-logic.ts`
   (paths, folders, reorder), `tabs-logic.ts` (pinned strip order, bulk closes, selection after a
-  close, file and diff tabs, copy references, splits and moves, names, launch configs), `settings-logic.ts`, `highlight.ts`, `suggest.ts`.
+  close, file and diff tabs, copy references, splits and moves, pane layouts, names, launch configs), `settings-logic.ts`, `highlight.ts`, `suggest.ts`.
 
 ## Desktop
 
@@ -33,6 +33,13 @@ behaviour, not the code.
 - Rows open their actions on right-click, Shift+F10 and the Menu key, matching their `…` button.
 - Terminal panes have no header; pane actions live in the tab menu. A split tab is one rounded
   container; panes inside are square and joined by 1px hairlines.
+- The layout button at the right of the tab strip opens the pane layout menu: Single (maximize the
+  focused pane, the others keep running), Side by Side, Stacked, Grid and Main and Side, each with a
+  small drawing; layouts that need more panes stay visible, disabled, with the reason. Split Right,
+  Split Down and Equalize Sizes follow. Why: the arrangement is one click away and named in words.
+- In a tab with two or more panes, hovering or focusing a pane shows Maximize and Close in its top
+  right corner (always shown on touch screens). They sit over the terminal padding and do the same
+  as the tab menu's Maximize Pane and Close Pane.
 - A shared pane is the one exception: a 26px share bar on top and a 1px inset outline in
   `--tm-share`. Its tab and tree row carry one live mark, never share text. Viewers' scope ("From
   now on" or "Whole session") is chosen before the link exists. Sharing writes nothing into the

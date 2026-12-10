@@ -60,3 +60,13 @@ describe("shell highlight", () => {
     expect(runTime(125_000)).toBe("2m 05s");
   });
 });
+
+describe("platform", () => {
+  it("starts in macOS on Apple devices", async () => {
+    const { detectPlatform } = await import("@/tau/store");
+    expect(detectPlatform("MacIntel Mozilla/5.0 (Macintosh; Intel Mac OS X 14_5)")).toBe("mac");
+    expect(detectPlatform("iPhone Mozilla/5.0 (iPhone; CPU iPhone OS 17_5)")).toBe("mac");
+    expect(detectPlatform("Win32 Mozilla/5.0 (Windows NT 10.0; Win64; x64)")).toBe("windows");
+    expect(detectPlatform("Linux x86_64")).toBe("windows");
+  });
+});

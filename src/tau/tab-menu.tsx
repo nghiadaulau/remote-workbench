@@ -8,7 +8,7 @@ import { Dialog } from "./dialog";
 import { plural } from "./copy";
 import { shellLabel, type Tab } from "./data";
 import { shortcutLabel, useTau, type Overlay } from "./store";
-import { NAME_MAX, bulkReason, checkName, docPath, fileName, hostFilePath, hostPathRef, isDocTab, isSessionTab, moveReason, runtimeSession, splitReason, stripOrder, toConfig, workingDir, type BulkKind, type SplitDir } from "./tabs-logic";
+import { NAME_MAX, bulkReason, checkName, docPath, fileName, fitLayout, layoutLabel, hostFilePath, hostPathRef, isDocTab, isSessionTab, moveReason, runtimeSession, splitReason, stripOrder, toConfig, workingDir, type BulkKind, type SplitDir } from "./tabs-logic";
 
 type Tau = ReturnType<typeof useTau>;
 interface Item { label: string; icon: ReactNode; run?: (() => void) | undefined; reason?: string | undefined; hint?: ReactNode; kbd?: string; sub?: boolean; mono?: boolean }
@@ -176,7 +176,7 @@ export function TabDialog({ overlay: o, onClose }: { overlay: Extract<NonNullabl
     <NameDialog title="Save as new config" description={`Opens from New tab in ${where}. Terminal output is not saved.`} field="Config name" what="config name" initial={tab.name} taken={taken} saveLabel="Save config"
       onSave={(n) => t.saveConfig(tab.id, n)} onClose={onClose}>
       <div className="td-config-sum">
-        <div className="td-config-sum-head"><span>{plural(preview.panes.length, "pane")}</span><span>{preview.panes.length < 2 ? "Single pane" : preview.layout === "cols" ? "Side by side" : "Stacked"}</span></div>
+        <div className="td-config-sum-head"><span>{plural(preview.panes.length, "pane")}</span><span>{preview.panes.length < 2 ? "Single pane" : layoutLabel(fitLayout(preview.layout, preview.panes.length))}</span></div>
         <ul aria-label="Panes in this config">
           {preview.panes.map((cp, i) => (
             <li key={i}>{cp.kind === "agent" ? <AgentIcon agent={cp.agent ?? ""} /> : <TerminalIcon aria-hidden />}

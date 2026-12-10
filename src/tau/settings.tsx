@@ -3,7 +3,8 @@ import { plural } from "./copy";
 import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Ban, CircleAlert, CircleCheck, CircleDashed, Copy, Download, Keyboard, Monitor, RefreshCw, RotateCcw, Search, Server, Terminal as TerminalIcon, Undo2, WifiOff } from "./icons";
 import { Dialog } from "./dialog";
-import { AGENTS, LOCAL_ID, type Host } from "./data";
+import { AGENTS, LOCAL_ID, type Host, type TagColor } from "./data";
+import { hostTag, tagLabelError, TAG_COLOR_NAME, TAG_COLORS } from "./host-tag";
 import { useTau } from "./store";
 import { AGENT_CLI } from "./settings-data";
 import {
@@ -195,12 +196,34 @@ function ConnectionExtras({ host }: { host: Host | undefined }) {
   const t = useTau();
   if (!host) return <p className="td-set-desc td-set-block">Pick a host in Scope to override these for one host, re-run its preflight or open it in Host tools.</p>;
   const local = host.id === LOCAL_ID;
-  return (<div className="td-set-actions">
+  return (<><TagEditor host={host} /><div className="td-set-actions">
     <div><strong>Preflight on {host.name}</strong><p className="td-set-desc">{t.inventory[host.id] ? `Last scan ${t.inventory[host.id]!.scannedAt}: ${t.inventory[host.id]!.runtimes.map((r) => `${r.name} ${r.version}`).join(", ") || "no tmux or Herdr"}` : local ? "This computer is checked at launch." : "Not scanned yet."}</p></div>
     <button disabled={local || host.status !== "connected" || t.scanning[host.id]} data-tip={local ? "This computer runs preflight at launch" : host.status !== "connected" ? `${host.name} is not connected` : undefined} onClick={() => t.rescan(host.id)}><RefreshCw className={cx(t.scanning[host.id] && "live")} /> {t.scanning[host.id] ? "Running…" : "Run preflight again"}</button>
     <div><strong>Host details</strong><p className="td-set-desc">{local ? "This computer" : `${host.user}@${host.addr}`}, {host.os}</p></div>
     <button onClick={() => { t.setOverlay(null); t.setToolsHost(host.id); t.setTools("Hosts"); }}>Open in Host tools <ArrowUpRight /></button>
-  </div>);
+  </div></>);
+}
+
+/** Host tag: text and colour shown after the host name. Empty text removes it; Reset returns to the default. */
+function TagEditor({ host }: { host: Host }) {
+  const t = useTau(); const cur = hostTag(host);
+  const [text, setText] = useState(cur?.label ?? ""); const err = tagLabelError(text);
+  useEffect(() => { setText(hostTag(host)?.label ?? ""); }, [host.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const color: TagColor = cur?.color ?? "neutral";
+  const save = (label: string, c: TagColor) => { if (tagLabelError(label)) return; const v = label.trim(); t.updateHost(host.id, { tag: v ? { label: v, color: c } : null }); };
+  return (<section className="td-set-section td-tag-set" aria-label="Tag">
+    <div className="td-tag-head"><strong>Tag</strong><p className="td-set-desc">Shown after {host.name} in the sidebar. The prod guard follows the host&apos;s environment, never its tag.</p></div>
+    <div className="td-tag-edit">
+      <input aria-label="Tag text" aria-invalid={!!err} aria-describedby={err ? "td-tag-err" : undefined} value={text} placeholder="No tag" spellCheck={false}
+        onChange={(e) => { setText(e.target.value); if (!tagLabelError(e.target.value)) save(e.target.value, color); }} />
+      <span className="td-tag-swatches" role="radiogroup" aria-label="Tag colour">
+        {TAG_COLORS.map((c) => <button key={c} role="radio" aria-checked={color === c} aria-label={TAG_COLOR_NAME[c]} data-tip={TAG_COLOR_NAME[c]} className={cx("td-tag-swatch", `tag-${c}`, color === c && "on")} disabled={!text.trim() || !!err} onClick={() => save(text, c)} />)}
+      </span>
+      <span className="td-tag-preview" aria-hidden>{cur ? <span className={cx("td-env-tag", `tag-${cur.color}`)}>{cur.label}</span> : <span className="td-set-desc">No tag</span>}</span>
+      {host.tag !== undefined && <button className="td-tag-reset" onClick={() => { t.updateHost(host.id, { tag: undefined }); setText(host.env === "production" ? "prod" : ""); }}>Reset</button>}
+    </div>
+    {err && <p id="td-tag-err" className="td-field-err" role="alert">{err}</p>}
+  </section>);
 }
 
 function AgentsExtras({ host, hostId, setHostId }: { host: Host | undefined; hostId: string | undefined; setHostId: (h: string | undefined) => void }) {

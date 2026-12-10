@@ -618,7 +618,6 @@
 .tm .td-split-group .td-sep.h::before{top:3px;height:1px;left:0;right:0}
 .tm .td-split-group .td-sep[data-separator="hover"]::before,.tm .td-split-group .td-sep[data-separator="active"]::before,.tm .td-split-group .td-sep[data-separator="focus"]::before{background:var(--tm-accent)}
 .tm .td-split-group .td-sep[data-separator]{background:transparent;box-shadow:none}
-.tm .td-split-group.max .td-sep{flex-basis:0}
 .tm .td-split-panel{display:flex;min-width:0;min-height:0}
 .tm .td-split-panel>.td-pane{flex:1}
 .tm .td-split.single{display:flex;flex:1;min-height:0}.tm .td-split.single>.td-pane{flex:1}
@@ -651,8 +650,6 @@
 .tm .td-side-more{position:absolute;right:0;bottom:0}
 .tm .td-side-more>button{width:var(--ctl-h);min-height:var(--ctl-h)}
 .tm .td-side-menu{background:var(--tm-elev);border:1px solid var(--tm-line-strong);border-radius:var(--r-md);box-shadow:var(--elev-3)}
-.tm .td-split-group.max>[data-panel]:has(>.is-hidden){display:none!important}
-.tm .td-split-group.max>[data-panel]:not(:has(>.is-hidden)){flex:1 1 0!important}
 .tm.td-app.narrow-top .td-palette-btn .td-palette-text{display:none}
 .tm .td-stage-area:not(.maximized) .td-footer{padding-right:24px}
 
@@ -1361,12 +1358,6 @@
 .tm .td-pane-menu button:hover:not(:disabled){background:var(--tm-hover)}
 .tm .td-pane-menu button:disabled{color:var(--tm-muted)}
 .tm .td-pane-menu small{flex-basis:100%;padding-left:22px;color:var(--tm-dim);font-size:var(--fs-2xs)}
-.tm .td-split-grid{display:grid;gap:var(--sp-1);height:100%;min-height:0;grid-template-columns:1fr 1fr;grid-auto-rows:minmax(0,1fr)}
-.tm .td-split-grid.n3{grid-template-columns:repeat(3,minmax(0,1fr))}
-.tm .td-split-grid.max{grid-template-columns:1fr;grid-template-rows:1fr}
-.tm .td-split-cell{min-width:0;min-height:0;display:flex}
-.tm .td-split-cell>.td-pane{flex:1;min-width:0}
-.tm .td-split-cell.is-hidden{display:none}
 .tm .td-sftp-review{display:grid;grid-template-columns:auto minmax(0,1fr);gap:var(--sp-1) var(--sp-3);font-size:var(--fs-sm);margin:0 0 var(--sp-3)}
 .tm .td-sftp-review dt{color:var(--tm-muted)}
 .tm .td-sftp-review dd{margin:0;overflow-wrap:anywhere}
@@ -1461,7 +1452,7 @@
 .tm .td-agent-row{align-items:center}
 
 /* Terminal: no pane title bar; a focused pane in a split shows only a subtle border. */
-.tm .td-split:not(.single) .td-pane.focused,.tm .td-split-group .td-pane.focused,.tm .td-split-grid .td-pane.focused{border-color:var(--tm-focus-border);box-shadow:none}
+.tm .td-split:not(.single) .td-pane.focused,.tm .td-split-group .td-pane.focused{border-color:var(--tm-focus-border);box-shadow:none}
 .tm .td-tab-wrap>.td-tab-more{width:20px;height:20px;min-height:0;padding:0;display:inline-flex;align-items:center;justify-content:center;color:var(--tm-dim);opacity:0;border-radius:var(--r-sm)}
 .tm .td-tab-wrap>.td-tab-more svg{width:13px;height:13px}
 .tm .td-tab-wrap:hover>.td-tab-more,.tm .td-tab-wrap.active>.td-tab-more,.tm .td-tab-wrap>.td-tab-more:focus-visible,.tm .td-tab-wrap>.td-tab-more[aria-expanded="true"]{opacity:1}
@@ -1501,10 +1492,10 @@
 .tm .td-terminal-input{gap:0;margin-top:0}
 .tm .td-terminal-input .td-prompt{white-space:pre;flex-shrink:0}
 .tm .td-terminal-input input{padding:0;font:inherit;line-height:inherit;caret-color:var(--tm-text)}
-.tm .td-split-group .td-pane,.tm .td-split-grid .td-pane,.tm .td-split-group .td-pane.focused,.tm .td-split-grid .td-pane.focused{border-color:var(--tm-line);box-shadow:none}
-.tm :is(.td-split-group,.td-split-grid) .td-pane .td-terminal{transition:opacity var(--dur) var(--ease)}
-.tm :is(.td-split-group,.td-split-grid) .td-pane:not(.focused) .td-terminal{opacity:.62}
-@media (prefers-reduced-motion:reduce){.tm :is(.td-split-group,.td-split-grid) .td-pane .td-terminal{transition:none}}
+.tm .td-split-group .td-pane,.tm .td-split-group .td-pane.focused{border-color:var(--tm-line);box-shadow:none}
+.tm .td-split-group .td-pane .td-terminal{transition:opacity var(--dur) var(--ease)}
+.tm .td-split-group .td-pane:not(.focused) .td-terminal{opacity:.62}
+@media (prefers-reduced-motion:reduce){.tm .td-split-group .td-pane .td-terminal{transition:none}}
 
 /* ---------- Needs input popover ---------- */
 .tm .td-needs-pop{position:fixed;width:min(420px,calc(100vw - 16px));display:flex;flex-direction:column;overflow:hidden;background:var(--tm-elev);border:1px solid var(--tm-line);border-radius:var(--r-md);box-shadow:var(--shadow-pop,0 8px 24px rgb(0 0 0 / .18));pointer-events:auto;outline:none}
@@ -1587,13 +1578,11 @@
 .tm .td-region-sep:hover,.tm .td-region-sep:focus-visible,.tm .td-region-sep:active{box-shadow:none}
 
 /* Owner review: a split is one container; only its outer corners are round */
-.tm .td-split-group,.tm .td-split-grid{border:1px solid var(--tm-line);border-radius:var(--r-md);overflow:hidden;background:var(--tm-pane)}
-.tm .td-split-group .td-pane,.tm .td-split-grid .td-pane{border:0;border-radius:0;box-shadow:none}
+.tm .td-split-group{border:1px solid var(--tm-line);border-radius:var(--r-md);overflow:hidden;background:var(--tm-pane)}
+.tm .td-split-group .td-split-group{border:0;border-radius:0}
+.tm .td-split-group .td-pane{border:0;border-radius:0;box-shadow:none}
 .tm .td-split-group .td-sep{flex-basis:1px!important;background:var(--tm-line)!important}
 .tm .td-split-group .td-sep::before{left:-3px!important;right:-3px!important;top:-3px!important;bottom:-3px!important;width:auto!important;height:auto!important}
-.tm .td-split-group.max .td-sep{flex-basis:0!important}
-.tm .td-split-grid{gap:1px!important;background:var(--tm-line)}
-.tm .td-split-grid.max{gap:0!important}
 
 /* Cached note: a bar above the terminal surface, never inside it */
 .tm .td-pane>.td-pane-cached{flex-shrink:0;margin:0;border:0;border-bottom:1px solid var(--tm-line);border-radius:0;padding:4px var(--sp-2);font-size:var(--fs-xs)}
@@ -2586,3 +2575,142 @@
 .tm .td-ti-wrap>textarea::selection{background:color-mix(in oklch,var(--tm-accent) 35%,transparent);-webkit-text-fill-color:transparent}
 .tm .td-ghost-tail{color:var(--tm-dim)}
 .tm .td-ti-hint{margin-top:6px;font-family:var(--font-sans);font-size:12px;color:var(--tm-dim)}
+
+/* Fewer lines (experiment): regions are told apart by tone and space, not borders.
+   Chrome (title bar, sidebar, tab strip, inspector, status bar) is one surface; panes float on it as cards. */
+.tm .td-top,.tm .td-tabs,.tm .td-inspector-tabs,.tm .td-ft-bar,.tm .td-vcs-bar,.tm .td-footer,.tm .td-sidebar-bottom,.tm .td-review-bar{border-top:0!important;border-bottom:0!important}
+.tm .td-sidebar{border-right:0!important}
+.tm .td-inspector{border-left:0!important}
+.tm .td-tab-actions{border-left:0!important}
+.tm .td-workarea{background:var(--tm-rail);padding:0 8px 8px 0}
+.tm .td-split-group{border:0!important}
+.tm .td-pane,.tm .td-split.single>.td-pane{border-color:transparent!important;border-radius:10px}
+.tm .td-tree-children{border-left-color:transparent!important}
+.tm .td-tabs{align-items:center;gap:2px}
+.tm .td-tab-wrap{border-radius:var(--r-md)}
+.tm .td-tab-wrap.active{box-shadow:none!important;background:var(--tm-elev)!important}
+.tm .td-tab-wrap.active:after{display:none}
+.tm .td-inspector-tabs{gap:2px;padding:4px 8px!important;align-items:center}
+.tm .td-inspector-tabs button{height:28px;border-radius:var(--r-md)!important;border-bottom:0!important}
+.tm .td-inspector-tabs button.active{background:var(--tm-elev)!important}
+.tm .td-palette-btn,.tm .td-search.td-ft-filter,.tm .td-ti-chip,.tm .td-review-pill,.tm .td-review-btn{border-color:transparent!important;background:var(--tm-elev)}
+.tm .td-ti-area{border-top:0!important;margin-top:16px}
+.tm .td-blk{border-top-color:transparent!important;border-radius:8px;margin:2px -8px;padding:10px 8px 12px}
+.tm .td-pane-size{border-color:transparent!important}
+.tm .td-split-group{background:transparent!important}
+.tm .td-split-group>.td-sep,.tm .td-split-group .td-sep{background:transparent!important;flex-basis:8px!important;min-width:0;min-height:0}
+.tm .td-split-group .td-split-panel>.td-pane{border-radius:10px}
+.tm .td-ti-chip,.tm .td-search.td-ft-filter{background:color-mix(in oklch,var(--tm-text) 7%,transparent)!important}
+
+/* macOS title bar: traffic lights at the left edge, no controls on the right. */
+.tm .td-top.mac{padding-left:14px}
+.tm .td-wc.mac{align-self:center;gap:8px;margin:0 10px 0 0}
+.tm .td-wc.mac .td-tl{width:12px!important;height:12px!important;min-height:0;padding:0;border:0;border-radius:50%;display:grid;place-items:center;color:transparent}
+.tm .td-wc.mac .td-tl.close{background:#ff5f57;box-shadow:inset 0 0 0 .5px oklch(0 0 0 / .15)}
+.tm .td-wc.mac .td-tl.min{background:#febc2e;box-shadow:inset 0 0 0 .5px oklch(0 0 0 / .15)}
+.tm .td-wc.mac .td-tl.zoom{background:#28c840;box-shadow:inset 0 0 0 .5px oklch(0 0 0 / .15)}
+.tm .td-wc.mac .td-tl svg{width:8px;height:8px;stroke-width:3}
+.tm .td-wc.mac:hover .td-tl,.tm .td-wc.mac .td-tl:focus-visible{color:oklch(0.25 0.03 30 / .75)}
+.tm .td-wc.mac .td-tl:hover{filter:none}
+.tm .td-wc.mac .td-tl:active{filter:brightness(.85)}
+/* macOS title bar rhythm: lights, sidebar toggle and brand mark sit 14px apart. */
+.tm .td-wc.mac{margin-right:-2px}
+.tm .td-top.mac>.td-wc+button{margin-right:-7px}
+/* Pane separators: a 4px gap; hover shows a 2px quiet line, dragging a slightly brighter one. No accent fill. */
+.tm .td-split-group>.td-sep,.tm .td-split-group .td-sep{flex-basis:4px!important}
+.tm .td-split-group .td-sep[data-separator],.tm .td-split-group .td-sep[data-separator="hover"],.tm .td-split-group .td-sep[data-separator="active"],.tm .td-split-group .td-sep[data-separator="focus"]{background:transparent!important;box-shadow:none!important}
+.tm .td-split-group .td-sep::before{content:"";position:absolute;border-radius:1px;background:transparent!important}
+.tm .td-split-group .td-sep.v::before{left:1px;width:2px;top:12px;bottom:12px}
+.tm .td-split-group .td-sep.h::before{top:1px;height:2px;left:12px;right:12px}
+.tm .td-split-group .td-sep[data-separator="hover"]::before,.tm .td-split-group .td-sep[data-separator="focus"]::before{background:var(--tm-line-strong)!important}
+.tm .td-split-group .td-sep[data-separator="active"]::before{background:var(--tm-muted)!important}
+/* Hosts other than the one in use step back a little; hovering or focusing one brings it back. */
+.tm .td-host{transition:opacity .15s var(--ease)}
+.tm .td-host:has(~ .td-host.current):not(.current),.tm .td-host.current ~ .td-host:not(.current){opacity:.65}
+.tm .td-host:not(.current):hover,.tm .td-host:not(.current):focus-within{opacity:1!important}
+@media (prefers-reduced-motion:reduce){.tm .td-host{transition:none}}
+/* Windows title bar: the sidebar toggle and the brand mark sit 14px apart, as on macOS.
+   With the sidebar folded to the rail, the toggle centres over the rail icons. */
+.tm .td-top:not(.mac)>button:first-child{margin-right:-7px}
+.tm.td-app.no-nav .td-top:not(.mac)>button:first-child{margin-left:7px}
+/* Rail labels wrap to two short lines instead of cutting "This computer". */
+.tm .td-rail-host{height:auto!important;min-height:40px;padding:5px 2px}
+.tm .td-rail-name{max-width:54px;white-space:normal;text-align:center;line-height:1.15;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+/* Host names use the regular weight, like project rows. */
+.tm .td-nav-tree .td-host-toggle,.tm .td-nav-tree .td-host-toggle *{font-weight:400!important}
+.tm .td-nav-tree .td-project-card .td-project,.tm .td-nav-tree .td-project-card .td-project *{font-weight:400!important}
+/* Tab strip and work area share one 8px gutter, so the first tab starts where the pane card starts. */
+.tm .td-tabs{padding-left:8px!important;padding-right:8px!important}
+.tm .td-workarea{padding:0 8px 8px 8px}
+.tm .td-tab-scroll{padding-left:0!important;margin-left:0!important}
+/* "+" is as tall as a tab and centred with it. */
+.tm .td-tab-scroll>.td-tab-new{height:26px!important;min-height:26px!important;width:26px!important;align-self:center}
+.tm .td-tab-scroll>.td-tab-new{height:24px!important;min-height:24px!important;width:24px!important;margin-top:3px!important}
+.tm .td-tab-actions{margin-top:3px}
+.tm .td-tab-actions>button{height:24px!important;min-height:24px!important}
+/* Title bar search: 12px text, 28px tall, 280px wide. */
+.tm .td-top .td-palette-btn{height:28px!important;min-width:280px;font-size:12px!important;gap:8px}
+.tm .td-top .td-palette-btn .td-palette-text{font-size:12px!important}
+.tm .td-top .td-palette-btn kbd{font-size:11px!important}
+.tm .td-top .td-palette-btn svg{width:14px;height:14px}
+/* Separators paint nothing on hover or focus; only the cursor changes. Dragging shows a faint 2px line. */
+.tm .td-sep[data-separator="hover"],.tm .td-sep[data-separator="focus"]{background:transparent!important;box-shadow:none!important}
+.tm .td-sep[data-separator="hover"]::before,.tm .td-sep[data-separator="focus"]::before,.tm .td-split-group .td-sep[data-separator="hover"]::before,.tm .td-split-group .td-sep[data-separator="focus"]::before{background:transparent!important}
+.tm .td-sep[data-separator="active"]{background:transparent!important}
+.tm .td-split-group .td-sep[data-separator="active"]::before{background:var(--tm-line-strong)!important}
+.tm .td-sep:focus-visible{outline:none}
+/* Host tags: mono text, quiet by default; the user picks one of six colours. */
+.tm .td-env-tag{font-family:var(--font-mono)!important;font-size:11px!important;font-weight:500!important;line-height:16px;padding:0 5px;border-radius:var(--r-xs);letter-spacing:0}
+.tm .td-env-tag.tag-neutral{color:var(--tm-muted)!important;background:color-mix(in oklch,var(--tm-text) 8%,transparent)!important}
+.tm .td-env-tag.tag-red{color:var(--tm-red)!important;background:color-mix(in oklch,var(--tm-red) 14%,transparent)!important}
+.tm .td-env-tag.tag-amber{color:var(--tm-amber)!important;background:color-mix(in oklch,var(--tm-amber) 14%,transparent)!important}
+.tm .td-env-tag.tag-green{color:var(--tm-green)!important;background:color-mix(in oklch,var(--tm-green) 14%,transparent)!important}
+.tm .td-env-tag.tag-blue{color:var(--tm-accent)!important;background:color-mix(in oklch,var(--tm-accent) 14%,transparent)!important}
+.tm .td-env-tag.tag-purple{color:var(--tm-syn-kw)!important;background:color-mix(in oklch,var(--tm-syn-kw) 14%,transparent)!important}
+.tm .td-tag-set{margin-top:16px;padding-top:4px}
+.tm .td-tag-head strong{font-size:var(--fs-sm);font-weight:var(--fw-medium)}
+.tm .td-tag-edit{display:flex;align-items:center;flex-wrap:wrap;gap:10px;margin-top:8px}
+.tm .td-tag-edit>input{width:140px;height:28px;padding:0 8px;border:1px solid var(--tm-line-strong);border-radius:var(--r-sm);background:var(--tm-bg);color:var(--tm-text);font:12px var(--font-mono)}
+.tm .td-tag-edit>input[aria-invalid="true"]{border-color:var(--tm-red)}
+.tm .td-tag-swatches{display:inline-flex;gap:6px}
+.tm .td-tag-swatch{width:20px!important;height:20px!important;min-height:0;padding:0;border-radius:50%;border:2px solid transparent!important}
+.tm .td-tag-swatch.tag-neutral{background:var(--tm-muted)}
+.tm .td-tag-swatch.tag-red{background:var(--tm-red)}
+.tm .td-tag-swatch.tag-amber{background:var(--tm-amber)}
+.tm .td-tag-swatch.tag-green{background:var(--tm-green)}
+.tm .td-tag-swatch.tag-blue{background:var(--tm-accent)}
+.tm .td-tag-swatch.tag-purple{background:var(--tm-syn-kw)}
+.tm .td-tag-swatch.on{box-shadow:0 0 0 2px var(--tm-pane),0 0 0 4px var(--tm-text)}
+.tm .td-tag-swatch:disabled{opacity:.35;cursor:not-allowed}
+.tm .td-tag-reset{height:28px;padding:0 10px;border:1px solid var(--tm-line-strong);border-radius:var(--r-sm);font-size:12px;color:var(--tm-text-2);background:none}
+.tm .td-tag-swatches>.td-tag-swatch{border-radius:50%!important}
+
+/* Pane layouts: nested split groups (Side by Side, Stacked, Grid, Main and Side). Maximize hides every panel that does not hold
+   the maximized pane; the panes stay mounted. */
+.tm .td-split-root{display:flex;flex:1;min-height:0;min-width:0}
+.tm .td-split-root>.td-split-group{flex:1}
+.tm .td-split-root.max [data-panel]:not(:has(.td-pane.is-max)){display:none!important}
+.tm .td-split-root.max [data-panel]:has(.td-pane.is-max){flex:1 1 0!important}
+.tm .td-split-root.max .td-sep{display:none!important}
+/* Maximize and close in the pane's top right corner, over the terminal's own padding. Hover or focus shows them; touch always does. */
+.tm .td-pane-ctl{position:absolute;top:6px;right:6px;z-index:6;display:flex;gap:2px;border-radius:var(--r-sm);background:var(--tm-pane);opacity:0;pointer-events:none;transition:opacity var(--dur) var(--ease)}
+.tm .td-pane.shared>.td-pane-ctl{top:32px}
+.tm .td-pane:hover>.td-pane-ctl,.tm .td-pane:focus-within>.td-pane-ctl{opacity:1;pointer-events:auto}
+.tm .td-pane-ctl>button{width:24px;height:24px;min-height:0;padding:0;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:var(--r-sm);background:transparent;color:var(--tm-muted)}
+.tm .td-pane-ctl>button:hover{background:var(--tm-hover);color:var(--tm-text)}
+.tm .td-pane-ctl>button svg{width:14px;height:14px}
+@media (pointer:coarse){.tm .td-pane-ctl{opacity:1;pointer-events:auto}}
+@media (prefers-reduced-motion:reduce){.tm .td-pane-ctl{transition:none}}
+/* Layout menu: a small drawing of each layout before its name; the current one is checked. */
+.tm .td-layout-menu{min-width:240px}
+.tm .td-layout-prev{width:22px;height:16px;display:flex;flex-shrink:0}
+.tm .td-layout-prev .h,.tm .td-layout-prev .v{display:flex;flex:1;gap:2px;min-width:0;min-height:0}
+.tm .td-layout-prev .v{flex-direction:column}
+.tm .td-layout-prev .td-lp-slot{display:flex;flex:1 1 0;min-width:0;min-height:0}
+.tm .td-layout-prev i{flex:1;border-radius:2px;background:color-mix(in oklch,var(--tm-text) 24%,transparent)}
+.tm .td-layout-menu [aria-checked="true"] .td-layout-prev i{background:color-mix(in oklch,var(--tm-text) 62%,transparent)}
+.tm .td-layout-menu .td-launch-item:disabled .td-layout-prev{opacity:.55}
+.tm .td-layout-menu .td-layout-check{margin-left:auto;width:var(--icon);height:var(--icon);color:var(--tm-text)!important}
+.tm .td-layout-menu .td-launch-item>svg:first-child{margin:0 3px}
+/* Dragging a separator paints nothing either; the panes moving are the feedback. */
+.tm .td-sep[data-separator="active"],.tm .td-sep[data-separator="active"]::before,.tm .td-sep[data-separator="active"]::after,.tm .td-split-group .td-sep[data-separator="active"]::before,.tm .td-split-group .td-sep[data-separator="active"]::after{background:transparent!important;box-shadow:none!important;outline:none!important}
